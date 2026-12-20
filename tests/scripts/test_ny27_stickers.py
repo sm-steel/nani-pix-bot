@@ -13,7 +13,14 @@ from telegram import Bot
 
 from scripts.ny27_stickers import art, generation, inventory
 from scripts.ny27_stickers.__main__ import main
-from scripts.ny27_stickers.manifest import FILES, PETS, generation_jobs, load_manifest, references
+from scripts.ny27_stickers.manifest import (
+    FILES,
+    PACK,
+    PETS,
+    generation_jobs,
+    load_manifest,
+    references,
+)
 
 
 def _encoded(image: Image.Image, encoding: str = "WEBP", **options: object) -> bytes:
@@ -149,19 +156,21 @@ async def test_pack_fetch_uses_only_read_methods(monkeypatch: pytest.MonkeyPatch
     video = SimpleNamespace(
         is_animated=False, is_video=True, file_id="unused", file_unique_id="video", emoji=None
     )
-    pack = SimpleNamespace(name="nani_pix", sticker_type="regular", stickers=[static, video])
+    pack = SimpleNamespace(name=PACK, sticker_type="regular", stickers=[static, video])
     bot = Mock(spec=Bot)
     bot.get_sticker_set.return_value = pack
     bot.get_file.return_value.download_as_bytearray = AsyncMock(
         return_value=bytearray(_encoded(_shape(), lossless=True))
     )
     monkeypatch.setattr(inventory, "Bot", Mock(return_value=bot))
-    entries = await inventory.fetch_pack("unused", None)
+    previews: dict[int, Image.Image] = {}
+    entries = await inventory.fetch_pack("unused", None, previews)
     assert [entry.format for entry in entries] == ["static", "video"]
     assert entries[0].pixels == art.pixel_digest(_shape())
     assert entries[1].pixels is None
     assert [call[0] for call in bot.method_calls] == ["get_sticker_set", "get_file"]
-    bot.get_sticker_set.assert_awaited_once_with("nani_pix")
+    assert list(previews) == [1]
+    bot.get_sticker_set.assert_awaited_once_with("nani_pix_by_nani_pix_bot")
     bot.get_file.assert_awaited_once_with("download")
 
 

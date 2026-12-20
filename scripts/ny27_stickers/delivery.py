@@ -28,21 +28,32 @@ def _draw_row(sheet: Image.Image, x: int, y: int, image: Image.Image) -> None:
         sheet.paste(tile.convert("RGB"), (x + 8 + column * 106, y))
 
 
-def contact_sheet(stickers: list[Sticker], images: dict[str, Image.Image]) -> bytes:
-    """Render the numbered batch at chat scale over light and dark tiles."""
-    rows = (len(stickers) + COLUMNS - 1) // COLUMNS
+def review_sheet(entries: list[tuple[str, Image.Image]]) -> bytes:
+    """Render labeled sticker art at chat scale over light and dark tiles."""
+    if not entries:
+        raise ValueError("review sheet has no static stickers")
+    rows = (len(entries) + COLUMNS - 1) // COLUMNS
     sheet = Image.new("RGB", (CELL_WIDTH * COLUMNS, CELL_HEIGHT * rows), "#d8dfe8")
     text = ImageDraw.Draw(sheet)
     font = ImageFont.truetype(str(FONT), 15)
-    for index, sticker in enumerate(stickers):
+    for index, (label, image) in enumerate(entries):
         row, column = divmod(index, COLUMNS)
         x, y = column * CELL_WIDTH, row * CELL_HEIGHT
-        number = Path(sticker["file"]).stem
-        text.text((x + 8, y + 3), f"{number}  {sticker['title']}", font=font, fill="#192635")
-        _draw_row(sheet, x, y + 25, images[sticker["file"]])
+        text.text((x + 8, y + 3), label, font=font, fill="#192635")
+        _draw_row(sheet, x, y + 25, image)
     output = BytesIO()
     sheet.save(output, "PNG")
     return output.getvalue()
+
+
+def contact_sheet(stickers: list[Sticker], images: dict[str, Image.Image]) -> bytes:
+    """Render the owner upload order at chat scale."""
+    return review_sheet(
+        [
+            (f"{Path(sticker['file']).stem}  {sticker['title']}", images[sticker["file"]])
+            for sticker in stickers
+        ]
+    )
 
 
 def owner_package(directory: Path, stickers: list[Sticker]) -> bytes:
