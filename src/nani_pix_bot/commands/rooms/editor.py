@@ -47,7 +47,7 @@ class Editor:
             if family(display.slot) == family(slot)
         }
         if starter := DEFAULT_LAYOUT.get(slot):
-            choices[starter] = i18n.t(f"room.item.{FURNITURE[starter].key}", self.lang)
+            choices[starter] = FURNITURE[starter].name(self.lang)
         options: list[tuple[str | None, str]] = sorted(
             choices.items(), key=lambda row: (row[1].casefold(), row[0])
         )

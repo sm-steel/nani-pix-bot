@@ -12,12 +12,11 @@ from nani_pix_bot.models.enums import ItemSource, SeasonStatus
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.services.cosmetics import inventory
-from nani_pix_bot.services.rooms.catalogue import FURNITURE, Slot
-from nani_pix_bot.services.rooms.clubroom import TRUE_ENDING_PHOTO, ParticipantPet
+from nani_pix_bot.services.rooms.catalogue import FURNITURE, RUN_ID, Slot
+from nani_pix_bot.services.rooms.clubroom import ParticipantPet
 from nani_pix_bot.services.rooms.layout import STARTER_ITEMS, EditError, Room, validate_save
 from nani_pix_bot.services.rooms.render import PetArt
 
-RUN_ID = "newyear_1"
 ROOM_KIND = "room"
 LAYOUT_KEY = "personal"
 
@@ -34,9 +33,16 @@ class ProgressRow(Protocol):
 class ProgressApi(Protocol):
     """Core API used by room transactions."""
 
-    @property
-    def get_progress(self) -> Callable[..., ProgressRow | None]:
-        """Read a feature record with an optional player lock."""
+    def get_progress(
+        self, session: Session, player_id: int, kind: str, key: str
+    ) -> ProgressRow | None:
+        """Read an existing feature record."""
+        ...
+
+    def lock_progress(
+        self, session: Session, player_id: int, kind: str, key: str
+    ) -> ProgressRow | None:
+        """Lock before reading and replacing feature state."""
         ...
 
     def lock_season(self, session: Session, season_id: int) -> SeasonSchedule | None:
@@ -105,12 +111,7 @@ def _display_item(item: registry.ResolvedItem, lang: str) -> DisplayItem | None:
     slot = _DISPLAY_SLOTS.get(group)
     if slot is None:
         return None
-    key = (
-        "clubroom/framed_group_picture.webp"
-        if item.item_id == TRUE_ENDING_PHOTO
-        else item.item.look
-    )
-    return DisplayItem(slot, item.item.name(lang.upper()), _asset(item.run.run_id, key))
+    return DisplayItem(slot, item.item.name(lang.upper()), _asset(item.run.run_id, item.item.look))
 
 
 _DISPLAY_SLOTS = {
@@ -126,14 +127,13 @@ _DISPLAY_SLOTS = {
 
 def grant_room_item(
     session: Session, player_id: int, item_id: str, season_id: int | None = None
-) -> None:
-    """Grant a registered room collectible through the permanent inventory."""
+) -> bool:
+    """Ensure ownership of a registered room collectible."""
     if registry.item(item_id) is None:
         logger.warning("room collectible {item_id!r} is not registered", item_id=item_id)
-        return
-    inventory.grant(
-        session, player_id, inventory.ItemGrant(item_id, ItemSource("story"), season_id)
-    )
+        return False
+    inventory.grant(session, player_id, inventory.ItemGrant(item_id, ItemSource.STORY, season_id))
+    return True
 
 
 def _room(owner: int, row: ProgressRow | None) -> Room:
@@ -142,6 +142,10 @@ def _room(owner: int, row: ProgressRow | None) -> Room:
     data = row.data
     placements = {Slot(key): item for key, item in data["placements"].items()}
     return Room(owner, data["revision"], placements)
+
+
+def _starter_items(row: ProgressRow | None) -> frozenset[str]:
+    return frozenset(row.data.get("starter_items", ())) if row is not None else frozenset()
 
 
 def _owned(session: Session, owner: int, lang: str) -> dict[str, DisplayItem]:
@@ -169,8 +173,7 @@ class RoomStore:
         if state is None or state.data.get("hidden") or not (item_id := state.data.get("item_id")):
             return None
         pet = item_id.rsplit(".", 1)[-1].rsplit("/", 1)[-1]
-        appearance = "bond" if state.data.get("special") else "sleeping"
-        art = f"companions/{pet}/{appearance}.png"
+        art = f"companions/{pet}/sleeping.png"
         selected = state.data.get("accessory")
         accessory = f"companions/accessories/{selected}.png" if selected else None
         return ParticipantPet(player_id, item_id, art, accessory)
@@ -179,14 +182,16 @@ class RoomStore:
         self, session: Session, owner_id: int, lang: str, *, initialize: bool = False
     ) -> RoomView:
         """Open a room. Only its owner initializes layout and starter ownership."""
-        row = self.progress.get_progress(
-            session, owner_id, ROOM_KIND, LAYOUT_KEY, for_update=initialize
-        )
+        read = self.progress.lock_progress if initialize else self.progress.get_progress
+        row = read(session, owner_id, ROOM_KIND, LAYOUT_KEY)
         room = _room(owner_id, row)
-        if initialize and (row is None or not row.data.get("starter_items")):
-            for item_id in sorted(STARTER_ITEMS):
-                grant_room_item(session, owner_id, item_id)
-            self._write(session, room)
+        if initialize and (starters := _starter_items(row)) != STARTER_ITEMS:
+            added = {
+                item_id
+                for item_id in sorted(STARTER_ITEMS - starters)
+                if grant_room_item(session, owner_id, item_id)
+            }
+            self._write(session, room, starters | added)
         companion = self.participant_pet(session, owner_id)
         pet = PetArt(companion.asset_key, companion.accessory_key) if companion else None
         return RoomView(room, _owned(session, owner_id, lang), pet)
@@ -200,20 +205,19 @@ class RoomStore:
         season = newyear_schedule(session)
         if season is not None and season.status == SeasonStatus.ACTIVE:
             season = self.progress.lock_season(session, season.id)
-        row = self.progress.get_progress(
-            session, expected.owner_id, ROOM_KIND, LAYOUT_KEY, for_update=True
-        )
+        row = self.progress.lock_progress(session, expected.owner_id, ROOM_KIND, LAYOUT_KEY)
         current = _room(expected.owner_id, row)
         bindings = {
             key: value.slot for key, value in _owned(session, current.owner_id, "en").items()
         }
         if not validate_save(current, actor_id, expected.revision, placements, bindings):
             return False
-        self._write(session, Room(current.owner_id, current.revision + 1, placements))
+        revised = Room(current.owner_id, current.revision + 1, placements)
+        self._write(session, revised, _starter_items(row))
         self._mark_move_in(session, season, actor_id)
         return True
 
-    def _write(self, session: Session, room: Room) -> None:
+    def _write(self, session: Session, room: Room, starters: frozenset[str]) -> None:
         self.progress.save_progress(
             session,
             room.owner_id,
@@ -222,7 +226,7 @@ class RoomStore:
             {
                 "revision": room.revision,
                 "placements": {slot.value: key for slot, key in room.layout.items()},
-                "starter_items": sorted(STARTER_ITEMS),
+                "starter_items": sorted(starters),
             },
         )
 

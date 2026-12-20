@@ -6,11 +6,11 @@ from datetime import date
 from typing import TypedDict
 
 from nani_pix_bot.services import i18n
+from nani_pix_bot.services.rooms.catalogue import TRUE_ENDING_PHOTO
 
 STAGES = (0, 10, 25, 40, 60, 80, 100, 125, 150)
 FINALE_DAY = date(2027, 1, 1)
 PETS_PER_PAGE = 8
-TRUE_ENDING_PHOTO = "newyear_1/room_furniture.poster.framed_group_picture"
 _TROPHIES = {
     80: "trophies/marathon_medal.png",
     150: "trophies/true_ending_crystal.png",

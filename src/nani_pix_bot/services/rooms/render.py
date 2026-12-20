@@ -8,9 +8,9 @@ from pathlib import Path
 from types import MappingProxyType
 
 from loguru import logger
-from PIL import Image
+from PIL import Image, ImageOps
 
-from nani_pix_bot.services.rooms.catalogue import FURNITURE, Slot
+from nani_pix_bot.services.rooms.catalogue import FURNITURE, TRUE_ENDING_ART, Slot
 from nani_pix_bot.services.rooms.clubroom import ClubroomScene
 
 SIZE = (1600, 900)
@@ -101,6 +101,9 @@ def _placement(
     if anchor is None:
         _registered(canvas, asset, key)
     else:
+        if key == TRUE_ENDING_ART:
+            border = max(1, min(asset.size) // 24)
+            asset = ImageOps.expand(asset.convert("RGBA"), border, "#c18a51")
         _contained(canvas, asset, anchor, bottom=False)
 
 
@@ -110,13 +113,8 @@ def _draw_pet(canvas: Image.Image, pet: PetArt, anchor: Rect, load: AssetLoader)
         return
     art = art.convert("RGBA")
     if pet.accessory_key is not None and (accessory := load(pet.accessory_key)) is not None:
-        if accessory.size == art.size:
-            art.alpha_composite(accessory.convert("RGBA"))
-        else:
-            logger.warning(
-                "room pet accessory {asset_key!r} has the wrong dimensions",
-                asset_key=pet.accessory_key,
-            )
+        layer = accessory.convert("RGBA").resize(art.size, Image.Resampling.LANCZOS)
+        art.alpha_composite(layer)
     _contained(canvas, art, anchor, bottom=True)
 
 

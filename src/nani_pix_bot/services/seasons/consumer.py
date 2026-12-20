@@ -18,9 +18,9 @@ from nani_pix_bot.services.seasons import (
 )
 
 
-def on_event(session: Session, event: LoggedEvent) -> None:
+def on_event(session: Session, event: LoggedEvent, *, transactional: bool = False) -> None:
     # XP and coins first: a closing season's last game still pays into it.
-    found = xp.tagged(session, event)
+    found = xp.tagged(session, event, for_update=transactional)
     if found is not None:
         awarded = xp.pay(session, event, found)
         paid = coins.pay(session, event, found)
@@ -30,7 +30,10 @@ def on_event(session: Session, event: LoggedEvent) -> None:
         for player_id in sorted({award.player_id for award in awarded}):
             season_pass.sync(session, found.season, found.run, player_id)
     # Objectives before the season can finalize on its last game's end.
-    _check_objectives(session, event)
+    if transactional:
+        objectives.check(session, event)
+    else:
+        _check_objectives(session, event)
     _season_mechanics(session, event)
     lifecycle.on_game_ended(session, event)
 

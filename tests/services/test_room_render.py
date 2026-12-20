@@ -1,9 +1,9 @@
 from io import BytesIO
 
 import pytest
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageColor
 
-from nani_pix_bot.services.rooms.catalogue import FURNITURE, Slot
+from nani_pix_bot.services.rooms.catalogue import FURNITURE, TRUE_ENDING_PHOTO, Slot
 from nani_pix_bot.services.rooms.layout import DEFAULT_LAYOUT
 from nani_pix_bot.services.rooms.render import (
     ANCHORS,
@@ -60,3 +60,31 @@ def test_every_furnishing_path_works_with_registered_layers():
             layout = {**base, selected.slot: selected.item_id}
             with Image.open(BytesIO(room_image(layout, {}, None, assets))) as image:
                 assert image.getpixel((0, 0)) == (255, 0, 0)
+
+
+def test_fully_decorated_room_places_historic_art_and_frames_true_ending():
+    displays = {
+        Slot.POSTER_1: ("old/album_card.01", "seasons/old/album/01.webp", "red"),
+        Slot.POSTER_2: (TRUE_ENDING_PHOTO, "clubroom/150.webp", "blue"),
+        Slot.PORTRAIT: ("old/portrait.signed", "seasons/old/friends/signed.webp", "green"),
+        Slot.TROPHY_1: ("old/trophy.first", "seasons/old/trophies/first.png", "purple"),
+        Slot.TROPHY_2: ("old/trophy.second", "seasons/old/trophies/second.png", "orange"),
+    }
+    layout = DEFAULT_LAYOUT | {slot: item for slot, (item, _, _) in displays.items()}
+    keys = {item: key for item, key, _ in displays.values()}
+    images = {key: Image.new("RGBA", (90, 60), color) for _, key, color in displays.values()}
+    images["pet.png"] = Image.new("RGBA", (40, 40), "pink")
+    images["accessory.png"] = Image.new("RGBA", (20, 20), "yellow")
+    pet = PetArt("pet.png", "accessory.png")
+    rendered = room_image(layout, keys, pet, images.get)
+    assert rendered == room_image(dict(layout), keys, pet, images.get)
+    with Image.open(BytesIO(rendered)) as image:
+        for slot, (_, _, color) in displays.items():
+            x, y, width, height = ANCHORS[slot]
+            assert image.getpixel((x + width // 2, y + height // 2)) == ImageColor.getrgb(color)
+        x, y, _, height = ANCHORS[Slot.POSTER_2]
+        edge = image.getpixel((x, y + height // 2))
+        assert isinstance(edge, tuple)
+        assert edge[0] > 100
+        x, y, width, height = ANCHORS[Slot.PET]
+        assert image.getpixel((x + width // 2, y + height // 2)) == (255, 255, 0)

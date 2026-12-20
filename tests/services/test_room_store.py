@@ -27,10 +27,12 @@ class Progress:
         self.tables = snapshots
         self.locks = []
 
-    def get_progress(self, _session, player_id, kind, key, *, for_update=False):
-        if for_update:
-            self.locks.append((player_id, kind, key))
+    def get_progress(self, session, player_id, kind, key):
         return self.rows.get((player_id, kind, key))
+
+    def lock_progress(self, session, player_id, kind, key):
+        self.locks.append((player_id, kind, key))
+        return self.get_progress(session, player_id, kind, key)
 
     def lock_season(self, session, season_id):
         return session.get(SeasonSchedule, season_id)
@@ -98,9 +100,12 @@ def core(session_factory, monkeypatch):
         session.flush()
         progress = Progress(snapshots)
         probes = []
-        monkeypatch.setattr(
-            store, "grant_room_item", lambda _, owner, item: probes.append((owner, item))
-        )
+
+        def grant(_, owner, item):
+            probes.append((owner, item))
+            return True
+
+        monkeypatch.setattr(store, "grant_room_item", grant)
         monkeypatch.setattr(
             season, "grant_room_item", lambda _, owner, item, __: probes.append((owner, item))
         )

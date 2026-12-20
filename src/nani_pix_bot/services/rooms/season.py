@@ -5,8 +5,9 @@ from datetime import datetime
 from typing import Protocol, cast
 
 from loguru import logger
-from sqlalchemy import Table, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.selectable import FromClause
 
 from nani_pix_bot.models.enums import SeasonStatus
 from nani_pix_bot.models.season import SeasonSchedule
@@ -64,9 +65,9 @@ class RoomSeasonEvent(Protocol):
 class ClubroomTables:
     """Read-only queries over core's completion, participation and snapshot tables."""
 
-    completions: Table
-    participants: Table
-    snapshots: Table
+    completions: FromClause
+    participants: FromClause
+    snapshots: FromClause
 
 
 class ClubroomStore:
