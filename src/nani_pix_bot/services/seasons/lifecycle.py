@@ -173,22 +173,20 @@ def advance(session: Session, now: datetime) -> list[Transition]:
 
 
 def next_boundary(session: Session, now: datetime | None = None) -> datetime | None:
-    """When advance next has something to do on the clock; None while
-    nothing is open or a closing season waits for its games (their end
-    triggers it — see on_game_ended)."""
+    """Return the next scheduled transition, including story gates during closing."""
     row = schedule.current(session)
     if row is None:
         return None
     if row.status == SeasonStatus.SCHEDULED:
         return as_utc(row.start_at)
+    current = now or datetime.now(UTC)
+    story_edge = story_store.next_boundary(session, row, current)
     if row.status == SeasonStatus.ACTIVE:
-        current = now or datetime.now(UTC)
         event_edge = event_day.next_boundary(session, row, current)
-        story_edge = story_store.next_boundary(session, row, current)
         return min(
             edge for edge in (as_utc(row.end_at), event_edge, story_edge) if edge is not None
         )
-    return None
+    return story_edge
 
 
 def on_game_ended(session: Session, event: LoggedEvent) -> None:

@@ -1,8 +1,10 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 from sqlalchemy import select
 
+from nani_pix_bot.models import event_log
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.enums import EventType, GameStatus, OutboxKind, PixelStage, SeasonStatus
 from nani_pix_bot.models.game import Game
@@ -10,14 +12,25 @@ from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonBalance, SeasonSchedule
 from nani_pix_bot.models.season_progress import PlayerProgress, SeasonSnapshot
+from nani_pix_bot.seasons.newyear_glitches import GlitchKey
 from nani_pix_bot.seasons.newyear_story import REWARD_ITEMS
 from nani_pix_bot.seasons.runs.newyear_1 import RUN
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.events import LoggedEvent
-from nani_pix_bot.services.seasons import dispatch, lifecycle, objectives, story_room, story_store
+from nani_pix_bot.services.game import state
+from nani_pix_bot.services.seasons import (
+    dispatch,
+    glitch_games,
+    lifecycle,
+    objectives,
+    sleepy_glitch,
+    story_room,
+    story_store,
+)
 from nani_pix_bot.services.seasons.story_content import RUN_ID
 
 START = datetime(2026, 12, 25, 21, tzinfo=UTC)
+JAN_1 = datetime(2026, 12, 31, 21, tzinfo=UTC)
 END = datetime(2027, 1, 10, 21, tzinfo=UTC)
 JAN_9 = datetime(2027, 1, 8, 21, tzinfo=UTC)
 
@@ -43,6 +56,26 @@ def story_dispatch(fake_runs, monkeypatch):
     fake_runs[RUN_ID] = RUN
     monkeypatch.setattr(dispatch, "_handlers", {})
     story_store.register()
+
+
+@pytest.fixture
+def set_clock(monkeypatch):
+    game_clock, receipt_clock = Mock(), Mock()
+    monkeypatch.setattr(state, "datetime", game_clock)
+    monkeypatch.setattr(event_log, "datetime", receipt_clock)
+
+    def set_time(at, receipt_at=None):
+        game_clock.now.return_value = at
+        receipt_clock.now.return_value = receipt_at or at
+
+    return set_time
+
+
+def _activate(session):
+    game = Game(starter_id=1, title_english="Anime", status=GameStatus.SETUP)
+    session.add(game)
+    state.activate_game(session, game)
+    return game
 
 
 def _game(session, season, when, host=1, guesser=None):
@@ -183,3 +216,55 @@ def test_clock_fires_at_the_group_local_gates_without_a_game(session, season):
     assert lifecycle.next_boundary(session, START) == datetime(2026, 12, 31, 21, tzinfo=UTC)
     assert lifecycle.next_boundary(session, datetime(2027, 1, 2, tzinfo=UTC)) == JAN_9
     assert lifecycle.next_boundary(session, JAN_9) == END
+
+
+def test_midnight_game_queues_all_nighter_before_the_banked_finale(
+    session, season, story_dispatch, set_clock, monkeypatch
+):
+    for _ in range(80):
+        _game(session, season, START, host=None)
+    assert 6 not in story_store.read_progress(session, season.id).chapters
+    pick = sleepy_glitch.Glitch(GlitchKey.BROKEN_PROJECTOR, 717)
+    roll = Mock(return_value=pick)
+    monkeypatch.setattr(sleepy_glitch, "roll", roll)
+    set_clock(JAN_1)
+
+    game = _activate(session)
+    assert game.event_day
+    assert glitch_games.stored(game) == pick
+    assert roll.call_args.kwargs == {"forced": True}
+    state.force_unsolved(game, cause="timeout")
+    lifecycle.advance(session, JAN_1)
+
+    greeting = session.scalars(
+        select(AnnouncementOutbox).where(AnnouncementOutbox.kind == OutboxKind.EVENT_DAY_START)
+    ).one()
+    chapters = session.scalars(
+        select(AnnouncementOutbox).where(AnnouncementOutbox.kind == OutboxKind.MARATHON_STORY)
+    )
+    finale = next(post for post in chapters if post.payload["chapters"] == [6])
+    assert greeting.id < finale.id
+
+
+@pytest.mark.parametrize(("offset", "personal"), [(-1, 1), (0, 2)])
+def test_album_draw_uses_completion_day_even_when_the_receipt_crosses_midnight(
+    session, season, story_dispatch, set_clock, offset, personal
+):
+    set_clock(JAN_9 - timedelta(minutes=5))
+    game = _activate(session)
+    assert not game.event_day
+
+    set_clock(JAN_9 + timedelta(seconds=offset), receipt_at=JAN_9)
+    state.force_unsolved(game, cause="timeout")
+
+    assert story_store.read_progress(session, season.id).chapters == frozenset(range(1, 7))
+    assert len(story_store.owned_cards(session, season.id, 1)) == 18 + personal
+
+
+def test_pending_closing_game_keeps_the_story_gate_on_the_clock(session, season, story_dispatch):
+    season.end_at = JAN_1 - timedelta(minutes=28)
+    session.add(Game(season_id=season.id, starter_id=1, status=GameStatus.ACTIVE))
+    lifecycle.advance(session, season.end_at)
+
+    assert season.status == SeasonStatus.CLOSING
+    assert lifecycle.next_boundary(session, season.end_at) == JAN_1

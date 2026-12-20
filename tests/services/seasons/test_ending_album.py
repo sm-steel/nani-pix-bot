@@ -1,14 +1,17 @@
 from datetime import date
 
 import pytest
+from PIL import Image
 
 from nani_pix_bot.services.seasons.ending_album import (
     ALBUM,
     ALBUM_ITEMS,
+    CARDS,
     draw_cards,
     rewards_crossed,
     shared_cards,
 )
+from nani_pix_bot.services.seasons.story_content import ASSETS
 
 
 def test_album_uses_six_sets_in_order_and_excludes_bonus_story():
@@ -23,6 +26,14 @@ def test_album_items_have_bilingual_names_and_display_assets():
         assert item.key == f"album_card.{number:02}"
         assert item.look == f"album/{number:02}.webp"
         assert item.names["EN"] != item.names["RU"]
+
+
+@pytest.mark.parametrize("card", CARDS, ids=lambda card: f"{card.number:02}")
+def test_packaged_ending_cards_are_wide_webp(card):
+    with Image.open(ASSETS / card.asset) as image:
+        assert image.format == "WEBP"
+        assert image.size == (1536, 864)
+        image.verify()
 
 
 @pytest.mark.parametrize(("day", "count"), [(8, 1), (9, 2), (10, 2), (11, 1)])
