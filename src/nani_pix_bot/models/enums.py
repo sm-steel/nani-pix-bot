@@ -534,6 +534,8 @@ class CosmeticSlot(enum.StrEnum):
     PROFILE_BANNER = "profile_banner"
     TITLE = "title"
     MASCOT_COSTUME = "mascot_costume"  # 🎭 Halloween: how Nani Pix looks on game pictures
+    ROOM_FURNITURE = "room_furniture"
+    PET_ACCESSORY = "pet_accessory"
 
 
 class ItemSource(enum.StrEnum):
@@ -544,6 +546,12 @@ class ItemSource(enum.StrEnum):
     SHOP = "shop"
     GOAL = "goal"  # the 100 Candles group goal: every contributor gets it
     BONES = "bones"  # a completed bone set
+    STORY = "story"
+    ALBUM = "album"
+    GIFT = "gift"
+    FRIENDSHIP = "friendship"
+    TROPHY = "trophy"
+    BOND = "bond"
 
 
 class PreviewKind(enum.StrEnum):

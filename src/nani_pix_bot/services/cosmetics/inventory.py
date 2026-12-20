@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.cosmetics import EquippedItem, OwnedItem
 from nani_pix_bot.models.enums import CosmeticSlot, EventType, ItemSource
+from nani_pix_bot.models.player import Player
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.registry import ResolvedItem
 from nani_pix_bot.services import events, players
@@ -27,20 +28,41 @@ class EquipRefusedError(Exception):
         self.reason = reason
 
 
-def owns(session: Session, player_id: int, item_id: str) -> bool:
-    stmt = select(OwnedItem.id).where(
-        OwnedItem.player_id == player_id, OwnedItem.item_id == item_id
+def owns(session: Session, player_id: int, item_id: str, *, for_update: bool = False) -> bool:
+    stmt = (
+        select(OwnedItem.id)
+        .where(OwnedItem.player_id == player_id, OwnedItem.item_id == item_id)
+        .limit(1)
     )
-    return session.scalars(stmt.limit(1)).first() is not None
+    return session.scalar(stmt.with_for_update() if for_update else stmt) is not None
+
+
+def _insert_grant(session: Session, player_id: int, request: ItemGrant) -> bool:
+    session.get(Player, player_id, with_for_update=True)
+    if owns(session, player_id, request.item_id, for_update=True):
+        return False
+    session.add(
+        OwnedItem(
+            player_id=player_id,
+            item_id=request.item_id,
+            source=request.source,
+            season_id=request.season_id,
+        )
+    )
+    session.flush()
+    return True
 
 
 def grant(session: Session, player_id: int, request: ItemGrant) -> bool:
     item_id = request.item_id
-    if registry.item(item_id) is None:
+    resolved = registry.item(item_id)
+    if resolved is None:
         msg = f"unknown item {item_id!r}"
         raise ValueError(msg)
+    if request.source not in resolved.item.grant_sources:
+        raise ValueError(f"item {item_id!r} cannot be granted from {request.source.value!r}")
     recipient = players.describe_player_id(session, player_id)
-    if owns(session, player_id, item_id):
+    if not _insert_grant(session, player_id, request):
         logger.info(
             "{recipient} already owns {item_id}",
             recipient=recipient,
@@ -48,15 +70,6 @@ def grant(session: Session, player_id: int, request: ItemGrant) -> bool:
             item_id=item_id,
         )
         return False
-    session.add(
-        OwnedItem(
-            player_id=player_id,
-            item_id=item_id,
-            source=request.source,
-            season_id=request.season_id,
-        )
-    )
-    session.flush()
     logger.info(
         "granted {item_id} to {recipient} ({source})",
         item_id=item_id,
