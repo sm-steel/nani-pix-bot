@@ -32,6 +32,7 @@ from nani_pix_bot.commands import (
     cosmetics,
     currency_config,
     dm_start,
+    finale_archive,
     game_flow,
     gamesenabled,
     grant_item,
@@ -432,6 +433,9 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("inventory", inventory.inventory_command))
     application.add_handler(CommandHandler("profile", profile.profile_command))
     application.add_handler(CommandHandler("wrapped", wrapped.wrapped_command))
+    application.add_handler(
+        CallbackQueryHandler(finale_archive.archive_callback, pattern=rf"^{finale_archive.PREFIX}")
+    )
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))
     application.add_handler(CommandHandler("seasonshop", season_shop.season_shop_command))
