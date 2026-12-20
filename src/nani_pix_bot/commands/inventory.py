@@ -7,6 +7,7 @@ from telegram.helpers import create_deep_linked_url
 
 from nani_pix_bot.commands import cosmetics
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
+from nani_pix_bot.commands.social_views import links
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.models.enums import ConsumableKind, GameStatus
 from nani_pix_bot.services import i18n, settings
@@ -66,13 +67,28 @@ async def inventory_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         holdings={kind.value: count for kind, count in held.items()},
     )
     text = inventory_text(held, ofuda_armed=armed, lang=lang)
-    if not has_cosmetics:
-        await message.reply_text(text)
-        return
-    if not any(held.values()):
+    if has_cosmetics and not any(held.values()):
         text = i18n.t("inventory.no_consumables", lang)
-    button = InlineKeyboardButton(
-        i18n.t("inventory.cosmetics", lang),
-        url=create_deep_linked_url(context.bot.username, cosmetics.DEEPLINK),
-    )
-    await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[button]]))
+    keyboard = _inventory_keyboard(context, user.id, lang, has_cosmetics, in_topic)
+    if keyboard is None:
+        await message.reply_text(text)
+    else:
+        await message.reply_text(text, reply_markup=keyboard)
+
+
+def _inventory_keyboard(
+    context: ContextTypes.DEFAULT_TYPE, owner: int, lang: str, has_cosmetics: bool, in_topic: bool
+) -> InlineKeyboardMarkup | None:
+    rows = []
+    if has_cosmetics:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    i18n.t("inventory.cosmetics", lang),
+                    url=create_deep_linked_url(context.bot.username, cosmetics.DEEPLINK),
+                )
+            ]
+        )
+    if not in_topic:
+        rows.append(links(owner, lang))
+    return InlineKeyboardMarkup(rows) if rows else None

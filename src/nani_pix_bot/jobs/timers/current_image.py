@@ -22,6 +22,7 @@ from telegram.ext import ContextTypes
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.jobs import reveal
 from nani_pix_bot.jobs.reveal import RevealWinner
+from nani_pix_bot.jobs.timers import companion_stage
 from nani_pix_bot.models.enums import GameStatus
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.services import game as game_service
@@ -31,6 +32,8 @@ from nani_pix_bot.services.cosmetics import costume as costumes
 from nani_pix_bot.services.economy import bounty
 from nani_pix_bot.services.game import reveal_extras
 from nani_pix_bot.services.mascot import Pose
+from nani_pix_bot.services.ny27_social import art as companion_art
+from nani_pix_bot.services.ny27_social import display as companion_display
 from nani_pix_bot.services.reveal import pipeline
 from nani_pix_bot.services.reveal import store as reveal_store
 
@@ -183,7 +186,9 @@ async def post_stage_image(
     if url is not None:
         button = InlineKeyboardButton(i18n.t("shop.button", lang), url=url)
         markup = InlineKeyboardMarkup([[button]])
-    return await _post_photo(context, session_factory, photo, caption, markup)
+    message = await _post_photo(context, session_factory, photo, caption, markup)
+    companion_stage.remember(context, message)
+    return message
 
 
 def _photo_album(photos: tuple[bytes, bytes], caption: str) -> list[InputMediaPhoto]:
@@ -270,6 +275,7 @@ class RevealTarget:
     clues: tuple[bytes, ...] | None = None
     vote_open: bool = False
     costume: str | None = None
+    companion: companion_art.CompanionArt | None = None
 
     @property
     def pose(self) -> Pose:
@@ -285,7 +291,7 @@ async def _render(
         target.game_id,
         clear,
         target.winner,
-        nani=pipeline.Nani(target.pose, target.costume),
+        nani=pipeline.Nani(target.pose, target.costume, target.companion),
     )
 
 
@@ -293,17 +299,26 @@ def _dressed(session_factory: sessionmaker[Session], target: RevealTarget) -> Re
     """`target` with Nani's costume filled in: its own, else the game's, read live (a
     deleted game's is None). A failed lookup is logged and leaves her plain: it never
     blocks the reveal. The render and photo lines log the costume she ends up in."""
-    if target.costume is not None:
-        return target
     try:
         with session_scope(session_factory) as session:
-            costume = costumes.for_game_id(session, target.game_id)
+            costume = target.costume or costumes.for_game_id(session, target.game_id)
+            game = session.get(Game, target.game_id)
+            pet = _reveal_companion(session, game, target)
     except Exception as exc:
         logger.opt(exception=exc).error(
             "couldn't read Nani's costume; the reveal shows her plain", game_id=target.game_id
         )
         return target
-    return target if costume is None else replace(target, costume=costume)
+    return replace(target, costume=costume, companion=pet)
+
+
+def _reveal_companion(
+    session: Session, game: Game | None, target: RevealTarget
+) -> companion_art.CompanionArt | None:
+    if game is None or target.vote_open:
+        return None
+    winner = target.winner.user_id if target.winner is not None else None
+    return companion_display.ending(session, game, winner)
 
 
 async def _send_video(
@@ -390,6 +405,7 @@ async def post_reveal(
             game_id=target.game_id,
         )
         with_nani = await asyncio.to_thread(mascot.add_to_jpeg, photo, target.pose, target.costume)
+        with_nani = await asyncio.to_thread(companion_art.reveal_still, with_nani, target.companion)
         sent = await post_current_image(context, session_factory, photo=with_nani, caption=caption)
     if sent is not None:
         free_reveal_slot(context, target.game_id)

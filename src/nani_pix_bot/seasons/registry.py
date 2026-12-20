@@ -8,6 +8,8 @@ from functools import cache
 from types import MappingProxyType
 
 from nani_pix_bot.seasons.definition import MAX_RUN_ID_LENGTH, Item, SeasonRun, run_problems
+from nani_pix_bot.seasons.ny27_social_items import social_items
+from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as SOCIAL_RUN
 
 RUNS_PACKAGE = "nani_pix_bot.seasons.runs"
 
@@ -59,6 +61,10 @@ class ResolvedItem:
 def all_items() -> Mapping[str, ResolvedItem]:
     found = {}
     for run in all_runs().values():
+        if run.run_id == SOCIAL_RUN:
+            for item in social_items():
+                item_id = f"{run.run_id}/{item.key}"
+                found[item_id] = ResolvedItem(item_id, run, item)
         for item in run.items:
             item_id = f"{run.run_id}/{item.key}"
             found[item_id] = ResolvedItem(item_id, run, item)

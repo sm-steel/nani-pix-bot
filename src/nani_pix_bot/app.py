@@ -56,6 +56,7 @@ from nani_pix_bot.commands import (
     setwinner,
     setwinner_picker,
     shop,
+    social,
     stageconfig,
     standings,
     standings_dm,
@@ -88,6 +89,9 @@ from nani_pix_bot.jobs.timers import rearm_pending_timeouts
 from nani_pix_bot.logging_config import setup_logging
 from nani_pix_bot.models.enums import Provider
 from nani_pix_bot.services import settings
+from nani_pix_bot.services.ny27_social import progress as social_progress
+from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as SOCIAL_RUN
+from nani_pix_bot.services.seasons import dispatch
 from nani_pix_bot.services.version import installed_version
 
 # python-telegram-bot's ApplicationBuilder defaults this to 1 (general
@@ -430,6 +434,8 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("balance", balance.balance_command))
     application.add_handler(CommandHandler("inventory", inventory.inventory_command))
     application.add_handler(CommandHandler("profile", profile.profile_command))
+    application.add_handler(CommandHandler(["companions", "friends"], social.social_command))
+    application.add_handler(CallbackQueryHandler(social.callback, pattern=rf"^{social.PREFIX}"))
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))
     application.add_handler(CommandHandler("seasonshop", season_shop.season_shop_command))
@@ -498,6 +504,7 @@ async def _start_reveal(application: Application) -> None:
 
 
 async def _post_init(application: Application) -> None:
+    dispatch.register(SOCIAL_RUN, social_progress.on_season_event)
     session_factory = application.bot_data["session_factory"]
     await rearm_pending_timeouts(application.job_queue, session_factory)
     # The reveal worker (#295) before the reload: reloading may re-render a
