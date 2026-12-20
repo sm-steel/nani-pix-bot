@@ -9,7 +9,7 @@ from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons.definition import SnapshotGoalKind
 from nani_pix_bot.services import events, settings
-from nani_pix_bot.services.ny27_social import companions, friendship
+from nani_pix_bot.services.ny27_social import friendship
 from nani_pix_bot.services.ny27_social.catalogue import FRIENDSHIP
 from nani_pix_bot.services.seasons import season_history
 from nani_pix_bot.services.seasons.album_ownership import owned_cards
@@ -94,7 +94,6 @@ def game_counts(
         if e.game_id in wins and e.data.get("stage") in (1, 2) and not e.data.get("hard_mode")
     }
     return {
-        **collection_counts(session, player_id),
         SnapshotGoalKind.COMPLETED_PARTICIPATIONS: len(games),
         SnapshotGoalKind.COMPLETED_HOSTS: sum(hosted for _, hosted, _ in games),
         SnapshotGoalKind.EARLY_WINS: len(early),
@@ -102,13 +101,6 @@ def game_counts(
         SnapshotGoalKind.COMPLETED_DAYS: len(days),
         SnapshotGoalKind.PET_GAMES: sum(companion is not None for _, _, companion in games),
         SnapshotGoalKind.ALBUM_CARDS: len(owned_cards(session, season.id, player_id)),
-    }
-
-
-def collection_counts(session: Session, player_id: int) -> dict[SnapshotGoalKind, int]:
-    """Read permanent card ownership and reached Friend levels for objectives."""
-    return {
-        SnapshotGoalKind.ALBUM_CARDS: companions.album_card_count(session, player_id),
         SnapshotGoalKind.FRIENDSHIPS: sum(
             points >= FRIENDSHIP[2] for points in friendship.scores(session, player_id).values()
         ),

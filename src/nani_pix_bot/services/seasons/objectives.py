@@ -22,7 +22,6 @@ from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.economy.wallet import LedgerEntry
 from nani_pix_bot.services.events import LoggedEvent, as_utc
 from nani_pix_bot.services.ny27_cabinet import award_progress
-from nani_pix_bot.services.ny27_social.catalogue import ALBUM_ITEM_IDS
 from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as NEW_YEAR_RUN_ID
 from nani_pix_bot.services.ny27_trophies import TrophyProgress
 from nani_pix_bot.services.seasons import goals, newyear_progress, season_history, season_pass
@@ -111,7 +110,7 @@ def _open_for(session: Session, event: LoggedEvent, player: Player) -> _Open | N
 
 def check(session: Session, event: LoggedEvent) -> list[Objective]:
     """The objectives `event`'s actor has just completed, paid and announced."""
-    awarded = _check_snapshot_event(session, event)
+    awarded = _check_finished_game(session, event)
     # The house (actor None) completes nothing: the 🪙 credits below and the
     # pass sync's rewards emit CURRENCY_MOVED from it, so this never re-enters.
     if event.actor_id is None:
@@ -127,24 +126,9 @@ def check(session: Session, event: LoggedEvent) -> list[Objective]:
     )
 
 
-def _check_snapshot_event(session: Session, event: LoggedEvent) -> list[Objective]:
-    if event.event_type in (EventType.GAME_WON, EventType.GAME_UNSOLVED):
-        return _check_finished_game(session, event)
-    if event.event_type == EventType.ITEM_GAINED and event.data.get("item_id") in ALBUM_ITEM_IDS:
-        return _check_album_card(session, event)
-    return []
-
-
-def _check_album_card(session: Session, event: LoggedEvent) -> list[Objective]:
-    season = season_history.season_of_event(session, event)
-    player = session.get(Player, event.actor_id) if event.actor_id is not None else None
-    if season is None or season.run_id != NEW_YEAR_RUN_ID or player is None:
-        return []
-    counts = newyear_progress.collection_counts(session, player.telegram_user_id)
-    return sync_progress(session, season, player, Progress(counts, event.game_id))
-
-
 def _check_finished_game(session: Session, event: LoggedEvent) -> list[Objective]:
+    if event.event_type not in (EventType.GAME_WON, EventType.GAME_UNSOLVED):
+        return []
     season = season_history.season_of_event(session, event)
     run = registry.get(season.run_id) if season is not None else None
     if season is None or run is None or not run.uses_snapshot_goals:

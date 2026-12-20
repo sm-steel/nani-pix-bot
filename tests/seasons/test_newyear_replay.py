@@ -429,7 +429,7 @@ def test_album_replay_earns_eighteen_personal_cards_and_catches_up(
     _Clock.current = _at(CATCH_UP)
     lifecycle.advance(session, _Clock.current)
     _assert_album(session, newyear.id, replay, 1)
-    assert companions.album_card_count(session, 1) == 36
+    assert len(story_store.owned_cards(session, newyear.id, 1)) == 36
     assert companions.collection(session, 1).owned == replay.players[1].pets
     assert inventory.owns(session, 1, "newyear_1/companion.hoshi")
     assert inventory.owns(session, 1, "newyear_1/trophy.animation_archive")

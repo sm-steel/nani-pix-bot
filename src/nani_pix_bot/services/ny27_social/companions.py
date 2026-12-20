@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.enums import ItemSource
 from nani_pix_bot.services.cosmetics import inventory
-from nani_pix_bot.services.ny27_gifts import GIFT_REWARDS
 from nani_pix_bot.services.ny27_social import state
 from nani_pix_bot.services.ny27_social.catalogue import (
     BOND,
@@ -20,10 +19,6 @@ from nani_pix_bot.services.ny27_social.catalogue import (
     level,
 )
 from nani_pix_bot.services.ny27_social.state import Origin, item_id
-
-_GIFT_ACCESSORY_IDS = {
-    reward.key: reward.item_id for reward in GIFT_REWARDS if reward.category == "pet_accessory"
-}
 
 
 @dataclass(frozen=True)
@@ -82,12 +77,6 @@ def collection(session: Session, player_id: int) -> Collection:
     )
 
 
-def album_card_count(session: Session, player_id: int) -> int:
-    """Read the New Year card total from the permanent collection."""
-    data = state.read(session, player_id, "companion", RUN_ID)
-    return data.get("cards", 0)
-
-
 def equip(session: Session, player_id: int, pet: str | None) -> bool:
     """Equip one owned pet or clear the current selection."""
     state.lock_player(session, player_id)
@@ -132,9 +121,7 @@ def accessories(session: Session, player_id: int, pet: str) -> tuple[str, ...]:
     return tuple(
         key
         for key in candidates
-        if inventory.owns(
-            session, player_id, _GIFT_ACCESSORY_IDS.get(key, item_id("pet_accessory", key))
-        )
+        if inventory.owns(session, player_id, item_id("pet_accessory", key))
     )
 
 

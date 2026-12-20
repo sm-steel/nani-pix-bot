@@ -93,7 +93,7 @@ def room_picture(session: Session, player_id: int, who: str, *, framed: bool) ->
         session, player_id, item_id("portrait", f"friend_{who}_{kind}")
     ):
         return None
-    return _art(who, "portrait" if framed else kind)
+    return _art(who, kind)
 
 
 def choose_title(session: Session, player_id: int, who: str) -> bool:
