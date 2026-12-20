@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
+from nani_pix_bot.models.currency_transfer import CurrencyTransfer
 from nani_pix_bot.models.enums import EventType, GameStatus, OutboxKind, SeasonStatus
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonXp
@@ -114,7 +115,7 @@ def test_closing_game_failure_rolls_back_completion_payout_and_posts(
 ):
     active_season.status = SeasonStatus.CLOSING
     session.commit()
-    fail = True
+    fail = False
 
     def milestone(db, event):
         if event.first_completion:
@@ -125,6 +126,11 @@ def test_closing_game_failure_rolls_back_completion_payout_and_posts(
                 raise RuntimeError("milestone unavailable")
 
     dispatch.register(active_season.run_id, milestone)
+    state.force_unsolved(tagged_game, cause="timeout")
+    clean = _settlement_trace(session)
+    session.rollback()
+
+    fail = True
     with pytest.raises(RuntimeError, match="milestone unavailable"):
         state.force_unsolved(tagged_game, cause="timeout")
     session.rollback()
@@ -147,3 +153,18 @@ def test_closing_game_failure_rolls_back_completion_payout_and_posts(
         OutboxKind.GOAL_MILESTONE,
         OutboxKind.SEASON_END,
     ]
+    assert _settlement_trace(session) == clean
+
+
+def _settlement_trace(session):
+    transfers = select(
+        CurrencyTransfer.from_player_id,
+        CurrencyTransfer.to_player_id,
+        CurrencyTransfer.reason,
+        CurrencyTransfer.amount,
+    ).order_by(CurrencyTransfer.id)
+    xp = select(SeasonXp.player_id, SeasonXp.source, SeasonXp.amount).order_by(SeasonXp.id)
+    posts = select(AnnouncementOutbox.kind, AnnouncementOutbox.payload).order_by(
+        AnnouncementOutbox.id
+    )
+    return [session.execute(stmt).all() for stmt in (transfers, xp, posts)]

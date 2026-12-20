@@ -1,10 +1,13 @@
 """Pass cosmetics and shop stock for One More Episode!."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from types import MappingProxyType
 
 from nani_pix_bot.models.enums import CosmeticSlot as Slot
+from nani_pix_bot.models.enums import ItemSource
 from nani_pix_bot.seasons.definition import Item, ShopOffer
+from nani_pix_bot.seasons.newyear_visuals import item as visual
 
 
 def names(en: str, ru: str) -> Mapping[str, str]:
@@ -19,22 +22,14 @@ def _item(slot: Slot, key: str, en: str, ru: str, look: str | None = None) -> It
 PASS_ITEMS = (
     _item(Slot.NAME_FLAIR, "mandarin", "Mandarin", "Мандарин", "🍊"),
     _item(Slot.GUESS_REACTION, "sleepy", "Sleepy", "Сонная реакция", "😴"),
-    _item(Slot.HOST_FRAME, "midnight_snack", "Midnight Snack", "Полуночный перекус"),
-    _item(Slot.HOST_FRAME, "vhs", "VHS", "VHS"),
-    _item(Slot.WIN_EFFECT, "snowfall", "Snowfall", "Снегопад"),
-    _item(Slot.WIN_EFFECT, "sparkling_soda", "Sparkling Soda", "Шипучая газировка"),
-    _item(Slot.WIN_EFFECT, "midnight_fireworks", "Midnight Fireworks", "Полуночный салют"),
-    _item(
-        Slot.HOST_TRANSITION, "channel_switch", "Channel Switch", "Смена канала", "CHANNEL_SWITCH"
-    ),
-    _item(Slot.PROFILE_BANNER, "rooftop", "Rooftop", "Крыша", "rooftop.jpg"),
-    _item(
-        Slot.PROFILE_BANNER,
-        "winter_clubroom",
-        "Winter Clubroom",
-        "Зимний клуб",
-        "winter_clubroom.jpg",
-    ),
+    visual("host_frame.midnight_snack"),
+    visual("host_frame.vhs"),
+    visual("win_effect.snowfall"),
+    visual("win_effect.sparkling_soda"),
+    visual("win_effect.midnight_fireworks"),
+    visual("host_transition.channel_switch"),
+    visual("profile_banner.rooftop"),
+    visual("profile_banner.winter_clubroom"),
     _item(Slot.TITLE, "one_more_episode", "One More Episode", "Ещё одну серию"),
     _item(Slot.MASCOT_COSTUME, "pajama_party", "Pajama Party", "Пижамная вечеринка"),
     _item(Slot.MASCOT_COSTUME, "magical_girl", "Magical Girl", "Девочка-волшебница"),
@@ -75,61 +70,29 @@ _COSMETICS = (
     (
         75,
         (
-            _item(Slot.HOST_FRAME, "frosted_window", "Frosted Window", "Морозное окно"),
-            _item(Slot.HOST_FRAME, "tv_static", "TV Static", "Телепомехи"),
-            _item(Slot.HOST_FRAME, "festive_lights", "Festive Lights", "Праздничные огни"),
+            visual("host_frame.frosted_window"),
+            visual("host_frame.tv_static"),
+            visual("host_frame.festive_lights"),
         ),
     ),
     (
         90,
         (
-            _item(
-                Slot.PROFILE_BANNER,
-                "snowy_station",
-                "Snowy Station",
-                "Снежная станция",
-                "snowy_station.jpg",
-            ),
-            _item(
-                Slot.PROFILE_BANNER,
-                "midnight_city",
-                "Midnight City",
-                "Полуночный город",
-                "midnight_city.jpg",
-            ),
-            _item(
-                Slot.PROFILE_BANNER,
-                "snack_table",
-                "Snack Table",
-                "Стол для закусок",
-                "snack_table.jpg",
-            ),
-            _item(
-                Slot.PROFILE_BANNER,
-                "winter_shrine",
-                "Winter Shrine",
-                "Зимнее святилище",
-                "winter_shrine.jpg",
-            ),
+            visual("profile_banner.snowy_station"),
+            visual("profile_banner.midnight_city"),
+            visual("profile_banner.snack_table"),
+            visual("profile_banner.winter_shrine"),
         ),
     ),
     (
         100,
         (
-            _item(Slot.WIN_EFFECT, "confetti", "Confetti", "Конфетти"),
-            _item(Slot.WIN_EFFECT, "shooting_stars", "Shooting Stars", "Падающие звёзды"),
-            _item(Slot.WIN_EFFECT, "pixel_snowstorm", "Pixel Snowstorm", "Пиксельная метель"),
-            _item(Slot.HOST_TRANSITION, "projector", "Projector", "Проектор", "PROJECTOR"),
-            _item(
-                Slot.HOST_TRANSITION, "manga_panels", "Manga Panels", "Кадры манги", "MANGA_PANELS"
-            ),
-            _item(
-                Slot.HOST_TRANSITION,
-                "curtain_call",
-                "Curtain Call",
-                "Выход на поклон",
-                "CURTAIN_CALL",
-            ),
+            visual("win_effect.confetti"),
+            visual("win_effect.shooting_stars"),
+            visual("win_effect.pixel_snowstorm"),
+            visual("host_transition.projector"),
+            visual("host_transition.manga_panels"),
+            visual("host_transition.curtain_call"),
         ),
     ),
     (
@@ -195,4 +158,12 @@ SHOP_ITEMS = tuple(item for _, items in _STOCK for item in items)
 SHOP = (
     *(ShopOffer.item(item.key, price) for price, items in _STOCK for item in items),
     ShopOffer.clue_ticket(45, 2),
+)
+
+ALBUM_VISUALS = MappingProxyType(
+    {
+        12: replace(visual("profile_banner.clubroom"), sources=frozenset({ItemSource.ALBUM})),
+        18: replace(visual("host_frame.end_credits"), sources=frozenset({ItemSource.ALBUM})),
+        30: replace(visual("host_transition.film_strip"), sources=frozenset({ItemSource.ALBUM})),
+    }
 )
