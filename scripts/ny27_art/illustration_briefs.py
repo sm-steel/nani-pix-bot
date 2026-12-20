@@ -63,7 +63,12 @@ ALBUM = (
     (
         "genre_glitch",
         (
-            ((N,), "Nani arcs above a confetti city in an original angular magical-girl costume."),
+            (
+                (N,),
+                "Nani arcs above a confetti city in an original asymmetric lilac-and-white "
+                "magical-girl dress with gold star epaulettes and an orbit halo. Preserve her "
+                "canonical face and pixel hair. Replace the everyday hat and cape for this scene.",
+            ),
             (
                 (S,),
                 "Souta in an original mecha cockpit, equipment strap over a teal flight suit.",

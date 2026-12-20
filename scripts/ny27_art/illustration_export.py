@@ -67,7 +67,9 @@ def render_candidate(spec: Illustration, data: bytes) -> Image.Image:
             raise ValueError(f"{spec.job.key} requires one {spec.job.size} png")
         image = source.convert("RGBA")
     _validate_alpha(spec, image)
-    canvas = ImageOps.fit(image, spec.dimensions, Image.Resampling.LANCZOS)
+    headroom = spec.group == "friendship" and spec.job.output.stem in {"portrait", "signed"}
+    center = (0.5, 0.0 if headroom else 0.5)
+    canvas = ImageOps.fit(image, spec.dimensions, Image.Resampling.LANCZOS, centering=center)
     if spec.alpha and spec.job.runtime_size is None:
         _check_grade(spec.job.key, canvas)
     if spec.signature is not None:

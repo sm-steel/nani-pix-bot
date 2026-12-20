@@ -151,10 +151,13 @@ def test_season_exports_render_with_localized_overlays(tmp_path: Path, key, head
 
 def test_portrait_exports_framed_variant_and_retries(tmp_path: Path):
     image = Image.new("RGB", (1536, 1024), "#605060")
+    ImageDraw.Draw(image).rectangle((0, 0, 1535, 79), fill="#ffffff")
     spec = _candidate(tmp_path, "friends/rei/portrait.webp", image)
     first, framed = export_approved(spec, tmp_path)
     assert framed == RUN_ASSETS / "friends/rei/framed.webp"
     assert export_approved(spec, tmp_path) == (first, framed)
+    with Image.open(tmp_path / first) as result:
+        assert result.getpixel((768, 28)) == (255, 255, 255)
     with Image.open(tmp_path / framed) as result:
         assert result.size == (1536, 864)
         assert result.getpixel((0, 0)) != result.getpixel((768, 432))
