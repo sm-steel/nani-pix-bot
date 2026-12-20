@@ -130,8 +130,8 @@ def _review_tiles(spec: Illustration, artwork: Image.Image) -> Image.Image:
         tile.paste(thumbnail, (212, 26))
     if not spec.alpha and spec.group != "season":
         framed = _framed_portrait(artwork) if spec.framed_output else artwork
-        poster = ImageOps.fit(framed, (72, 54), Image.Resampling.LANCZOS)
-        tile.paste(poster, (300, 26))
+        poster = ImageOps.contain(framed, (72, 53), Image.Resampling.LANCZOS)
+        tile.paste(poster, (300, 26 + (53 - poster.height) // 2))
     label = spec.job.output.relative_to(RUN_ASSETS)
     ImageDraw.Draw(tile).text((8, 6), label.as_posix(), fill="#fff1df")
     return tile

@@ -220,4 +220,5 @@ def test_album_review_sheet_requires_all_requested_art(tmp_path: Path):
     _candidate(tmp_path, "album/02.webp", image)
     sheet = review_sheet((first, second), tmp_path)
     assert sheet.size == (760, 156)
-    assert all(sheet.getpixel(point) == (89, 103, 49) for point in ((10, 30), (220, 30), (310, 30)))
+    assert all(sheet.getpixel(point) == (89, 103, 49) for point in ((10, 30), (220, 30), (310, 38)))
+    assert sheet.getpixel((310, 27)) == (37, 34, 62)
