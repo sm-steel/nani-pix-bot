@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -5,6 +6,7 @@ from sqlalchemy import select
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.enums import OutboxKind, SeasonStatus
+from nani_pix_bot.seasons import registry
 from nani_pix_bot.services.achievements import outbox
 from nani_pix_bot.services.seasons import schedule
 from nani_pix_bot.services.seasons.schedule import Refusal, ScheduleRefusedError, ScheduleRequest
@@ -38,6 +40,21 @@ def test_scheduling_creates_a_scheduled_row(session) -> None:
 def test_unknown_run_is_refused(session) -> None:
     with _refused(Refusal.UNKNOWN_RUN):
         _schedule(session, run_id="nope")
+
+
+@pytest.fixture
+def draft_run(fake_runs):
+    run = replace(fake_runs["demo_1"], run_id="draft_demo", draft=True)
+    fake_runs[run.run_id] = run
+    return run
+
+
+def test_a_registered_draft_cannot_be_scheduled(session, draft_run) -> None:
+    assert registry.get(draft_run.run_id) is draft_run
+    assert draft_run not in schedule.available_runs(session)
+    with _refused(Refusal.UNKNOWN_RUN):
+        _schedule(session, run_id=draft_run.run_id)
+    assert schedule.current(session) is None
 
 
 def test_only_one_open_season_at_a_time(session) -> None:

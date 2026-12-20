@@ -145,5 +145,4 @@ RUN = SeasonRun(
     participant_fortunes=True,
     content=STORY_CONTENT,
     guide_page="one-more-episode",
-    draft=True,
 )

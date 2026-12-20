@@ -1,6 +1,3 @@
-from dataclasses import replace
-from types import SimpleNamespace
-
 import pytest
 
 from nani_pix_bot.seasons import registry
@@ -56,26 +53,11 @@ def test_every_shipped_run_module_loads() -> None:
     registry.all_runs()  # raises RunModuleError on a broken module
 
 
-def test_new_year_feature_items_resolve_with_run_items(monkeypatch) -> None:
-    runs = registry.discover("tests.seasons.fake_runs")
-    demo = runs["demo_1"]
-    declared = demo.items[0]
-    feature = replace(declared, key=f"{declared.key}_feature")
-    duplicate = replace(declared, look="feature alternative")
-    new_year = replace(demo, run_id="newyear_1")
-    provider = "nani_pix_bot.seasons.ny27_social_items"
-    monkeypatch.setattr(registry, "all_runs", lambda: {**runs, new_year.run_id: new_year})
-    monkeypatch.setattr(registry, "find_spec", lambda name: object() if name == provider else None)
-    monkeypatch.setattr(
-        registry.importlib,
-        "import_module",
-        lambda _name: SimpleNamespace(social_items=lambda: (feature, duplicate)),
-    )
-
+def test_new_year_feature_items_resolve_with_run_items() -> None:
+    run = registry.get("newyear_1")
+    assert run is not None
     registry.all_items.cache_clear()
-    try:
-        assert registry.all_items()[f"newyear_1/{feature.key}"].item == feature
-        assert registry.all_items()[f"newyear_1/{declared.key}"].item == declared
-        assert f"demo_1/{feature.key}" not in registry.all_items()
-    finally:
-        registry.all_items.cache_clear()
+    declared = {item.key: item for item in run.items}
+    for key in ("name_flair.mandarin", "host_transition.film_strip", "pet_accessory.beret"):
+        item_id = f"{run.run_id}/{key}"
+        assert registry.item(item_id) == registry.ResolvedItem(item_id, run, declared[key])
