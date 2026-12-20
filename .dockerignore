@@ -10,6 +10,7 @@ __pycache__/
 .claude/
 .worktrees/
 .ny27-art/
+assets/mascot/
 docs/site/node_modules/
 docs/site/dist/
 docs/site/.astro/
