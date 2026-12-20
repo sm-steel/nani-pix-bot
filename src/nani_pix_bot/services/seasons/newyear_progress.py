@@ -1,15 +1,21 @@
 """New Year participation from completed tagged games."""
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from nani_pix_bot.models.cosmetics import OwnedItem
 from nani_pix_bot.models.enums import EventType
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons.definition import SnapshotGoalKind
 from nani_pix_bot.services import events, settings
-from nani_pix_bot.services.seasons import season_history
+from nani_pix_bot.services.ny27_gifts import RUN_ID
+from nani_pix_bot.services.seasons import progress, season_history
+
+_FRIEND_POINTS = 12
+_FRIENDS = ("nani", "hina", "rei", "souta")
+_ALBUM_IDS = tuple(f"{RUN_ID}/album_card.{number:02}" for number in range(1, 37))
 
 
 def participated(session: Session, season_id: int, player_id: int) -> bool:
@@ -97,4 +103,32 @@ def game_counts(
         SnapshotGoalKind.GLITCH_WINS: sum(glitch is not None for glitch in wins.values()),
         SnapshotGoalKind.COMPLETED_DAYS: len(days),
         SnapshotGoalKind.PET_GAMES: sum(companion is not None for _, _, companion in games),
+    }
+
+
+def _album_count(session: Session, season_id: int, player_id: int) -> int:
+    stmt = (
+        select(func.count())
+        .select_from(OwnedItem)
+        .where(
+            OwnedItem.player_id == player_id,
+            OwnedItem.season_id == season_id,
+            OwnedItem.item_id.in_(_ALBUM_IDS),
+        )
+    )
+    return session.scalar(stmt) or 0
+
+
+def objective_counts(
+    session: Session, season: SeasonSchedule, player_id: int
+) -> dict[SnapshotGoalKind, int]:
+    """Combine gameplay receipts with the Story, Rooms and Social progress."""
+    room = progress.get_progress(session, player_id, "objectives", f"{season.id}/room_saves")
+    friendship = progress.get_progress(session, player_id, "friendship", "club")
+    points = friendship.data if friendship is not None else {}
+    return {
+        **game_counts(session, season, player_id),
+        SnapshotGoalKind.ALBUM_CARDS: _album_count(session, season.id, player_id),
+        SnapshotGoalKind.ROOM_SAVES: int(room is not None and room.data.get("count") == 1),
+        SnapshotGoalKind.FRIENDSHIPS: sum(points.get(key, 0) >= _FRIEND_POINTS for key in _FRIENDS),
     }
