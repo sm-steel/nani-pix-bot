@@ -28,7 +28,7 @@ from nani_pix_bot.models.enums import (
 from nani_pix_bot.seasons.registry import ResolvedItem
 from nani_pix_bot.services import i18n, mascot
 from nani_pix_bot.services.cards import ProfileCard, render_profile_card
-from nani_pix_bot.services.cosmetics import card_style, looks, profile, stage
+from nani_pix_bot.services.cosmetics import card_style, looks, newyear_frames, profile, stage
 from nani_pix_bot.services.mascot import Pose
 from nani_pix_bot.services.reveal import pipeline
 from nani_pix_bot.services.settings.stage_config import DEFAULT_STAGE_CONFIG
@@ -135,6 +135,7 @@ def clip_job(resolved: ResolvedItem, viewer: Viewer) -> ClipJob | None:
 def _frame(resolved: ResolvedItem, _lang: str, viewer: Viewer) -> bytes:
     """Pixelated, in the item's season style, then framed, with Nani in the viewer's
     costume: a real stage-3 post."""
+    newyear_frames.require_art(resolved.item.look)
     framed = stage.stage_png_with(
         sample_stage(),
         FRAME_STAGE_WIDTH,

@@ -1,6 +1,6 @@
 # run_id sha256 — one line per shipped run module (see lock.py). Never edit a
 # line for a run that has shipped; ship a new run module instead.
-newyear_1 d8f5034d92c871be7872d1db8556fcdb6092c1e179ad4fcb427a1d6d2c3f5508
+newyear_1 a1f3b74e62ee74bf6c0959970104dee56a75988a5d3692de9af085a90d9fa925
 sakura_1 ec1dd891623262384982780f4a3b5a2fdfc2c68bbcea2300d01eaa1d9b83be9b
 # yokai_1 re-locked once while live (#489): its gate widened mid-season.
 yokai_1 629571ea85c9a2d759f18f68916eef51753fc51ec709f1c7037c5b0f59219431
