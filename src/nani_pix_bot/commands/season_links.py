@@ -59,7 +59,7 @@ class Navigation:
     ) -> InlineKeyboardButton | None:
         visiting = name == "room" and self.room_owner_id != self.viewer_id
         target = self.room_owner_id if visiting else None
-        if not self.private:
+        if not self.private or entries(context)[name].message_only:
             return dm_button(context, name, lang, target)
         suffix = f":{target}" if target is not None else ""
         data = f"{CALLBACK_PREFIX}{self.viewer_id}:{name}{suffix}"

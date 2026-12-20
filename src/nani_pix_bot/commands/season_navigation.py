@@ -66,7 +66,11 @@ async def _private_route(
     elif refusal is not None:
         await message.reply_text(refusal)
     if refusal is None and destination is not None:
-        await _open(update, context, *destination)
+        name, target = destination
+        if query is not None and entries(context)[name].message_only:
+            await _redirect(message, context, name, None)
+        else:
+            await _open(update, context, name, target)
 
 
 def _route_refusal(
@@ -109,6 +113,10 @@ async def _direct(
         logger.warning("requested an unavailable season destination", destination=name)
         await message.reply_text(i18n.t("season_nav.unavailable", _lang(context)))
         return
+    if private and name == "wrapped" and context.args:
+        logger.warning("refused /wrapped with arguments")
+        await message.reply_text(i18n.t("wrapped.self_only", _lang(context)))
+        return
     args = (context.args or []) if name == "room" else []
     target = _room_owner(context, viewer_id, args) if args else viewer_id
     if target is None:
@@ -140,11 +148,14 @@ async def _redirect(
 async def open_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     """Handle /start payloads reserved for the season registry."""
     args = context.args
-    if not args or len(args) != 1 or not args[0].startswith(START_PREFIX):
+    if not args or len(args) != 1:
+        return False
+    payload = args[0]
+    if not payload.startswith(START_PREFIX) and payload not in entries(context):
         return False
     user = update.effective_user
     if user is not None and is_private_chat(update):
-        destination = route(args[0].removeprefix(START_PREFIX).split("_"), user.id)
+        destination = route(payload.removeprefix(START_PREFIX).split("_"), user.id)
         await _private_route(update, context, user.id, destination)
     return True
 

@@ -898,6 +898,7 @@
   "season_nav.unavailable": "This page is unavailable.",
   "season_nav.dm": "Continue in your chat with Nani Pix.",
   "season_nav.dm_no_link": "Send /{command} in your chat with Nani Pix.",
+  "wrapped.self_only": "Send /wrapped by itself to see your own recap.",
   "profile.stat_seasons": "Seasons: {seasons}",
   "profile.stat_cosmetics": "Cosmetics: {owned}",
   "profile.caption": "{headline}\nSeasons played: {seasons}\nCosmetics owned: {owned}",

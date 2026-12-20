@@ -9,11 +9,18 @@ from telegram import Message, Update
 from telegram.constants import ChatMemberStatus, ChatType
 from telegram.ext import CallbackContext, CallbackQueryHandler, CommandHandler, ContextTypes
 
-from nani_pix_bot.commands import inventory, onboarding, season_entries, season_navigation
+from nani_pix_bot.commands import (
+    inventory,
+    onboarding,
+    season_entries,
+    season_feature_links,
+    season_navigation,
+)
 from nani_pix_bot.commands.helpers.bot_menu import refresh_command_menu
 from nani_pix_bot.commands.helpers.ids import MAX_ID
 from nani_pix_bot.commands.profile import browse, card
 from nani_pix_bot.commands.season_entries import DESTINATIONS, SeasonEntry
+from nani_pix_bot.commands.season_links import Navigation
 from nani_pix_bot.models.enums import SeasonStatus
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
@@ -101,6 +108,89 @@ def test_registry_loads_feature_exports_and_installs_their_callbacks(monkeypatch
 
     assert application.bot_data["season_entries"] == {"album": album}
     application.add_handlers.assert_called_once_with((callback,))
+
+
+@pytest.mark.parametrize("name", ["gifts", "trophies"])
+async def test_standalone_reward_menu_and_callback_are_wired(monkeypatch, context, name) -> None:
+    open_menu, callback = AsyncMock(), AsyncMock()
+    feature = SimpleNamespace(
+        open_menu=open_menu,
+        PREFIX="nyg:" if name == "gifts" else "nyt:",
+        **{f"{name}_callback": callback},
+    )
+    monkeypatch.setattr(
+        season_entries,
+        "optional_module",
+        lambda path: feature if path.endswith(f".{name}") else None,
+    )
+    context.bot_data["season_entries"] = season_entries.load()
+    update = _update()
+    context.args = [name]
+    await onboarding.start_command(update, context)
+
+    open_menu.assert_awaited_once_with(update.message, context, 1)
+    (handler,) = season_entries.entries(context)[name].callbacks
+    tap = _update(data=f"{feature.PREFIX}list:0")
+    assert handler.check_update(tap)
+    assert handler.callback is callback
+
+
+async def test_wrapped_standalone_entry_uses_a_dm_link(monkeypatch, context) -> None:
+    wrapped = SimpleNamespace(open_wrapped=AsyncMock())
+    monkeypatch.setattr(
+        season_entries,
+        "optional_module",
+        lambda path: wrapped if path.endswith(".wrapped") else None,
+    )
+    context.bot_data["season_entries"] = season_entries.load()
+    [[button]] = Navigation(1, private=True).rows(context, ["wrapped"], "RU")
+    assert button.url == "https://t.me/nani_example_bot?start=ny27_wrapped"
+    update = _update()
+    context.args = ["ny27_wrapped"]
+    await onboarding.start_command(update, context)
+    wrapped.open_wrapped.assert_awaited_once_with(update, context)
+
+
+async def test_social_module_registers_one_shared_callback(monkeypatch, context) -> None:
+    social = SimpleNamespace(open_menu=AsyncMock(), callback=AsyncMock(), PREFIX="ny-social:")
+    monkeypatch.setattr(
+        season_entries,
+        "optional_module",
+        lambda path: social if path.endswith(".social") else None,
+    )
+    context.bot_data["season_entries"] = season_entries.load()
+    assert not season_entries.entries(context)["friends"].callbacks
+    (handler,) = season_entries.entries(context)["companions"].callbacks
+    assert handler.callback is social.callback
+    context.args = ["friends"]
+    update = _update()
+    await onboarding.start_command(update, context)
+    social.open_menu.assert_awaited_once_with(update.message, context, 1, "friends")
+
+
+async def test_achievement_catalog_link_checks_membership(monkeypatch, context) -> None:
+    gallery = SimpleNamespace(open_gallery=AsyncMock())
+    monkeypatch.setattr(season_feature_links, "optional_module", lambda _path: gallery)
+    context.args = ["ach_newyear"]
+    dm = _update()
+    await onboarding.start_command(dm, context)
+    gallery.open_gallery.assert_awaited_once_with(dm.message, context, 1)
+
+    gallery.open_gallery.reset_mock()
+    context.bot.get_chat_member.return_value = SimpleNamespace(status=ChatMemberStatus.LEFT)
+    await onboarding.start_command(dm, context)
+    gallery.open_gallery.assert_not_awaited()
+    dm.message.reply_text.assert_awaited_once_with(i18n.t("dm_start.not_a_member", "EN"))
+
+
+@pytest.mark.parametrize("payload", ["ny_album", "ny_e_2_1"])
+async def test_published_archive_links_reach_the_feature(monkeypatch, context, payload) -> None:
+    story = SimpleNamespace(open_deep_link=AsyncMock(return_value=True))
+    monkeypatch.setattr(season_feature_links, "optional_module", lambda _path: story)
+    context.args = [payload]
+    dm = _update()
+    await onboarding.start_command(dm, context)
+    story.open_deep_link.assert_awaited_once_with(dm.message, context, 1)
 
 
 @pytest.mark.parametrize("lang", ["EN", "RU"])
