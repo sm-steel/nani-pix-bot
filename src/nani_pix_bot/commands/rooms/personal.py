@@ -23,6 +23,7 @@ from nani_pix_bot.commands.helpers.scoping import is_private_chat
 from nani_pix_bot.commands.rooms.editor import PREFIX, Editor
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.services import i18n, players, settings
+from nani_pix_bot.services.achievements import newyear_rooms
 from nani_pix_bot.services.rooms.layout import EditError
 from nani_pix_bot.services.rooms.render import load_asset, room_image
 
@@ -72,6 +73,9 @@ async def _visit(
     )
     if own and context.user_data is not None:
         context.user_data[_STATE] = replace(editor, message_id=sent.message_id)
+    if not own:
+        with session_scope(context.bot_data["session_factory"]) as session:
+            newyear_rooms.on_visit(session, viewer_id, owner_id)
     logger.info("opened the room of {owner}", owner=name, owner_id=owner_id)
 
 
@@ -82,9 +86,8 @@ async def show_room(
     message: Message, context: ContextTypes.DEFAULT_TYPE, viewer: User, owner_id: int
 ) -> None:
     """Show an already-authorized room destination from season navigation."""
-    if owner_id == viewer.id:
-        with session_scope(context.bot_data["session_factory"]) as session:
-            players.get_or_create_player(session, viewer.id, username=viewer.username)
+    with session_scope(context.bot_data["session_factory"]) as session:
+        players.get_or_create_player(session, viewer.id, username=viewer.username)
     await _visit(message, context, viewer.id, owner_id)
 
 

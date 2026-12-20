@@ -12,6 +12,7 @@ from nani_pix_bot.models.enums import ItemSource, SeasonStatus
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.services import i18n, ny27_cabinet
+from nani_pix_bot.services.achievements import engine
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.ny27_social import art, display
 from nani_pix_bot.services.ny27_social.state import item_id as social_item_id
@@ -231,8 +232,9 @@ class RoomStore:
         if not validate_save(current, actor_id, expected.revision, placements, bindings):
             return False
         revised = Room(current.owner_id, current.revision + 1, placements)
-        self._write(session, revised, _starter_items(row))
-        self._mark_move_in(session, season, actor_id)
+        with engine.digest(session, None):
+            self._write(session, revised, _starter_items(row))
+            self._mark_move_in(session, season, actor_id)
         return True
 
     def _write(self, session: Session, room: Room, starters: frozenset[str]) -> None:

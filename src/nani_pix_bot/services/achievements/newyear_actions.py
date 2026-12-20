@@ -97,7 +97,7 @@ def shop_furniture(items: Set[str]) -> Evidence:
 
 
 _BEST_FRIENDS = {
-    "nani_pix": "pixel_partner",
+    "nani": "pixel_partner",
     "hina": "co_captain",
     "rei": "quiet_company",
     "souta": "fix_it_crew",

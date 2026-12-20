@@ -15,6 +15,15 @@ from nani_pix_bot.services.economy import config
 
 _START = datetime(2026, 12, 26, tzinfo=UTC)
 _END = _START + timedelta(days=16)
+_GAMEPLAY_SHOWCASES = {
+    "nail_biter",
+    "sharp_eyes",
+    "first_walk",
+    "best_buddies",
+    "housewarming",
+    "club_patron",
+}
+_ZERO_PAYOUT_CATEGORIES = {"friendship", "gifts", "new_year"}
 
 _DERIVED: dict[str, tuple[int, Evidence]] = {
     "snack_break": (10, {"marathon_runner": ["10"]}),
@@ -66,6 +75,10 @@ def test_every_tier_boundary_and_replay(session, season, slot, tier, threshold):
     assert grant.reward == (rewards.reward(session, rarity) if slot.definition.pays_currency else 0)
     assert (grant.transfer_id is not None) == slot.definition.pays_currency
     assert grant.points == rewards.POINTS[rarity]
+    if slot.category in {"gameplay", "companions", "rooms"}:
+        assert slot.definition.pays_currency == (slot.key in _GAMEPLAY_SHOWCASES)
+    if slot.category in _ZERO_PAYOUT_CATEGORIES:
+        assert grant.reward == 0
     assert not _record(session, season, "award", positive, ordinal)
 
 

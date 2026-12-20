@@ -10,6 +10,7 @@ from telegram import Message
 
 from nani_pix_bot.commands import newyear_archive_views, social_actions, social_views
 from nani_pix_bot.jobs.timers import companion_stage
+from nani_pix_bot.models.achievement import AchievementGrant
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.currency_transfer import CurrencyTransfer
 from nani_pix_bot.models.enums import (
@@ -27,6 +28,7 @@ from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons.runs.newyear_1 import RUN
 from nani_pix_bot.services import ny27_gift_store, ny27_reward_events
+from nani_pix_bot.services.achievements import newyear, newyear_games, outbox
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.events import LoggedEvent
 from nani_pix_bot.services.game import state as game_state
@@ -61,6 +63,7 @@ def social_run(session, monkeypatch):
             RUN_ID: [progress.on_season_event, ny27_reward_events.on_event],
         },
     )
+    newyear_games.register()
     now = datetime.now(UTC)
     season = SeasonSchedule(
         run_id=RUN_ID,
@@ -161,6 +164,8 @@ def test_six_unlocks_and_bot_host_exclusion(session, social_run):
         item_id("companion", "hoshi"),
     )
     assert companions.sync_album(session, 1, origin, cards=36, completed_sets=6) == ()
+    grants = newyear.grants_for(session, social_run.id, 1)
+    assert sorted(grant.tier for grant in grants if grant.key == "newyear_1.menagerie") == [1, 2, 3]
     social_run.status = SeasonStatus.ENDED
     assert companions.collection(session, 1).owned == set(PETS)
 
@@ -215,6 +220,7 @@ def test_correction_grants_only_new_preferred_points_and_merges_summary(session,
         EventLog(event_type=EventType.CLUE_SHARED, game_id=game.id, actor_id=2) for _ in range(2)
     )
     _end(session, game)
+    assert newyear.progress_for(session, social_run.id, 2).get("two_birds", 0) < 3
     assert friendship.scores(session, 2) == {"nani": 5, "hina": 7, "rei": 5, "souta": 7}
     assert friendship.scores(session, 3) == {"nani": 1, "hina": 3, "rei": 1, "souta": 1}
     _end(session, game, 2, stage=2)
@@ -228,6 +234,57 @@ def test_correction_grants_only_new_preferred_points_and_merges_summary(session,
         )
     ).one()
     assert len(summary.payload["2"]["levels"]) == 4
+    grants = newyear.grants_for(session, social_run.id, 2)
+    assert [grant.key for grant in grants if grant.key == "newyear_1.two_birds"] == [
+        "newyear_1.two_birds"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("before", "key", "tiers"),
+    [(11, "social_circle", 3), (24, "closer_still", 3), (39, "everyones_favorite", 1)],
+)
+def test_friendship_achievement_ranks_follow_real_game_credit(
+    session, social_run, before, key, tiers
+):
+    state.store(session, 2, "friendship", "club", dict.fromkeys(FRIENDS, before))
+    _end(session, _game(session, None, 1, (2,)))
+    assert not newyear.grants_for(session, social_run.id, 2)
+    game = _game(session, social_run, 1, (2,))
+    _end(session, game)
+    _end(session, game)
+    grants = newyear.grants_for(session, social_run.id, 2)
+    assert sorted(grant.tier for grant in grants if grant.key == f"newyear_1.{key}") == list(
+        range(1, tiers + 1)
+    )
+    if key == "everyones_favorite":
+        assert {grant.key for grant in grants} >= {
+            f"newyear_1.{single}"
+            for single in ("pixel_partner", "co_captain", "quiet_company", "fix_it_crew")
+        }
+
+
+def test_bond_and_game_achievements_share_one_digest_and_pay_once(session, social_run):
+    _end(session, _game(session, social_run, 1))
+    assert companions.equip(session, 1, "mochi")
+    current = state.read(session, 1, "companion", RUN_ID)
+    state.store(session, 1, "companion", RUN_ID, {**current, "bonds": {"mochi": 2}})
+    game = _game(session, social_run, 1)
+    _end(session, game)
+    _end(session, game)
+    [digest] = outbox.pending_newyear_game(session, game.id)
+    grants = [session.get_one(AchievementGrant, key) for key in digest.payload["grant_ids"]]
+    walk = next(grant for grant in grants if grant.key == "newyear_1.first_walk")
+    assert walk.transfer_id is not None
+    assert session.get_one(CurrencyTransfer, walk.transfer_id).amount == 75
+    assert [(grant.tier, grant.reward) for grant in grants if grant.key == "newyear_1.bonded"] == [
+        (1, 0)
+    ]
+    social_run.status = SeasonStatus.ENDED
+    for _ in range(5):
+        _end(session, _game(session, None, 1))
+    assert companions.collection(session, 1).bonds["mochi"] == 8
+    assert newyear.progress_for(session, social_run.id, 1)["bonded"] == 2
 
 
 @pytest.mark.parametrize("lang", ["EN", "RU"])
@@ -344,6 +401,17 @@ def test_real_objectives_and_mystery_gift_use_social_progress(session, social_ru
     assert look is not None
     assert look.accessory == "scarf"
     assert inventory.owns(session, 1, item_id("trophy", "new_year_memorial"))
+    equipped = {grant.key for grant in newyear.grants_for(session, social_run.id, 2)}
+    assert {"newyear_1.fashion_week", "newyear_1.perfect_fit"} <= equipped
+    [return_gift] = [gift for gift in ny27_gift_store.envelopes(session, 2) if gift.sender_id == 2]
+    social_run.status = SeasonStatus.ENDED
+    ny27_gift_store.send(session, return_gift.id, 2, ny27_gift_store.GiftTarget(1, True))
+    ny27_gift_store.open_received(session, return_gift.id, 1, now)
+    for _ in range(2):
+        assert companions.set_look(session, 1, "scarf", special=False)
+    late = newyear.grants_for(session, social_run.id, 1)
+    assert [grant.reward for grant in late if grant.key == "newyear_1.perfect_fit"] == [0]
+    assert all(grant.key != "newyear_1.fashion_week" for grant in late)
 
 
 def test_real_album_grants_unlock_objective_companions_and_trophies(

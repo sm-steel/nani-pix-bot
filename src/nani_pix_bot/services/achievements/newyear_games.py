@@ -73,7 +73,10 @@ def handler_for(
 
     def handle(session: Session, payload: SeasonEvent) -> None:
         game, completion = payload.game, payload.completion
-        if completion is None or game.season_id is None:
+        if game.season_id is None:
+            return
+        if completion is None:
+            _late_clue_share(session, game, game.season_id, payload.event)
             return
         participants = participants_for(session, game.season_id, game.id)
         on_game_completed(
@@ -81,6 +84,16 @@ def handler_for(
         )
 
     return handle
+
+
+def _late_clue_share(session: Session, game: Game, season_id: int, event: LoggedEvent) -> None:
+    if (
+        event.event_type is EventType.CLUE_SHARED
+        and event.actor_id is not None
+        and game.status in _END_STATUS.values()
+    ):
+        action = Action(season_id, "clue_share", event.id, game.id)
+        record_action(session, action, {event.actor_id: {"helping_hand": [str(game.id)]}})
 
 
 def _participants(session: Session, season_id: int, game_id: int) -> Iterable[Participant]:
@@ -179,7 +192,7 @@ def _glitch_win_facts(
 
 
 def _player_facts(
-    player: Participant, settled: Settlement, day: str, clues: _Clues, guesser_count: int
+    player: Participant, settled: Settlement, day: str, guesser_count: int
 ) -> Evidence:
     ordinal = settled.completion.ordinal
     player_id = player.player_id
@@ -193,8 +206,6 @@ def _player_facts(
         facts["full_house"] = int(guesser_count >= 4)
     if settled.glitch:
         distinct(facts, "signal_restored", (settled.glitch,))
-    if player_id in clues.shared:
-        distinct(facts, "helping_hand", (ordinal,))
     won = settled.game.status is GameStatus.WON and settled.game.winner_id == player_id
     _companion_facts(facts, player, settled.glitch, won=won)
     return facts
@@ -217,8 +228,10 @@ def on_game_completed(session: Session, settled: Settlement) -> list[Achievement
     clues = _clues(session, event)
     guessers = len({player.player_id for player in players if not player.hosted})
     evidence = {
-        player.player_id: _player_facts(player, settled, day, clues, guessers) for player in players
+        player.player_id: _player_facts(player, settled, day, guessers) for player in players
     }
+    for sharer in clues.shared:
+        distinct(evidence.setdefault(sharer, {}), "helping_hand", (game.id,))
     winner = game.winner_id
     if event.event_type is EventType.GAME_WON and winner is not None:
         # A manual result can name a winner without a recorded guess.
