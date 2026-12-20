@@ -6,8 +6,10 @@ import json
 import sys
 from pathlib import Path
 
+from PIL import Image
+
 from .art import finish_cutout, read_batch, validate_batch
-from .delivery import contact_sheet, owner_package
+from .delivery import contact_sheet, owner_package, review_sheet
 from .generation import generate_candidates
 from .inventory import inspect_pack
 from .manifest import FILES, NUMBERS, ROOT, generation_jobs, load_manifest
@@ -32,12 +34,17 @@ def _jobs(args: argparse.Namespace) -> int:
 
 def _inventory(args: argparse.Namespace) -> int:
     images = validate_batch(read_batch(args.batch)) if args.batch else {}
-    report, ready = asyncio.run(inspect_pack(load_manifest(), images))
+    previews: dict[int, Image.Image] = {}
+    report, ready = asyncio.run(inspect_pack(load_manifest(), images, previews))
     encoded = json.dumps(report, indent=2) + "\n"
     if args.output:
         args.output.write_text(encoded, encoding="utf-8")
     else:
         print(encoded, end="")
+    if args.existing_sheet:
+        args.existing_sheet.write_bytes(
+            review_sheet([(f"Pack #{position:02}", image) for position, image in previews.items()])
+        )
     return 0 if ready else 1
 
 
@@ -64,13 +71,14 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Prepare the NY27 batch for nani_pix.")
+    parser = argparse.ArgumentParser(description="Prepare the NY27 Nani Pix sticker batch.")
     commands = parser.add_subparsers(dest="command", required=True)
     jobs = commands.add_parser("jobs", help="write reference-bound prompts after cast approval")
     jobs.add_argument("output", type=Path)
     inventory = commands.add_parser("inventory", help="inspect the existing Telegram pack")
     inventory.add_argument("--batch", type=Path)
     inventory.add_argument("--output", type=Path)
+    inventory.add_argument("--existing-sheet", type=Path)
     generate = commands.add_parser("generate", help="request selected referenced PNG candidates")
     generate.add_argument("candidates", type=Path)
     generate.add_argument("numbers", nargs="+", type=int, choices=NUMBERS)

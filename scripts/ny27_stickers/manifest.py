@@ -6,7 +6,7 @@ from typing import Literal, NotRequired, TypedDict
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "assets/mascot/stickers/ny27"
-PACK = "nani_pix"
+PACK = "nani_pix_by_nani_pix_bot"
 MODEL = "gpt-image-2.6-sunburst"
 NUMBERS = range(1, 25)
 FILES = tuple(f"stickers/{number:02}.webp" for number in NUMBERS)

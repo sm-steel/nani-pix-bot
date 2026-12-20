@@ -13,7 +13,7 @@ from telegram.constants import StickerSetLimit
 from telegram.error import BadRequest, TelegramError
 from telegram.request import HTTPXRequest
 
-from .art import existing_digest, pixel_digest
+from .art import existing_image, pixel_digest
 from .manifest import PACK, ROOT, Sticker
 
 
@@ -28,7 +28,7 @@ class ExistingSticker:
     pixels: str | None
 
 
-async def _fetch(bot: Bot) -> list[ExistingSticker]:
+async def _fetch(bot: Bot, previews: dict[int, Image.Image]) -> list[ExistingSticker]:
     try:
         pack = await bot.get_sticker_set(PACK)
     except BadRequest as exc:
@@ -42,7 +42,9 @@ async def _fetch(bot: Bot) -> list[ExistingSticker]:
         kind = "animated" if sticker.is_animated else "video" if sticker.is_video else "static"
         pixels = None
         if kind == "static":
-            pixels = await _static_digest(bot, sticker.file_id, position)
+            image = await _static_image(bot, sticker.file_id, position)
+            previews[position] = image
+            pixels = pixel_digest(image)
         existing.append(
             ExistingSticker(position, sticker.file_unique_id, sticker.emoji or "", kind, pixels)
         )
@@ -53,10 +55,10 @@ class PackLookupError(RuntimeError):
     """A read-only lookup failed and no complete snapshot is available."""
 
 
-async def _static_digest(bot: Bot, file_id: str, position: int) -> str:
+async def _static_image(bot: Bot, file_id: str, position: int) -> Image.Image:
     try:
         file = await bot.get_file(file_id)
-        return existing_digest(bytes(await file.download_as_bytearray()))
+        return existing_image(bytes(await file.download_as_bytearray()))
     except (TelegramError, ValueError):
         raise PackLookupError(f"telegram sticker {position} could not be read") from None
 
@@ -69,13 +71,15 @@ def _credentials() -> tuple[str, str | None]:
     return token, os.environ.get("TELEGRAM_PROXY_URL") or local.get("TELEGRAM_PROXY_URL")
 
 
-async def fetch_pack(token: str, proxy: str | None) -> list[ExistingSticker]:
+async def fetch_pack(
+    token: str, proxy: str | None, previews: dict[int, Image.Image]
+) -> list[ExistingSticker]:
     """Fetch pack metadata and static sticker pixels without changing Telegram state."""
     for namespace in ("httpx", "httpcore", "telegram"):
         logging.getLogger(namespace).setLevel(logging.CRITICAL)
     try:
         async with HTTPXRequest(proxy=proxy) as request:
-            return await _fetch(Bot(token, request=request))
+            return await _fetch(Bot(token, request=request), previews)
     except PackLookupError as exc:
         raise ValueError(str(exc)) from None
     except (TelegramError, OSError) as exc:
@@ -109,10 +113,10 @@ def _matches(
 
 
 async def inspect_pack(
-    planned: list[Sticker], images: dict[str, Image.Image]
+    planned: list[Sticker], images: dict[str, Image.Image], previews: dict[int, Image.Image]
 ) -> tuple[dict[str, object], bool]:
     """Report inventory, capacity and candidate overlaps and flag blocked batches."""
-    existing = await fetch_pack(*_credentials())
+    existing = await fetch_pack(*_credentials(), previews)
     return inventory_report(existing, planned, images)
 
 

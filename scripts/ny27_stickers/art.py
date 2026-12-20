@@ -100,9 +100,9 @@ def pixel_digest(image: Image.Image) -> str:
     return digest.hexdigest()
 
 
-def existing_digest(data: bytes) -> str:
-    """Fingerprint a static WebP retrieved from the existing pack."""
-    return pixel_digest(_decode(data, "existing sticker", "WEBP"))
+def existing_image(data: bytes) -> Image.Image:
+    """Decode a static WebP retrieved from the existing pack."""
+    return _decode(data, "existing sticker", "WEBP")
 
 
 def validate_batch(files: dict[str, bytes], *, partial: bool = False) -> dict[str, Image.Image]:

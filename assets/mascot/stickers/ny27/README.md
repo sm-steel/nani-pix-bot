@@ -12,7 +12,7 @@ Run commands from the worktree root using the root mise configuration and locked
 | Finish approved source cutouts | `mise exec -- uv run --locked python -m scripts.ny27_stickers export work/cutouts work/batch` |
 | Validate the finished batch | `mise exec -- uv run --locked python -m scripts.ny27_stickers validate work/batch` |
 | Review the numbered sheet | `mise exec -- uv run --locked python -m scripts.ny27_stickers sheet work/batch work/contact-sheet.png` |
-| Recheck inventory with exact pixel comparisons | `mise exec -- uv run --locked python -m scripts.ny27_stickers inventory --batch work/batch --output work/inventory.json` |
+| Recheck inventory with exact pixel comparisons and render the existing pack for review | `mise exec -- uv run --locked python -m scripts.ny27_stickers inventory --batch work/batch --output work/inventory.json --existing-sheet work/existing-pack.png` |
 | Assemble the owner archive after review | `mise exec -- uv run --locked python -m scripts.ny27_stickers package work/batch work/ny27-stickers.zip` |
 
 Inventory reads `BOT_TOKEN` from the process environment or this worktree’s `.env`. It also accepts `TELEGRAM_PROXY_URL` from the same locations. A report without a batch checks capacity and emoji overlap. With a batch it also compares exact visible pixels against each static pack entry. Re-encoded or modified art and animated entries require visual comparison. The command exits with status 1 when capacity is insufficient, it finds an exact candidate duplicate, or the lookup fails.
