@@ -29,6 +29,8 @@ async def test_refresh_command_menu_sets_private_and_group_scopes() -> None:
         "shop",
         "seasonpass",
         "seasonshop",
+        "marathon",
+        "album",
         "achievements",
         "standings",
         "leaderboard",
@@ -83,6 +85,8 @@ async def test_refresh_command_menu_sets_private_and_group_scopes() -> None:
         "omikuji",
         "candles",
         "help",
+        "marathon",
+        "album",
         "version",
     }
 

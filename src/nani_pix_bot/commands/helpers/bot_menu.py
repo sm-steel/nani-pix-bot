@@ -23,6 +23,8 @@ async def refresh_command_menu(bot: Bot, *, group_chat_id: int, lang: str) -> No
         BotCommand("shop", i18n.t("commands.shop", lang)),
         BotCommand("seasonpass", i18n.t("commands.seasonpass", lang)),
         BotCommand("seasonshop", i18n.t("commands.seasonshop", lang)),
+        BotCommand("marathon", i18n.t("commands.marathon", lang)),
+        BotCommand("album", i18n.t("commands.album", lang)),
         BotCommand("achievements", i18n.t("commands.achievements", lang)),
         BotCommand("standings", i18n.t("commands.standings", lang)),
         BotCommand("leaderboard", i18n.t("commands.leaderboard", lang)),
@@ -78,6 +80,8 @@ async def refresh_command_menu(bot: Bot, *, group_chat_id: int, lang: str) -> No
         BotCommand("hexes", i18n.t("commands.hexes", lang)),
         BotCommand("omikuji", i18n.t("commands.omikuji", lang)),
         BotCommand("candles", i18n.t("commands.candles", lang)),
+        BotCommand("marathon", i18n.t("commands.marathon", lang)),
+        BotCommand("album", i18n.t("commands.album", lang)),
         BotCommand("help", i18n.t("commands.help", lang)),
         BotCommand("version", i18n.t("commands.version", lang)),
     ]
