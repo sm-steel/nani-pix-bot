@@ -74,7 +74,7 @@ def _soda(w: int, h: int, unit: int) -> _Paint:
 
 
 def _fireworks(w: int, h: int, unit: int) -> _Paint:
-    bursts = ((0.23, 0.48, 0, _GOLD), (0.50, 0.29, 11, _PINK), (0.73, 0.46, 22, _MINT))
+    bursts = ((0.16, 0.55, 0, _GOLD), (0.34, 0.44, 11, _PINK), (0.57, 0.34, 22, _MINT))
     rays = _specks(22, w, h, unit, seed=245)
     line = max(1, unit // 32)
 
@@ -84,9 +84,9 @@ def _fireworks(w: int, h: int, unit: int) -> _Paint:
             if not 0 <= life < 1:
                 continue
             cx, cy = x * w, y * h + unit * life**2 * 0.24
-            opacity = round(alpha * (1 - life))
+            opacity = round(alpha * (1 - life**1.5))
             for ray in rays:
-                travel = ray.speed * 37 * (1 - (1 - life) ** 2)
+                travel = ray.speed * 28 * (1 - (1 - life) ** 2)
                 dx, dy = math.cos(ray.phase) * travel, math.sin(ray.phase) * travel
                 draw.line(
                     (cx + dx * 0.8, cy + dy * 0.8, cx + dx, cy + dy),
@@ -98,7 +98,7 @@ def _fireworks(w: int, h: int, unit: int) -> _Paint:
 
 
 def _stars(w: int, h: int, unit: int) -> _Paint:
-    stars = _specks(9, round(w * 0.72), round(h * 0.45), unit, seed=331)
+    stars = _specks(9, round(w * 0.48), round(h * 0.30), unit, seed=331)
     line = max(1, unit // 30)
 
     def paint(draw: ImageDraw.ImageDraw, frame: int, alpha: int) -> None:
@@ -106,8 +106,8 @@ def _stars(w: int, h: int, unit: int) -> _Paint:
             life = (frame - i * 4) / 20
             if not 0 <= life <= 1:
                 continue
-            x = star.x + w * life * 0.27
-            y = star.y + h * life * 0.39
+            x = star.x + w * life * 0.23
+            y = star.y + h * (0.25 + life * 0.32)
             a = round(alpha * math.sin(math.pi * life))
             r = max(1, star.radius * 1.3)
             draw.line((x - unit * 0.55, y - unit * 0.35, x, y), fill=(*_GOLD, a), width=line)

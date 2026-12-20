@@ -2,7 +2,7 @@ from io import BytesIO
 from typing import cast
 
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from nani_pix_bot.models.enums import CosmeticSlot, PixelAlgorithm, RevealEffect
 from nani_pix_bot.seasons import newyear_visuals
@@ -54,9 +54,14 @@ def test_equipped_transition_and_win_effect_render(session, monkeypatch, screens
     ending = pipeline.Ending(pipeline.Badge(None, "@winner", overlay), pipeline.Nani(Pose.WIN))
     video = pipeline.finish(pregen, screenshot, ending)
     assert decode_clean(video)
-    last = decode_frames(video, clear.size)[-1]
+    decoded = decode_frames(video, clear.size)
+    last = decoded[-1]
     assert cast(tuple[int, int, int], last.getpixel((60, 105)))[0] > 230
     assert cast(tuple[int, int, int], last.getpixel((5, 105)))[2] > 95
+    # Above the badge and mascot, any large color change is from the win particles.
+    area = (0, 0, clear.width, 120)
+    delta = ImageChops.difference(decoded[-40].crop(area), last.crop(area))
+    assert delta.point(lambda value: 255 if value > 32 else 0).getbbox() is not None
 
 
 @pytest.mark.parametrize("key", _WIN_EFFECTS)
