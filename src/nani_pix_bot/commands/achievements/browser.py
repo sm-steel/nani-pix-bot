@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from telegram import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
-from nani_pix_bot.commands.achievements import render
+from nani_pix_bot.commands.achievements import newyear_gallery, render
 from nani_pix_bot.commands.achievements.common import (
     MAX_ID,
     PREFIX,
@@ -27,6 +27,7 @@ from nani_pix_bot.commands.helpers import someone_else
 from nani_pix_bot.commands.helpers.keyboards import tab_button
 from nani_pix_bot.commands.helpers.paging import clamp_page, nav_row, page_count
 from nani_pix_bot.commands.helpers.rich import RichTarget, edit_rich, md_escape, send_rich
+from nani_pix_bot.commands.helpers.scoping import is_private_chat
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.services import i18n, players, settings
 from nani_pix_bot.services.achievements import status
@@ -42,6 +43,8 @@ _SHAPES: dict[str, tuple[bool, ...]] = {
     "c": (True, False, True),
     "t": (True,),
     "p": (True,),
+    "n": (True,),
+    "y": (True,),
 }
 
 
@@ -81,7 +84,7 @@ def _tab(view: View, current: View, owner_id: int, lang: str) -> InlineKeyboardB
     return tab_button(label, current=view is current, callback_data=view_data(owner_id, view, 0))
 
 
-def _keyboard(request: Browse, pages: int, lang: str) -> InlineKeyboardMarkup:
+def _keyboard(request: Browse, pages: int, lang: str, *, newyear: bool) -> InlineKeyboardMarkup:
     rows = [[_tab(v, request.view, request.owner_id, lang) for v in View]]
     nav = nav_row(lambda p: view_data(request.owner_id, request.view, p), request.page, pages, lang)
     if nav:
@@ -102,6 +105,8 @@ def _keyboard(request: Browse, pages: int, lang: str) -> InlineKeyboardMarkup:
         InlineKeyboardButton(i18n.t("achievements.top_button", lang), callback_data=top_data(0))
     )
     rows.append(extra)
+    if newyear:
+        rows.append([newyear_gallery.button(lang)])
     if request.viewer_id == request.owner_id:
         rows.append(
             [someone_else.button(SOMEONE_ELSE_PREFIX, "achievements", request.viewer_id, lang)]
@@ -118,7 +123,13 @@ def browse_view(session: Session, request: Browse, lang: str) -> Rendered:
     header += "\n" + render.header_line(session, request.owner_id, items, lang)
     shown = ordered[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]
     fixed = Browse(request.viewer_id, request.owner_id, request.view, page)
-    return render.page(session, header, shown, lang), _keyboard(fixed, pages, lang)
+    return render.page(session, header, shown, lang), _keyboard(
+        fixed,
+        pages,
+        lang,
+        newyear=request.viewer_id == request.owner_id
+        and newyear_gallery.season_id(session) is not None,
+    )
 
 
 def top_view(session: Session, page: int, lang: str) -> Rendered:
@@ -154,6 +165,7 @@ def _top_tap(session: Session, _viewer_id: int, fields: list[int | str], lang: s
 ACTIONS: dict[str, Callable[[Session, int, list[int | str], str], Rendered]] = {
     "v": _view_tap,
     "t": _top_tap,
+    "n": newyear_gallery.tap,
 }
 
 
@@ -181,12 +193,7 @@ async def open_top(message: Message, context: ContextTypes.DEFAULT_TYPE) -> None
 
 def _valid_tap(query: CallbackQuery) -> tuple[str, list] | None:
     parsed = parse(query.data or "")
-    if (
-        parsed is None
-        or parsed[0] not in ACTIONS
-        or query.message is None
-        or query.from_user is None
-    ):
+    if parsed is None or query.message is None or query.from_user is None:
         logger.warning("ignored a malformed or stale achievements tap {data!r}", data=query.data)
         return None
     return parsed
@@ -200,11 +207,17 @@ async def achievements_callback(update: Update, context: ContextTypes.DEFAULT_TY
     if parsed is None or query.message is None:
         await query.answer()
         return
+    action, fields = parsed
+    if action in ("n", "y") and not is_private_chat(update):
+        await query.answer()
+        return
     refusal = await outsider_refusal(context, query.from_user.id, "achievements tap")
     await query.answer(refusal, show_alert=refusal is not None)
     if refusal is not None:
         return
-    action, fields = parsed
+    if action == "y":
+        await newyear_gallery.show_emblems(query, context, fields)
+        return
     with session_scope(context.bot_data["session_factory"]) as session:
         lang = settings.get_language(session)
         markdown, markup = ACTIONS[action](session, query.from_user.id, fields, lang)

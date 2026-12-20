@@ -1,15 +1,19 @@
 """Evaluates achievements as events arrive (spec §3). Telegram-free."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.achievement import AchievementClaim, AchievementGrant
 from nani_pix_bot.models.enums import CurrencyReason, EventType
+from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.player import Player
+from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.services import players, settings
 from nani_pix_bot.services.achievements import catalogue, outbox, rewards, season_eval
 from nani_pix_bot.services.achievements.definitions import (
@@ -20,10 +24,12 @@ from nani_pix_bot.services.achievements.definitions import (
     reached,
 )
 from nani_pix_bot.services.achievements.history import DbHistory
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.events import LoggedEvent
 
 _GAME_ENDS = frozenset({EventType.GAME_WON, EventType.GAME_UNSOLVED})
+_COLLECTED = "newyear_achievement_digest"
 
 
 @dataclass(frozen=True)
@@ -64,6 +70,23 @@ def _pay(session: Session, row: AchievementGrant) -> None:
     row.transfer_id = transfer.id
 
 
+@contextmanager
+def digest(session: Session, game_id: int | None) -> Iterator[None]:
+    """Queue this action's grants and wallet cascades as one digest."""
+    if _COLLECTED in session.info:
+        yield
+        return
+    grants: list[AchievementGrant] = []
+    session.info[_COLLECTED] = grants
+    try:
+        yield
+    finally:
+        session.info.pop(_COLLECTED)
+    outbox.enqueue_newyear_unlocks(
+        session, [grant.id for grant in grants if inspect(grant).persistent], game_id
+    )
+
+
 def grant(
     session: Session, request: GrantRequest, *, batch_id: int | None = None
 ) -> AchievementGrant:
@@ -75,7 +98,7 @@ def grant(
         tier=request.tier,
         period_key=request.period_key,
         rarity=rarity,
-        reward=rewards.reward(session, rarity),
+        reward=rewards.reward(session, rarity) if defn.pays_currency else 0,
         points=rewards.POINTS[rarity],
     )
     session.add(row)
@@ -92,7 +115,10 @@ def grant(
         period=request.period_key or None,
         batch_id=batch_id,
     )
-    outbox.enqueue_unlock(session, row.id, batch_id)
+    if _COLLECTED in session.info:
+        session.info[_COLLECTED].append(row)
+    else:
+        outbox.enqueue_unlock(session, row.id, batch_id)
     _pay(session, row)
     return row
 
@@ -161,7 +187,7 @@ def _involved(session: Session, event: LoggedEvent) -> list[int]:
     return [p for p in dict.fromkeys(ids) if session.get(Player, p) is not None]
 
 
-def on_event(session: Session, event: LoggedEvent) -> list[AchievementGrant]:
+def _evaluate_event(session: Session, event: LoggedEvent) -> list[AchievementGrant]:
     triggered = catalogue.triggered_by(event.event_type)
     if not triggered or _ignored(event):
         return []
@@ -171,3 +197,30 @@ def on_event(session: Session, event: LoggedEvent) -> list[AchievementGrant]:
         for defn in triggered:
             granted += _evaluate(session, defn, history, event)
     return granted
+
+
+def _newyear_end(session: Session, event: LoggedEvent) -> bool:
+    if event.event_type not in _GAME_ENDS or event.game_id is None:
+        return False
+    game = session.get(Game, event.game_id)
+    if game is None or game.season_id is None:
+        return False
+    season = session.get(SeasonSchedule, game.season_id)
+    return season is not None and season.run_id == RUN_ID
+
+
+def on_event(session: Session, event: LoggedEvent) -> list[AchievementGrant]:
+    """Evaluate the ordinary catalogue, batching unlocks at New Year game ends."""
+    if _newyear_end(session, event):
+        with digest(session, event.game_id):
+            return _evaluate_event(session, event)
+    if (
+        event.event_type is EventType.CURRENCY_MOVED
+        and event.data.get("reason") == CurrencyReason.TIP
+    ):
+        from nani_pix_bot.services.achievements import newyear
+
+        if tip := newyear.tip_action(session, event):
+            with digest(session, None):
+                return _evaluate_event(session, event) + newyear.record_action(session, *tip)
+    return _evaluate_event(session, event)

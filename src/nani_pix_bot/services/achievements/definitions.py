@@ -74,6 +74,7 @@ class Definition:
     hidden: bool = False
     titled: bool = False  # SEASON only: whether earning it confers a title
     run_id: str | None = None  # counts only in this run's season
+    pays_currency: bool = True
 
     def __post_init__(self) -> None:
         if self.titled and self.kind is not Kind.SEASON:

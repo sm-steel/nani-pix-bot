@@ -8,6 +8,7 @@ from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
+from nani_pix_bot.commands.achievements.newyear_gallery import open_gallery
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
 from nani_pix_bot.commands.shop import open_shop
 from nani_pix_bot.commands.standings_dm import (
@@ -18,6 +19,7 @@ from nani_pix_bot.commands.standings_dm import (
 )
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.services import i18n, settings
+from nani_pix_bot.services.achievements.newyear_catalogue import GALLERY_PAYLOAD
 
 
 def _achievements_owner(args: list[str] | None) -> int | None:
@@ -47,6 +49,10 @@ async def _members_only(
 
 async def _open_deep_link(message: Message, context: ContextTypes.DEFAULT_TYPE, user: User) -> bool:
     """Opens what `/start <payload>` points at; False when it carried none."""
+    if context.args == [GALLERY_PAYLOAD]:
+        if await _members_only(message, context, user.id, "New Year achievements deep link"):
+            await open_gallery(message, context, user.id)
+        return True
     owner_id = _achievements_owner(context.args)
     if owner_id is not None:
         if await _members_only(message, context, user.id, "achievements deep link"):

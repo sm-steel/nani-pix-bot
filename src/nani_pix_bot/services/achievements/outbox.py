@@ -27,6 +27,32 @@ def enqueue_unlock(session: Session, grant_id: int, batch_id: int | None) -> Ann
     return _add(session, row)
 
 
+def enqueue_newyear_unlocks(session: Session, grant_ids: list[int], game_id: int | None) -> None:
+    """Queue grants without mutating a row the drain may already have read."""
+    if grant_ids:
+        _add(
+            session,
+            AnnouncementOutbox(
+                kind=OutboxKind.NY27_UNLOCKS, payload={"grant_ids": grant_ids}, batch_id=game_id
+            ),
+        )
+
+
+def pending_newyear_game(session: Session, game_id: int) -> list[AnnouncementOutbox]:
+    """All pending digest rows for one game, even across a drain's page boundary."""
+    stmt = (
+        select(AnnouncementOutbox)
+        .where(
+            AnnouncementOutbox.kind == OutboxKind.NY27_UNLOCKS,
+            AnnouncementOutbox.batch_id == game_id,
+            AnnouncementOutbox.attempts < MAX_ATTEMPTS,
+            AnnouncementOutbox.posted_at.is_(None),
+        )
+        .order_by(AnnouncementOutbox.id)
+    )
+    return list(session.scalars(stmt))
+
+
 def enqueue_period_summary(
     session: Session, period_type: str, period_key: str
 ) -> AnnouncementOutbox:

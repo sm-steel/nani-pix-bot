@@ -7,6 +7,7 @@ from typing import TypedDict
 from loguru import logger
 from telegram.ext import ContextTypes
 
+from nani_pix_bot.commands.achievements.common import dm_link
 from nani_pix_bot.commands.helpers.rich import RichTarget, send_rich
 from nani_pix_bot.services.cards import GoalCard, PodiumCard, SeasonBanner, UnlockCard
 
@@ -24,6 +25,7 @@ class Post:
     # Rich-message markdown sent right after (the season guide). Only a post
     # with a batch_id joins an album, so a post with `rich` is always sent alone.
     rich: str | None = None
+    dm_payload: str | None = None
 
 
 class Where(TypedDict, total=False):
@@ -45,10 +47,12 @@ async def send_one(context: ContextTypes.DEFAULT_TYPE, post: Post, image: bytes 
     then the post's rich message (the season guide), if it has one."""
     if not post.text:
         return
+    link = dm_link(context, post.dm_payload) if post.dm_payload else None
+    text = f"{post.text}\n\n{link}" if link else post.text
     if image is None:
-        await context.bot.send_message(text=post.text, **where(context, post))
+        await context.bot.send_message(text=text, **where(context, post))
     else:
-        await context.bot.send_photo(photo=image, caption=post.text, **where(context, post))
+        await context.bot.send_photo(photo=image, caption=text, **where(context, post))
     if post.rich is not None:
         target = where(context, post)
         rich_target = RichTarget(target["chat_id"], target.get("message_thread_id"))

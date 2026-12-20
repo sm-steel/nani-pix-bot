@@ -90,6 +90,43 @@ async def test_nothing_is_posted_during_quiet_hours(session_factory, quiet_now: 
         assert len(outbox.pending(session, 10)) == 1
 
 
+async def test_newyear_game_digest_waits_and_retries_as_one_post(
+    session_factory, quiet_now: QuietHours, monkeypatch
+) -> None:
+    with session_scope(session_factory) as session:
+        settings.set_quiet_hours(session, quiet_now)
+        session.add_all([Player(telegram_user_id=1), Player(telegram_user_id=2)])
+        session.flush()
+        for player_id in (1, 2):
+            with engine.digest(session, 77):
+                engine.grant(
+                    session,
+                    engine.GrantRequest(player_id, "newyear_1.front_row", period_key="ny:1"),
+                )
+    monkeypatch.setattr(announcements, "OUTBOX_BATCH", 1)
+    context = _context(session_factory)
+    context.bot_data["bot_username"] = "ExampleBot"
+    await _drain(context)
+    context.bot.send_message.assert_not_awaited()
+
+    with session_scope(session_factory) as session:
+        settings.clear_quiet_hours(session)
+    context.bot.send_message.side_effect = TelegramError("boom")
+    await _drain(context)
+    with session_scope(session_factory) as session:
+        assert [row.attempts for row in outbox.pending(session, 10)] == [1, 1]
+
+    context.bot.send_message.side_effect = None
+    await _drain(context)
+    await _drain(context)
+    assert context.bot.send_message.await_count == 2
+    assert (
+        "https://t.me/ExampleBot?start=ach_newyear"
+        in context.bot.send_message.await_args.kwargs["text"]
+    )
+    assert context.bot.send_message.await_args.kwargs["message_thread_id"] == 7
+
+
 async def test_a_failing_post_gives_up_after_three_attempts(session_factory, records) -> None:
     _grant(session_factory)
     context = _context(session_factory)
