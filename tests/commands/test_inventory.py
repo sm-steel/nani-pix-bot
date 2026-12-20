@@ -7,6 +7,7 @@ from telegram.constants import ChatType
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands import inventory as inventory_module
+from nani_pix_bot.commands import wrapped
 from nani_pix_bot.commands.inventory import inventory_text
 from nani_pix_bot.models.enums import ConsumableKind, GameStatus, ItemSource, PixelStage
 from nani_pix_bot.models.game import Game
@@ -138,8 +139,13 @@ async def test_inventory_links_to_historical_cosmetics_in_dm(session_factory, fa
             session, 1, inventory.ItemGrant("demo_1/name_flair.blossom", ItemSource.STORY)
         )
     update = _make_update(chat_type=ChatType.SUPERGROUP)
-    await _run(update, session_factory)
+    context = _make_context(session_factory)
+    context.bot_data["season_entries"] = {"wrapped": wrapped.season_entry}
+    await inventory_module.inventory_command(
+        cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context)
+    )
     reply = update.message.reply_text.await_args
     assert reply.args[0] == t("inventory.no_consumables", "EN")
-    (button,) = reply.kwargs["reply_markup"].inline_keyboard[0]
-    assert button.url == "https://t.me/test_nani_pix_bot?start=cosmetics"
+    ((cosmetics,), (recap,)) = reply.kwargs["reply_markup"].inline_keyboard
+    assert cosmetics.url == "https://t.me/test_nani_pix_bot?start=cosmetics"
+    assert recap.url == "https://t.me/test_nani_pix_bot?start=ny27_wrapped"
