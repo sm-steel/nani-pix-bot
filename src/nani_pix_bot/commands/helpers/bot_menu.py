@@ -2,13 +2,17 @@
 plumbing called from both app.py's startup and /language's callback
 handler, not a command handler itself."""
 
+from collections.abc import Iterable
+
 from loguru import logger
 from telegram import Bot, BotCommand, BotCommandScopeAllPrivateChats, BotCommandScopeChat
 
 from nani_pix_bot.services import i18n
 
 
-async def refresh_command_menu(bot: Bot, *, group_chat_id: int, lang: str) -> None:
+async def refresh_command_menu(
+    bot: Bot, *, group_chat_id: int, lang: str, season_commands: Iterable[str] = ()
+) -> None:
     """Registers Telegram's native "/" autocomplete menu, scoped
     separately for DM vs. the group — called on startup and again
     whenever /language changes the bot's language."""
@@ -80,6 +84,9 @@ async def refresh_command_menu(bot: Bot, *, group_chat_id: int, lang: str) -> No
         BotCommand("help", i18n.t("commands.help", lang)),
         BotCommand("version", i18n.t("commands.version", lang)),
     ]
+    seasonal = [BotCommand(name, i18n.t(f"commands.{name}", lang)) for name in season_commands]
+    private_commands.extend(seasonal)
+    group_commands.extend(seasonal)
     await bot.set_my_commands(private_commands, scope=BotCommandScopeAllPrivateChats())
     await bot.set_my_commands(group_commands, scope=BotCommandScopeChat(chat_id=group_chat_id))
     logger.info("command menu refreshed (lang={language})", language=lang)

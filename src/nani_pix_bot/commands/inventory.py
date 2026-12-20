@@ -1,10 +1,11 @@
 """/inventory — the caller's clue tokens and charms, in DM or the game topic."""
 
 from loguru import logger
-from telegram import Update
+from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
+from nani_pix_bot.commands.season_links import INVENTORY_DESTINATIONS, Navigation
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.models.enums import ConsumableKind, GameStatus
 from nani_pix_bot.services import i18n, settings
@@ -62,4 +63,10 @@ async def inventory_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         "checked /inventory: {holdings}",
         holdings={kind.value: count for kind, count in held.items()},
     )
-    await message.reply_text(inventory_text(held, ofuda_armed=armed, lang=lang))
+    navigation = Navigation(user.id, private=not in_topic).rows(
+        context, INVENTORY_DESTINATIONS, lang
+    )
+    await message.reply_text(
+        inventory_text(held, ofuda_armed=armed, lang=lang),
+        reply_markup=InlineKeyboardMarkup(navigation) if navigation else None,
+    )

@@ -50,6 +50,7 @@ from nani_pix_bot.commands import (
     refund,
     refund_picker,
     season,
+    season_navigation,
     season_pass,
     season_shop,
     setautostart,
@@ -462,6 +463,7 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("standings", standings.standings_command))
     application.add_handler(CommandHandler("candles", candles.candles_command))
     application.add_handler(CommandHandler("history", history.history_command))
+    season_navigation.register(application)
     application.add_error_handler(_error_handler)
 
     return application
@@ -514,7 +516,10 @@ async def _post_init(application: Application) -> None:
     with db.session_scope(session_factory) as session:
         lang = settings.get_language(session)
     await refresh_command_menu(
-        application.bot, group_chat_id=application.bot_data["group_chat_id"], lang=lang
+        application.bot,
+        group_chat_id=application.bot_data["group_chat_id"],
+        lang=lang,
+        season_commands=application.bot_data.get("season_entries", {}),
     )
 
 
