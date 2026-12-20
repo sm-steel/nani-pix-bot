@@ -3,6 +3,7 @@
 from io import BytesIO
 
 from PIL import Image
+
 from scripts.ny27_art.manifest import ImageJob
 from scripts.ny27_art.review import validated_png
 

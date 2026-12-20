@@ -5,9 +5,8 @@ import json
 from pathlib import Path
 
 from PIL import Image
-from scripts.ny27_art.manifest import ImageJob
-from scripts.ny27_art.review import candidate_path, contact_sheet
 
+from scripts.ny27_art.manifest import ImageJob
 from scripts.ny27_art.props import accessory_targets, object_batches, props_jobs
 from scripts.ny27_art.props_export import (
     accessory_contact,
@@ -16,6 +15,7 @@ from scripts.ny27_art.props_export import (
     request_manifest,
 )
 from scripts.ny27_art.props_sheets import persist_crops
+from scripts.ny27_art.review import candidate_path, contact_sheet
 
 _REVIEW = Path(".ny27-art") / "props-review"
 

@@ -35,7 +35,8 @@ class GiftReward:
     @property
     def item_id(self) -> str:
         """Historical inventory id for this reward."""
-        return f"{RUN_ID}/{_SLOTS[self.category].value}.gift_{self.key}"
+        key = self.key if self.category == "pet_accessory" else f"gift_{self.key}"
+        return f"{RUN_ID}/{_SLOTS[self.category].value}.{key}"
 
 
 GIFT_REWARDS = (

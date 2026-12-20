@@ -13,7 +13,7 @@ from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
 from nani_pix_bot.commands.social_actions import Action, Replay, activate, collection_menu
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.services import i18n, players, settings
-from nani_pix_bot.services.ny27_social.art import CompanionArt, frame_portrait, gallery_art
+from nani_pix_bot.services.ny27_social.art import CompanionArt, gallery_art
 
 PREFIX = views.PREFIX
 DESTINATIONS = views.DESTINATIONS
@@ -69,7 +69,7 @@ async def _reply(message: Message, replay: Replay) -> None:
         image = gallery_art(replay.art, portrait=replay.portrait)
     elif replay.art is not None and replay.art.is_file():
         try:
-            image = frame_portrait(replay.art) if replay.framed else replay.art.read_bytes()
+            image = replay.art.read_bytes()
         except OSError:
             logger.warning("could not read friendship art {asset}", asset=replay.art.name)
     if image is None:
