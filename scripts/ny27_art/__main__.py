@@ -18,9 +18,9 @@ def _generate(job: ImageJob) -> None:
     for reference in job.references:
         if not (ROOT / reference).is_file():
             raise ValueError(f"{job.key} requires {reference.as_posix()}")
-    data = clean_alpha(generate(job, ROOT))
-    validated_png(job, data)
+    data = generate(job, ROOT)
     save_new(pending, data)
+    validated_png(job, clean_alpha(data))
     print(pending.relative_to(ROOT).as_posix())
 
 
