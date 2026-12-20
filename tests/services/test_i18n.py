@@ -1,4 +1,5 @@
-import re
+import json
+from string import Formatter
 
 import pytest
 
@@ -50,7 +51,15 @@ def test_real_locale_files_have_matching_keys() -> None:
 
 
 def _placeholders(template: str) -> set[str]:
-    return set(re.findall(r"\{(\w+)\}", template))
+    return {field for _, field, _, _ in Formatter().parse(template) if field}
+
+
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_real_locale_files_have_unique_keys(lang: str) -> None:
+    """Keep locale merges from silently overwriting one translation with another."""
+    data = (i18n._LOCALES_DIR / f"{lang}.json").read_text(encoding="utf-8")
+    keys = [key for key, _ in json.loads(data, object_pairs_hook=list)]
+    assert len(set(keys)) == len(keys)
 
 
 def test_real_locale_files_have_matching_placeholders_per_key() -> None:

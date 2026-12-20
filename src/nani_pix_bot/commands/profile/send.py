@@ -29,7 +29,7 @@ async def send_card(
         lang = settings.get_language(session)
         view, headline = card.load(session, request.target_id, lang)
         roster = browse.roster(session, context, request.viewer_id)
-        keyboard = browse.card_keyboard(roster, viewing, lang)
+        keyboard = browse.card_keyboard(roster, viewing, lang, context)
     png, caption = await card.photo(context, view, headline, lang)
     try:
         await message.reply_photo(

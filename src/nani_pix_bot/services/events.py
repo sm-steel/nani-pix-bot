@@ -5,6 +5,7 @@ that already owns the state change (see the spec, §1)."""
 
 import json
 from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -14,6 +15,25 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.enums import EventType
 from nani_pix_bot.models.event_log import EventLog
+
+_TRANSACTIONAL = "transactional_event_delivery"
+
+
+def in_transactional_delivery(session: Session) -> bool:
+    """Whether season dispatch is holding the schedule lock for the current action."""
+    return _TRANSACTIONAL in session.info
+
+
+@contextmanager
+def transactional_delivery(session: Session) -> Iterator[None]:
+    """Keep any events emitted by a feature handler in the same failure scope."""
+    already_transactional = in_transactional_delivery(session)
+    session.info[_TRANSACTIONAL] = True
+    try:
+        yield
+    finally:
+        if not already_transactional:
+            session.info.pop(_TRANSACTIONAL, None)
 
 
 @dataclass(frozen=True)
@@ -152,6 +172,8 @@ def _dispatch_seasons(session: Session, event: LoggedEvent) -> None:
 
 
 def emit(session: Session, event_type: EventType, involved: Involved, **data: Any) -> LoggedEvent:
+    from nani_pix_bot.services.seasons import dispatch
+
     row = EventLog(
         event_type=event_type,
         actor_id=involved.actor_id,
@@ -166,6 +188,24 @@ def emit(session: Session, event_type: EventType, involved: Involved, **data: An
         "event {event_type} logged (row {row_id})", event_type=event_type.value, row_id=row.id
     )
     event = to_event(row)
-    _dispatch(session, event)
-    _dispatch_seasons(session, event)
+    result = dispatch.on_event(session, event)
+    if result is dispatch.DispatchResult.DUPLICATE:
+        session.delete(row)
+    elif result is dispatch.DispatchResult.TRANSACTIONAL or in_transactional_delivery(session):
+        with transactional_delivery(session):
+            _dispatch_transactional(session, event)
+    else:
+        _dispatch(session, event)
+        _dispatch_seasons(session, event)
     return event
+
+
+def _dispatch_transactional(session: Session, event: LoggedEvent) -> None:
+    """Keep feature state, achievements, payouts and lifecycle in one transaction."""
+    from nani_pix_bot.services import achievements
+    from nani_pix_bot.services.achievements.engine import game_digest
+    from nani_pix_bot.services.seasons import consumer
+
+    with game_digest(session, event):
+        achievements.on_event(session, event)
+        consumer.on_event(session, event, transactional=True)

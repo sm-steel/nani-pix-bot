@@ -51,3 +51,13 @@ def test_get_reads_the_shipped_registry(monkeypatch) -> None:
 def test_every_shipped_run_module_loads() -> None:
     registry.all_runs.cache_clear()
     registry.all_runs()  # raises RunModuleError on a broken module
+
+
+def test_new_year_feature_items_resolve_with_run_items() -> None:
+    run = registry.get("newyear_1")
+    assert run is not None
+    registry.all_items.cache_clear()
+    declared = {item.key: item for item in run.items}
+    for key in ("name_flair.mandarin", "host_transition.film_strip", "pet_accessory.beret"):
+        item_id = f"{run.run_id}/{key}"
+        assert registry.item(item_id) == registry.ResolvedItem(item_id, run, declared[key])

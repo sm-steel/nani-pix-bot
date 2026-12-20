@@ -8,9 +8,9 @@ no avatar, so the cards show the initials faces the bot falls back to.
 Called by `docs/site`'s predev/prebuild npm scripts; the output directory is
 gitignored.
 
-It also draws each run's (Sakura Season, Yokai Night) cards with the production
+It also draws each run's cards with the production
 renderers and its committed art: the season-start post, a profile card over
-each of its three banners, and a profile card showing the stamps. Those are
+each of its banners, and a profile card showing the stamps. Those are
 WebP: the renders are photographs and would weigh about a megabyte each as PNG.
 
 For a run page's cosmetics section it draws each stage frame and costume on the key visual
@@ -21,6 +21,7 @@ same MP4 clip `/cosmetics` previews it with, on the key visual. The clips need f
 Usage: uv run python scripts/gen_docs_cards.py
 """
 
+import argparse
 from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path
@@ -35,11 +36,13 @@ from nani_pix_bot.models.enums import (
 )
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import SeasonRun
+from nani_pix_bot.seasons.mechanics import DEFAULT_PALETTE
 from nani_pix_bot.services import i18n, mascot
 from nani_pix_bot.services.achievements import catalogue, names
 from nani_pix_bot.services.achievements.definitions import threshold
 from nani_pix_bot.services.achievements.rewards import POINTS
 from nani_pix_bot.services.cards import (
+    CARD_SIZE,
     BadgeEntry,
     PodiumCard,
     PodiumEntry,
@@ -57,6 +60,7 @@ from nani_pix_bot.services.cards import (
     season_stamp,
     unlock_slot,
 )
+from nani_pix_bot.services.cards.backgrounds import SEASON_ART_DIR
 from nani_pix_bot.services.cosmetics import looks, previews, profile, stage
 from nani_pix_bot.services.economy.config import DEFAULT_AMOUNTS, EconomyKey
 from nani_pix_bot.services.reveal import pipeline
@@ -114,9 +118,20 @@ class DocsRun:
     run_id: str
     slug: str
     title_key: str
-    run_badge: tuple[str, Rarity]
+    run_badge: tuple[str, Rarity] | None
     # The made-up season dates the start card shows, written the way the bot writes them.
     dates: str
+    illustrations: Path | None = None
+
+
+NEWYEAR = DocsRun(
+    "newyear_1",
+    "newyear",
+    "title.one_more_episode",
+    None,
+    "21.12 12:00 \u2013 11.01 00:00 (Europe/Moscow)",
+)
+GLITCHES = ("microsleep", "broken_projector", "dream_sequence", "wrong_channel")
 
 
 DOCS_RUNS = (
@@ -134,6 +149,7 @@ DOCS_RUNS = (
         ("gashadokuro", Rarity.SILVER),
         "29.10 06:00 \u2013 13.11 06:00 (Europe/Moscow)",
     ),
+    NEWYEAR,
 )
 # Sakura's file names predate the slug scheme and stay as they are (the published pages
 # link them): its stamps card is `profile-stamps-*`, the others' `profile-<slug>-stamps-*`.
@@ -146,10 +162,12 @@ PROFILE_SEASONS, PROFILE_COSMETICS = 2, 12
 FRAME_STAGE_WIDTH = previews.FRAME_STAGE_WIDTH
 
 
-def webp(png: bytes) -> bytes:
-    """A render re-encoded as lossy WebP, to keep the guide's images light."""
+def webp(png: bytes, *, max_size: tuple[int, int] | None = None) -> bytes:
+    """Re-encode a render as WebP, optionally shrinking oversized illustrations."""
     out = BytesIO()
     with Image.open(BytesIO(png)) as image:
+        if max_size is not None:
+            image.thumbnail(max_size, Image.Resampling.LANCZOS)
         image.save(out, "WEBP", quality=WEBP_QUALITY)
     return out.getvalue()
 
@@ -162,11 +180,13 @@ def run(docs: DocsRun) -> SeasonRun:
 
 
 def season_banner(docs: DocsRun, lang: str) -> SeasonBanner:
+    season = run(docs)
     return SeasonBanner(
         headline=i18n.t(f"card.season.{OutboxKind.SEASON_START.value}", lang),
-        title=run(docs).name(lang.upper()),
+        title=season.name(lang.upper()),
         subtitle=docs.dates,
-        stamp=season_stamp(docs.run_id, plus=False),
+        stamp=_stamp_art(docs, plus=False),
+        palette=season.palette if docs.run_id == NEWYEAR.run_id else DEFAULT_PALETTE,
     )
 
 
@@ -183,26 +203,32 @@ def banner_files(docs: DocsRun) -> tuple[str, ...]:
 def _profile(docs: DocsRun, lang: str, stamps: tuple[StampEntry, ...]) -> ProfileCard:
     season = run(docs)
     title = next(i for i in season.items if i.key == docs.title_key)
-    run_badge = next(a for a in season.achievements if a.key == docs.run_badge[0])
     sharpshooter = catalogue.get(ACHIEVEMENT)
     tier = sharpshooter.rarities.index(Rarity.GOLD) + 1
+    badges = (BadgeEntry(names.title(sharpshooter, tier, "", lang), Rarity.GOLD),)
+    if docs.run_badge is not None:
+        key, rarity = docs.run_badge
+        badge = next(a for a in season.achievements if a.key == key)
+        badges += (BadgeEntry(badge.name(lang.upper()), rarity),)
     return ProfileCard(
         name=PLAYER,
         title=title.name(lang.upper()),
         stamps=stamps,
         stats=profile.stats(PROFILE_SEASONS, PROFILE_COSMETICS, lang),
         seed=UNLOCK_SEED,
-        badges=(
-            BadgeEntry(names.title(sharpshooter, tier, "", lang), Rarity.GOLD),
-            BadgeEntry(run_badge.name(lang.upper()), docs.run_badge[1]),
-        ),
+        badges=badges,
     )
+
+
+def _stamp_art(docs: DocsRun, *, plus: bool) -> bytes | None:
+    if docs.illustrations is None:
+        return season_stamp(docs.run_id, plus=plus)
+    name = "stamp_plus.png" if plus else "stamp.png"
+    return (docs.illustrations / name).read_bytes()
 
 
 def _stamp(docs: DocsRun, lang: str, *, gold: bool, plus: bool) -> StampEntry:
-    return StampEntry(
-        run(docs).name(lang.upper()), gold=gold, art=season_stamp(docs.run_id, plus=plus)
-    )
+    return StampEntry(run(docs).name(lang.upper()), gold=gold, art=_stamp_art(docs, plus=plus))
 
 
 def banner_card(docs: DocsRun, lang: str) -> ProfileCard:
@@ -236,7 +262,7 @@ def stamps_file(docs: DocsRun, lang: str) -> str:
 def season_images(docs: DocsRun, lang: str) -> dict[str, bytes]:
     """The run's images of one language, by file name. The stamps card sits on the
     key visual, which is what a card with no equipped banner shows."""
-    key_visual = season_background(docs.run_id)
+    key_visual = _key_visual(docs)
     files = {
         f"season-{docs.slug}-{lang}.webp": webp(
             render_season_banner(season_banner(docs, lang), key_visual)
@@ -257,10 +283,25 @@ def season_images(docs: DocsRun, lang: str) -> dict[str, bytes]:
 
 
 def _key_visual(docs: DocsRun) -> bytes:
+    if docs.illustrations is not None:
+        return (docs.illustrations / "key_visual.jpg").read_bytes()
     found = season_background(docs.run_id)
     if found is None:
         raise LookupError(f"{docs.run_id} has no key visual")
     return found
+
+
+def glitch_stills(docs: DocsRun) -> dict[str, bytes]:
+    """The Sleepy Glitch illustrations, shared by both guide languages."""
+    if docs.run_id != NEWYEAR.run_id:
+        return {}
+    folder = (docs.illustrations or SEASON_ART_DIR / docs.run_id) / "glitches"
+    return {
+        f"glitch-{key.replace('_', '-')}.webp": webp(
+            (folder / f"{key}.webp").read_bytes(), max_size=CARD_SIZE
+        )
+        for key in GLITCHES
+    }
 
 
 def _resolved(docs: DocsRun, slot: CosmeticSlot) -> tuple[registry.ResolvedItem, ...]:
@@ -298,17 +339,37 @@ def frame_stills(docs: DocsRun) -> dict[str, bytes]:
     }
 
 
+def costume_looks(docs: DocsRun) -> dict[str, str]:
+    """Map filenames to costume looks, including New Year's default and album finale."""
+    costumes = {
+        cosmetic_stem(item): item.item.look for item in _resolved(docs, CosmeticSlot.MASCOT_COSTUME)
+    }
+    if docs.run_id == NEWYEAR.run_id:
+        default = run(docs).mascot_costume
+        if default is None:
+            raise LookupError("newyear_1 has no default costume")
+        costumes.setdefault(default.replace("_", "-"), default)
+        costumes.setdefault("first-sunrise", "first_sunrise")
+    return costumes
+
+
 def costume_stills(docs: DocsRun) -> dict[str, bytes]:
     """Nani in each of the run's costumes on the unframed stage-3 key visual. No text:
     one set. A run with no costumes writes none."""
     pose = mascot.stage_pose(3, 5)
+    costumes = costume_looks(docs)
+    if not costumes:
+        return {}
     base = _stage_3(docs, None)
     return {
-        f"costume-{cosmetic_stem(resolved)}.webp": webp(
-            mascot.add_to_png(base, pose, resolved.item.look)
-        )
-        for resolved in _resolved(docs, CosmeticSlot.MASCOT_COSTUME)
+        f"costume-{stem}.webp": _costume_still(base, pose, look) for stem, look in costumes.items()
     }
+
+
+def _costume_still(base: bytes, pose: mascot.Pose, costume: str) -> bytes:
+    with Image.open(mascot.pose_path(pose, costume)) as source:
+        source.verify()
+    return webp(mascot.add_to_png(base, pose, costume))
 
 
 def _sample_viewer(lang: str) -> previews.Viewer:
@@ -342,11 +403,20 @@ def clip_image(docs: DocsRun) -> bytes:
     return out.getvalue()
 
 
-def generate_clips(out_dir: Path) -> None:
+def _available_runs() -> tuple[DocsRun, ...]:
+    """Skip a draft whose illustrations have yet to reach the packaged assets."""
+    return tuple(
+        docs
+        for docs in DOCS_RUNS
+        if not run(docs).draft or (SEASON_ART_DIR / docs.run_id / "key_visual.jpg").is_file()
+    )
+
+
+def generate_clips(out_dir: Path, runs: tuple[DocsRun, ...] | None = None) -> None:
     """The win-effect and transition clips of every run, rendered by the preview pipeline
     on its key visual. MP4s are served as-is, so they go to the site's public/ folder."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    for docs in DOCS_RUNS:
+    for docs in _available_runs() if runs is None else runs:
         image = clip_image(docs)
         for file_name, job in clip_jobs(docs).items():
             clip = pipeline.preview_clip(
@@ -355,10 +425,13 @@ def generate_clips(out_dir: Path) -> None:
             (out_dir / file_name).write_bytes(clip)
 
 
-def generate(out_dir: Path) -> None:
+def generate(out_dir: Path, runs: tuple[DocsRun, ...] | None = None) -> None:
+    if runs is None:
+        runs = _available_runs()
     out_dir.mkdir(parents=True, exist_ok=True)
-    for docs in DOCS_RUNS:
-        for file_name, data in {**frame_stills(docs), **costume_stills(docs)}.items():
+    for docs in runs:
+        stills = {**frame_stills(docs), **costume_stills(docs), **glitch_stills(docs)}
+        for file_name, data in stills.items():
             (out_dir / file_name).write_bytes(data)
     for lang in LANGS:
         background = load_background(unlock_slot(Rarity.GOLD), UNLOCK_SEED)
@@ -367,11 +440,20 @@ def generate(out_dir: Path) -> None:
         podium = podium_card(lang)
         background = load_background(podium_slot("year"), podium.entries[0].seed)
         (out_dir / f"podium-{lang}.png").write_bytes(render_podium_card(podium, background))
-        for docs in DOCS_RUNS:
+        for docs in runs:
             for file_name, data in season_images(docs, lang).items():
                 (out_dir / file_name).write_bytes(data)
 
 
 if __name__ == "__main__":
-    generate(OUT_DIR)
-    generate_clips(CLIPS_DIR)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--newyear-art", type=Path, help="Render New Year from this illustration folder."
+    )
+    parser.add_argument("--costumes", type=Path, help="Read costume poses from this asset folder.")
+    args = parser.parse_args()
+    if args.costumes is not None:
+        mascot.COSTUME_DIR = args.costumes
+    selected = (replace(NEWYEAR, illustrations=args.newyear_art),) if args.newyear_art else None
+    generate(OUT_DIR, selected)
+    generate_clips(CLIPS_DIR, selected)

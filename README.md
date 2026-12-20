@@ -15,7 +15,9 @@
   <br>
   📖 <a href="https://sm-steel.github.io/nani-pix-bot/">Guide</a> ·
   🎮 <a href="https://sm-steel.github.io/nani-pix-bot/players/how-to-play/">How to play</a> ·
-  🐳 <a href="https://sm-steel.github.io/nani-pix-bot/self-hosting/">Self-hosting</a>
+  🎬 <a href="https://sm-steel.github.io/nani-pix-bot/seasons/one-more-episode/">New Year season guide</a> ·
+  🐳 <a href="https://sm-steel.github.io/nani-pix-bot/self-hosting/">Self-hosting</a> ·
+  🎨 <a href="https://t.me/addstickers/nani_pix_by_nani_pix_bot">Telegram stickers</a>
 </p>
 
 ## How to play

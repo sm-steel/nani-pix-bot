@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.enums import OutboxKind, SeasonStatus
+from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import SeasonRun
@@ -37,13 +38,15 @@ class ScheduleRefusedError(Exception):
         self.refusal = refusal
 
 
-def current(session: Session) -> SeasonSchedule | None:
+def current(session: Session, *, for_update: bool = False) -> SeasonSchedule | None:
     stmt = (
         select(SeasonSchedule)
         .where(SeasonSchedule.status.in_(OPEN_STATUSES))
         .order_by(SeasonSchedule.id.desc())
         .limit(1)
     )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     return session.scalars(stmt).first()
 
 
@@ -52,9 +55,14 @@ def active(session: Session) -> SeasonSchedule | None:
     return row if row is not None and row.status == SeasonStatus.ACTIVE else None
 
 
-def active_id(session: Session) -> int | None:
-    row = active(session)
-    return None if row is None else row.id
+def activation_id(session: Session, game: Game, now: datetime) -> int | None:
+    """Keep the boss's reserved tag or lock the season for a new in-window tag."""
+    if game.boss_game:
+        return game.season_id
+    row = current(session, for_update=True)
+    if row is None or row.status != SeasonStatus.ACTIVE:
+        return None
+    return row.id if as_utc(row.start_at) <= now < as_utc(row.end_at) else None
 
 
 def held_run_ids(session: Session) -> set[str]:
@@ -64,7 +72,11 @@ def held_run_ids(session: Session) -> set[str]:
 
 def available_runs(session: Session) -> list[SeasonRun]:
     held = held_run_ids(session)
-    return [run for run_id, run in sorted(registry.all_runs().items()) if run_id not in held]
+    return [
+        run
+        for run_id, run in sorted(registry.all_runs().items())
+        if run_id not in held and not run.draft
+    ]
 
 
 def history(session: Session, limit: int = 10) -> list[SeasonSchedule]:
@@ -72,7 +84,7 @@ def history(session: Session, limit: int = 10) -> list[SeasonSchedule]:
     return list(session.scalars(stmt))
 
 
-def _queue_teaser(session: Session, row: SeasonSchedule) -> None:
+def _queue_teaser(session: Session, row: SeasonSchedule, teaser_at: datetime | None = None) -> None:
     """Queue the season's teaser, unless one is still waiting to be posted
     (unposted, attempts left): it reads the dates when it posts, so quick
     edits share a single post."""
@@ -88,7 +100,10 @@ def _queue_teaser(session: Session, row: SeasonSchedule) -> None:
             season_id=row.id,
         )
         return
-    outbox.enqueue_season(session, OutboxKind.SEASON_TEASER, row.id)
+    teaser = outbox.enqueue_season(session, OutboxKind.SEASON_TEASER, row.id)
+    if teaser_at is not None:
+        teaser.payload = {**teaser.payload, "teaser_at": int(teaser_at.timestamp())}
+        session.flush()
 
 
 def _check_window(start_at: datetime, end_at: datetime, now: datetime) -> None:
@@ -109,17 +124,21 @@ class ScheduleRequest:
     start_at: datetime
     end_at: datetime
     admin_id: int
+    teaser_at: datetime | None = None
 
 
 def schedule(session: Session, request: ScheduleRequest, now: datetime) -> SeasonSchedule:
     run_id, start_at, end_at = request.run_id, request.start_at, request.end_at
-    if registry.get(run_id) is None:
+    run = registry.get(run_id)
+    if run is None or run.draft:
         raise ScheduleRefusedError(Refusal.UNKNOWN_RUN)
     if run_id in held_run_ids(session):
         raise ScheduleRefusedError(Refusal.ALREADY_HELD)
     if current(session) is not None:
         raise ScheduleRefusedError(Refusal.BUSY)
     _check_window(start_at, end_at, now)
+    if request.teaser_at is not None and request.teaser_at >= start_at:
+        raise ScheduleRefusedError(Refusal.BAD_WINDOW)
     row = SeasonSchedule(
         run_id=run_id,
         start_at=start_at,
@@ -129,7 +148,7 @@ def schedule(session: Session, request: ScheduleRequest, now: datetime) -> Seaso
     )
     session.add(row)
     session.flush()
-    _queue_teaser(session, row)
+    _queue_teaser(session, row, request.teaser_at)
     logger.info(
         "scheduled season {run_id} for {start} to {end}",
         run_id=run_id,

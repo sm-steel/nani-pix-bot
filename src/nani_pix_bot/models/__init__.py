@@ -49,6 +49,12 @@ from nani_pix_bot.models.reveal_video import RevealVideo as RevealVideo
 from nani_pix_bot.models.season import SeasonResult as SeasonResult
 from nani_pix_bot.models.season import SeasonSchedule as SeasonSchedule
 from nani_pix_bot.models.season import SeasonXp as SeasonXp
+from nani_pix_bot.models.season_progress import PlayerProgress as PlayerProgress
+from nani_pix_bot.models.season_progress import SeasonClaim as SeasonClaim
+from nani_pix_bot.models.season_progress import SeasonGameCompletion as SeasonGameCompletion
+from nani_pix_bot.models.season_progress import SeasonGameParticipant as SeasonGameParticipant
+from nani_pix_bot.models.season_progress import SeasonGift as SeasonGift
+from nani_pix_bot.models.season_progress import SeasonSnapshot as SeasonSnapshot
 from nani_pix_bot.models.stage_config import StageConfig as StageConfig
 from nani_pix_bot.models.turn_state import TurnState as TurnState
 from nani_pix_bot.models.used_menu import UsedMenu as UsedMenu

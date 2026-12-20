@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from telegram.constants import MessageLimit
 
 from nani_pix_bot.jobs import announcements
 from nani_pix_bot.models.announcement import AnnouncementOutbox
@@ -20,7 +21,7 @@ from nani_pix_bot.seasons.mechanics import Palette
 from nani_pix_bot.services.achievements import engine, outbox
 from nani_pix_bot.services.cards import SeasonBanner, UnlockCard, backgrounds
 from nani_pix_bot.services.economy import wallet
-from nani_pix_bot.services.seasons import conversion, multipliers, schedule
+from nani_pix_bot.services.seasons import conversion, multipliers, schedule, season_guide
 
 
 @pytest.fixture(autouse=True)
@@ -29,10 +30,10 @@ def fake_runs(monkeypatch):
     monkeypatch.setattr(registry, "all_runs", lambda: runs)
 
 
-def _row(session, kind) -> AnnouncementOutbox:
+def _row(session, kind, *, run_id="demo_1") -> AnnouncementOutbox:
     now = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
     season = SeasonSchedule(
-        run_id="demo_1",
+        run_id=run_id,
         start_at=now,
         end_at=now + timedelta(days=10),
         status=SeasonStatus.ENDED,
@@ -55,6 +56,12 @@ def test_teaser_names_the_season_and_its_dates(session) -> None:
     assert "Demo Season" in post.text
     assert "01.11 12:00" in post.text  # group timezone defaults to UTC
     assert isinstance(post.card, SeasonBanner)
+
+
+def test_timed_teaser_is_skipped_when_the_season_has_already_started(session) -> None:
+    row = _row(session, OutboxKind.SEASON_TEASER)
+    row.payload = {**row.payload, "teaser_at": 1}
+    assert announcements.RENDERERS[OutboxKind.SEASON_TEASER](session, row, "EN") is None
 
 
 def test_start_post_states_the_gate_rule(session) -> None:
@@ -310,6 +317,20 @@ def test_teaser_and_start_carry_the_season_guide(session, kind) -> None:
     assert post.rich is not None
     assert post.rich.startswith("## ")
     assert "/seasonpass" in post.rich
+
+
+@pytest.mark.parametrize("kind", [OutboxKind.SEASON_TEASER, OutboxKind.SEASON_START])
+@pytest.mark.parametrize("lang", ["EN", "RU"])
+def test_new_year_renderer_attaches_the_localized_rich_guide(session, monkeypatch, kind, lang):
+    run = registry.discover("nani_pix_bot.seasons.runs")["newyear_1"]
+    monkeypatch.setattr(registry, "all_runs", lambda: {run.run_id: run})
+    row = _row(session, kind, run_id=run.run_id)
+    post = announcements.RENDERERS[kind](session, row, lang)
+    assert post is not None
+    assert isinstance(post.card, SeasonBanner)
+    assert run.name(lang) in post.text
+    assert len(post.text.encode("utf-16-le")) // 2 <= MessageLimit.CAPTION_LENGTH
+    assert post.rich == season_guide.markdown(run, lang, started=kind is OutboxKind.SEASON_START)
 
 
 def test_the_guide_opens_differently_before_and_after_the_start(session) -> None:

@@ -284,6 +284,12 @@ class RevealEffect(enum.Enum):
     CANDLE_SNUFF = "candle_snuff"
     NIGHT_PARADE = "night_parade"
     GASHADOKURO_RISE = "gashadokuro_rise"
+    # New Year transitions are equipped cosmetics.
+    CHANNEL_SWITCH = "channel_switch"
+    FILM_STRIP = "film_strip"
+    PROJECTOR = "projector"
+    MANGA_PANELS = "manga_panels"
+    CURTAIN_CALL = "curtain_call"
 
 
 class RevealStatus(enum.Enum):
@@ -383,6 +389,7 @@ class CurrencyReason(enum.StrEnum):
     HEX_KITSUNE = "hex_kitsune"
     # 🪙 paid to a contributor when the group goal is reached
     SEASON_GOAL = "season_goal"
+    SEASON_GIFT = "season_gift"
 
 
 class Currency(enum.StrEnum):
@@ -465,6 +472,7 @@ class OutboxKind(enum.StrEnum):
     """What an announcement_outbox row will post. Stored as a plain string."""
 
     UNLOCK = "unlock"
+    NY27_UNLOCKS = "ny27_unlocks"
     PERIOD_SUMMARY = "period_summary"
     SEASON_TEASER = "season_teaser"
     SEASON_START = "season_start"
@@ -483,6 +491,8 @@ class OutboxKind(enum.StrEnum):
     # Halloween: the boss game announcement, a Bone Collector find
     GOAL_BOSS = "goal_boss"
     BONE_FOUND = "bone_found"
+    SOCIAL_SUMMARY = "social_summary"
+    MARATHON_STORY = "marathon_story"
 
 
 class PeriodType(enum.StrEnum):
@@ -532,8 +542,18 @@ class CosmeticSlot(enum.StrEnum):
     NAME_FLAIR = "name_flair"
     GUESS_REACTION = "guess_reaction"
     PROFILE_BANNER = "profile_banner"
+    COMPANION = "companion"
+    PET_ACCESSORY = "pet_accessory"
+    PET_LOOK = "pet_look"
+    PET_INTERACTION = "pet_interaction"
+    PORTRAIT = "portrait"
+    TROPHY = "trophy"
     TITLE = "title"
+    DECOR = "decor"
+    POSTCARD = "postcard"
     MASCOT_COSTUME = "mascot_costume"  # 🎭 Halloween: how Nani Pix looks on game pictures
+    ALBUM_CARD = "album_card"
+    ROOM_FURNITURE = "room_furniture"
 
 
 class ItemSource(enum.StrEnum):
@@ -544,6 +564,12 @@ class ItemSource(enum.StrEnum):
     SHOP = "shop"
     GOAL = "goal"  # the 100 Candles group goal: every contributor gets it
     BONES = "bones"  # a completed bone set
+    STORY = "story"
+    ALBUM = "album"
+    GIFT = "gift"
+    FRIENDSHIP = "friendship"
+    TROPHY = "trophy"
+    BOND = "bond"
 
 
 class PreviewKind(enum.StrEnum):

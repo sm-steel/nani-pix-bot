@@ -8,6 +8,7 @@ from types import MappingProxyType
 from nani_pix_bot.models.enums import CosmeticSlot, RevealEffect
 from nani_pix_bot.seasons.registry import ResolvedItem
 from nani_pix_bot.services import mascot
+from nani_pix_bot.services.cosmetics import newyear_frames
 from nani_pix_bot.services.cosmetics.frames import FRAMES
 from nani_pix_bot.services.reveal.overlays import WIN_OVERLAYS
 
@@ -19,6 +20,7 @@ _COSTUME_KEY = re.compile(rf"^[a-z][a-z_]{{0,{MAX_COSTUME_KEY - 1}}}$")
 # at 64 bytes) and in Player.title_key ("item:" + id, String(96)); the callback is
 # the tighter bound.
 MAX_TITLE_ID_BYTES = 56
+_LAYER_PATH = re.compile(r"[a-z0-9_]+(?:/[a-z0-9_]+)+\.(?:png|webp)")
 
 # Telegram's allowed reaction emoji (Bot API ReactionTypeEmoji).
 ALLOWED_REACTIONS = frozenset(
@@ -117,7 +119,12 @@ def _reaction_problem(resolved: ResolvedItem) -> str | None:
 
 def _frame_problem(resolved: ResolvedItem) -> str | None:
     look = resolved.item.look
-    return None if look in FRAMES else f"unknown frame {look!r}"
+    if look not in FRAMES:
+        return f"unknown frame {look!r}"
+    path = newyear_frames.art_path(look)
+    if path is not None and not path.is_file():
+        return f"missing frame file {path}"
+    return None
 
 
 def _transition_problem(resolved: ResolvedItem) -> str | None:
@@ -155,6 +162,22 @@ def _costume_problem(resolved: ResolvedItem) -> str | None:
     return next(iter(costume_problems(resolved.item.look)), None)
 
 
+def layer_path(resolved: ResolvedItem) -> Path:
+    """Resolve the relative PNG or WebP key for room and companion art."""
+    look = resolved.item.look
+    if not _LAYER_PATH.fullmatch(look):
+        raise ValueError(f"invalid layer asset {look!r}")
+    return SEASON_ART_DIR / resolved.run.run_id / look
+
+
+def _layer_problem(resolved: ResolvedItem) -> str | None:
+    try:
+        path = layer_path(resolved)
+    except ValueError as error:
+        return str(error)
+    return None if path.is_file() else f"missing layer file {path}"
+
+
 # A slot with no entry has no look to check.
 _LOOK_CHECKS: Mapping[CosmeticSlot, Callable[[ResolvedItem], str | None]] = MappingProxyType(
     {
@@ -166,6 +189,9 @@ _LOOK_CHECKS: Mapping[CosmeticSlot, Callable[[ResolvedItem], str | None]] = Mapp
         CosmeticSlot.PROFILE_BANNER: _banner_problem,
         CosmeticSlot.TITLE: _title_problem,
         CosmeticSlot.MASCOT_COSTUME: _costume_problem,
+        CosmeticSlot.ROOM_FURNITURE: _layer_problem,
+        CosmeticSlot.PET_ACCESSORY: _layer_problem,
+        CosmeticSlot.TROPHY: _layer_problem,
     }
 )
 

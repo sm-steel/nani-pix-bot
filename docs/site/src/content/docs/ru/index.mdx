@@ -22,11 +22,18 @@ import nani from '../../../assets/mascot/main.webp';
 <PixelHero />
 
 <div style="background: linear-gradient(110deg, var(--sl-color-accent-low), transparent); border-radius: 0.5rem;">
-  <LinkCard
-    title="Галерея «Ещё одну серию!»"
-    description="Эскизы персонажей, иллюстрации к сериям и коллекционные карточки новогоднего сезона."
-    href="/nani-pix-bot/ru/gallery/"
-  />
+  <CardGrid>
+    <LinkCard
+      title="Гайд по сезону «Ещё одну серию!»"
+      description="Календарь марафона, правила игры и сезонные коллекции."
+      href="/nani-pix-bot/ru/seasons/one-more-episode/"
+    />
+    <LinkCard
+      title="Галерея «Ещё одну серию!»"
+      description="Эскизы персонажей, иллюстрации к сериям и коллекционные карточки новогоднего сезона."
+      href="/nani-pix-bot/ru/gallery/"
+    />
+  </CardGrid>
 </div>
 
 <CardGrid>
@@ -121,6 +128,8 @@ import nani from '../../../assets/mascot/main.webp';
 
 <FeatureBand n={8} kicker="Знакомьтесь, Nani Pix" title="Это она превращает мир в пиксели" href="/nani-pix-bot/ru/players/how-to-play/" more="Как играть" hue="#c45cff" flip>
   Nani Pix — ведущая и маскот игры: пиксельная волшебница, чьё заклинание превращает мир в пиксели. Именно это и происходит со скриншотом в каждом раунде. С каждой ошибкой её заклинание слабеет, пока кто-нибудь его не разгадает. Она следит за раундом из угла картинки и реагирует на то, как он идёт.
+
+  [Открыть набор стикеров Nani Pix в Telegram](https://t.me/addstickers/nani_pix_by_nani_pix_bot).
 
   <Image slot="visual" class="band-mascot" src={nani} alt="Nani Pix: пиксельная волшебница с синими волосами в тёмно-синей шляпе ведьмы, вокруг её ладони кружатся светящиеся пиксели" width={360} />
 </FeatureBand>

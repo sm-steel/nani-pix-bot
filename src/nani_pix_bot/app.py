@@ -50,6 +50,7 @@ from nani_pix_bot.commands import (
     refund,
     refund_picker,
     season,
+    season_navigation,
     season_pass,
     season_shop,
     setautostart,
@@ -78,6 +79,7 @@ from nani_pix_bot.commands.profile import browse as profile_browse
 from nani_pix_bot.commands.profile import someone_else_picker as profile_someone_else
 from nani_pix_bot.commands.profile.data import PREFIX as PROFILE_PREFIX
 from nani_pix_bot.commands.quiet_hours import SET_TIMEZONE_PREFIX
+from nani_pix_bot.commands.rooms import install as install_rooms
 from nani_pix_bot.config import Config, load_config
 from nani_pix_bot.jobs import reveal, reveal_pregen
 from nani_pix_bot.jobs.announcements import schedule_outbox_drain
@@ -87,8 +89,13 @@ from nani_pix_bot.jobs.seasons import schedule_season_job
 from nani_pix_bot.jobs.timers import rearm_pending_timeouts
 from nani_pix_bot.logging_config import setup_logging
 from nani_pix_bot.models.enums import Provider
-from nani_pix_bot.services import settings
+from nani_pix_bot.seasons import registry
+from nani_pix_bot.services import ny27_reward_events, settings
+from nani_pix_bot.services.achievements import newyear_games
+from nani_pix_bot.services.ny27_social import progress as social_progress
+from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as NEW_YEAR_RUN_ID
 from nani_pix_bot.services.search.shikimori_routing import ShikimoriProxyClient
+from nani_pix_bot.services.seasons import dispatch, story_store
 from nani_pix_bot.services.version import installed_version
 
 # python-telegram-bot's ApplicationBuilder defaults this to 1 (general
@@ -185,6 +192,9 @@ def _run_jobs_however_late(job_queue: JobQueue | None) -> None:
 
 
 def build_application(config: Config) -> Application:
+    dispatch.register(NEW_YEAR_RUN_ID, social_progress.on_season_event)
+    newyear_games.register()
+    dispatch.register(NEW_YEAR_RUN_ID, ny27_reward_events.on_event)
     builder = ApplicationBuilder().token(config.bot_token)
     builder = builder.get_updates_connection_pool_size(GET_UPDATES_CONNECTION_POOL_SIZE)
     if config.telegram_proxy_url:
@@ -196,7 +206,8 @@ def build_application(config: Config) -> Application:
 
     engine = db.get_engine(config.database_url)
     application.bot_data["session_factory"] = db.make_session_factory(engine)
-    # AniList and unproxied Shikimori share the default client.
+    if registry.get(NEW_YEAR_RUN_ID) is not None:
+        story_store.register()
     application.bot_data["search_client"] = httpx.AsyncClient(timeout=30)
     if config.shikimori_proxy_url:
         application.bot_data["shikimori_client"] = ShikimoriProxyClient(
@@ -433,6 +444,7 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("balance", balance.balance_command))
     application.add_handler(CommandHandler("inventory", inventory.inventory_command))
     application.add_handler(CommandHandler("profile", profile.profile_command))
+    install_rooms(application)
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))
     application.add_handler(CommandHandler("seasonshop", season_shop.season_shop_command))
@@ -465,6 +477,7 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("standings", standings.standings_command))
     application.add_handler(CommandHandler("candles", candles.candles_command))
     application.add_handler(CommandHandler("history", history.history_command))
+    season_navigation.register(application)
     application.add_error_handler(_error_handler)
 
     return application
@@ -517,7 +530,10 @@ async def _post_init(application: Application) -> None:
     with db.session_scope(session_factory) as session:
         lang = settings.get_language(session)
     await refresh_command_menu(
-        application.bot, group_chat_id=application.bot_data["group_chat_id"], lang=lang
+        application.bot,
+        group_chat_id=application.bot_data["group_chat_id"],
+        lang=lang,
+        season_commands=application.bot_data.get("season_entries", {}),
     )
 
 

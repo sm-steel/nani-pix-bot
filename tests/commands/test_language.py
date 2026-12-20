@@ -1,12 +1,16 @@
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
-from telegram import Update
+import pytest
+from telegram import BotCommandScopeAllPrivateChats, BotCommandScopeChat, Update
 from telegram.constants import ChatMemberStatus
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands import language as language_module
+from nani_pix_bot.commands import season_navigation
+from nani_pix_bot.commands.season_entries import DESTINATIONS
 from nani_pix_bot.models.bot_settings import BotSettings
+from nani_pix_bot.services import i18n
 
 
 def _make_context(session_factory, *, admin: bool = True) -> MagicMock:
@@ -92,13 +96,28 @@ async def test_language_callback_ignores_non_admins(session_factory) -> None:
     update.callback_query.edit_message_text.assert_not_awaited()
 
 
-async def test_language_callback_refreshes_the_command_menu(session_factory) -> None:
-    update = _make_callback_update(data="set_language:RU")
+@pytest.mark.parametrize("lang", ["EN", "RU"])
+async def test_language_callback_refreshes_the_command_menu(session_factory, lang) -> None:
+    update = _make_callback_update(data=f"set_language:{lang}")
     context = _make_context(session_factory, admin=True)
-    context.bot.set_my_commands = AsyncMock()
+    application = MagicMock(bot_data=context.bot_data)
+    season_navigation.register(application)
+    assert set(application.bot_data["season_entries"]) == set(DESTINATIONS)
 
     await language_module.language_callback_handler(
         cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context)
     )
 
-    assert context.bot.set_my_commands.await_count == 2
+    calls = context.bot.set_my_commands.await_args_list
+    assert {type(call.kwargs["scope"]) for call in calls} == {
+        BotCommandScopeAllPrivateChats,
+        BotCommandScopeChat,
+    }
+    assert len(calls) == 2
+    for call in calls:
+        commands = call.args[0]
+        for name in DESTINATIONS:
+            descriptions = [item.description for item in commands if item.command == name]
+            key = f"commands.{name}"
+            assert descriptions == [i18n.t(key, lang)]
+            assert descriptions[0] != key

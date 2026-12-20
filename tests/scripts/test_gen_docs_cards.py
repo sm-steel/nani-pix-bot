@@ -74,7 +74,8 @@ def test_writes_the_bots_own_renders_per_language(tmp_path: Path) -> None:
 
 SAKURA = gen_docs_cards.DOCS_RUNS[0]
 YOKAI = gen_docs_cards.DOCS_RUNS[1]
-RUNS = pytest.mark.parametrize("docs", gen_docs_cards.DOCS_RUNS, ids=lambda d: d.slug)
+LEGACY_RUNS = (SAKURA, YOKAI)
+RUNS = pytest.mark.parametrize("docs", LEGACY_RUNS, ids=lambda d: d.slug)
 # Today's published Sakura names: the guide pages link them, so they must never change.
 SAKURA_NAMES = {
     "season-sakura-{lang}.webp",
@@ -116,7 +117,7 @@ def _file_names(docs) -> set[str]:
     return names
 
 
-def test_docs_runs_are_the_two_runs() -> None:
+def test_docs_runs_include_new_year_without_changing_legacy_runs() -> None:
     assert [
         (d.run_id, d.slug, d.title_key, d.run_badge, d.dates) for d in gen_docs_cards.DOCS_RUNS
     ] == [
@@ -134,6 +135,13 @@ def test_docs_runs_are_the_two_runs() -> None:
             ("gashadokuro", Rarity.SILVER),
             "29.10 06:00 \u2013 13.11 06:00 (Europe/Moscow)",
         ),
+        (
+            "newyear_1",
+            "newyear",
+            "title.one_more_episode",
+            None,
+            "21.12 12:00 \u2013 11.01 00:00 (Europe/Moscow)",
+        ),
     ]
 
 
@@ -147,7 +155,7 @@ def test_sakura_file_names_are_unchanged() -> None:
 
 
 def test_costume_stills_are_one_per_costume_item() -> None:
-    for docs in gen_docs_cards.DOCS_RUNS:
+    for docs in LEGACY_RUNS:
         costumes = {
             f"costume-{_slug(i)}.webp"
             for i in _items(docs)
@@ -230,8 +238,8 @@ def test_stamps_card_file_names() -> None:
 
 
 def test_generate_writes_every_runs_images(tmp_path: Path) -> None:
-    gen_docs_cards.generate(tmp_path)
-    for docs in gen_docs_cards.DOCS_RUNS:
+    gen_docs_cards.generate(tmp_path, LEGACY_RUNS)
+    for docs in LEGACY_RUNS:
         stills = set(gen_docs_cards.frame_stills(docs)) | set(gen_docs_cards.costume_stills(docs))
         for lang in LANGS:
             stills |= set(gen_docs_cards.season_images(docs, lang))
@@ -316,8 +324,8 @@ def test_clip_image_is_the_key_visual_at_the_preview_size(docs) -> None:
 
 @pytest.mark.ffmpeg
 def test_generate_clips_writes_small_mp4s(tmp_path: Path) -> None:
-    gen_docs_cards.generate_clips(tmp_path / "public")
-    for docs in gen_docs_cards.DOCS_RUNS:
+    gen_docs_cards.generate_clips(tmp_path / "public", LEGACY_RUNS)
+    for docs in LEGACY_RUNS:
         for name in gen_docs_cards.clip_jobs(docs):
             data = (tmp_path / "public" / name).read_bytes()
             assert data[4:8] == b"ftyp", name

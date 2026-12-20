@@ -41,11 +41,7 @@ involvement) — this bot is Telegram-only.
   `ApplicationBuilder`'s `proxy` and `get_updates_proxy`. See
   the user's guide's Self-hosting pages
   (`docs/site/src/content/docs/self-hosting/`) for setup.
-- **AniList/Shikimori connectivity:** both are reached
-  directly, no proxy needed — `services/search/shikimori.py`'s
-  `SHIKIMORI_GRAPHQL_URL` points at `shikimori.io`. (Shikimori's older
-  `shikimori.one` domain now permanently redirects to `shikimori.io` —
-  worth remembering if that redirect target ever changes again.)
+- **AniList and Shikimori connectivity.** AniList uses the shared direct search client. Shikimori uses that client by default and sends GraphQL requests to `shikimori.io`. Setting `SHIKIMORI_PROXY_URL` gives Shikimori GraphQL and screenshot requests a dedicated HTTPS-only client with TLS verification. The optional `SHIKIMORI_FALLBACK_PROXY_URL` is tried after a transport error from the primary proxy.
 - **Tenrai connectivity — may need the same optional proxy:** Tenrai
   needs no API key — its public tier (120 RPM / 4 RPS / 40,000 RPD) is
   far more than this bot's call volume needs, see
@@ -53,9 +49,8 @@ involvement) — this bot is Telegram-only.
   may still be blocked or unreachable on some hosts, the same risk
   TMDB's paragraph below describes for `api.themoviedb.org`.
   Tenrai is therefore always talked to through a client `app.py` builds
-  with `TELEGRAM_PROXY_URL` configured too, unlike AniList's and
-  Shikimori's proxy-free clients above — this is a no-op if you haven't
-  set `TELEGRAM_PROXY_URL`.
+  with `TELEGRAM_PROXY_URL` configured too. It connects directly when
+  that variable is unset.
   `commands/dm_start/screenshot_gallery.py`'s screenshot download
   therefore routes through `_client_for_source(context, provider)` (the
   same client `tenrai.py` itself uses) for a Tenrai pick, exactly as it
@@ -69,10 +64,8 @@ involvement) — this bot is Telegram-only.
   status`). If that happens, routing the same request through
   `TELEGRAM_PROXY_URL` (if you've set one) should resolve and connect
   fine. TMDB is therefore always talked to through a client `app.py`
-  builds with that same proxy configured, unlike anilist.py's/
-  shikimori.py's proxy-free clients above (Tenrai's client also needs
-  the proxy — see its own paragraph above) — this is a no-op if you
-  haven't set `TELEGRAM_PROXY_URL`. A TMDB API key (a v4
+  builds with that same proxy configured, or directly when
+  `TELEGRAM_PROXY_URL` is unset. A TMDB API key (a v4
   "Read Access Token") needs to be issued from themoviedb.org and placed
   in `.env` — TMDB search/screenshots are optional; without a key,
   everything else still works.
@@ -1646,6 +1639,21 @@ erDiagram
 | `games` Halloween columns | Halloween P1 | `haunt_twist` (nullable string, a `HauntTwist`: set when the game is haunted), `boss_game` and `event_day` (booleans, default false). All three are written from Phase 3 and Phase 6. |
 | `players.hex_opt_out` | Halloween P1 | Boolean, default false: the player refuses hexes cast on them. Read by `commands/hexes/`. |
 
+### New Year persistence
+
+Migration `71e92c4abf06` adds `games.glitch_key`, `games.glitch_seed`, `games.season_companions` and six tables under `models/season_progress.py`. Activation records the glitch and equipped companions on the game. Settlement uses those fields even when a player changes equipment before the result.
+
+| Record | Key and contents |
+| --- | --- |
+| `season_game_completions` | One row per schedule and game, with a unique ordinal per schedule, completion time and optional first-win time. |
+| `season_game_participants` | One row per completion and credited player, with a host flag and optional companion key. |
+| `season_claims` | One claim per schedule, kind and key for a once-only trigger. |
+| `player_progress` | JSON per player, kind and key for state such as room layouts, companion equipment, bond and friendship. |
+| `season_snapshots` | JSON per schedule, kind and key for frozen views such as the final clubroom and personal finale postcards. |
+| `season_gifts` | One row per envelope, unique by schedule, source and source key, with the sender, recipient and recorded outcome. |
+
+`services/events.py` invokes season dispatch before the ordinary event consumers. Dispatch validates the tag under the schedule lock, records the completion and participant receipts, and runs the feature handlers in the same transaction. The handlers queue Telegram deliveries in the outbox for its worker. Finalization freezes standings, grants closing rewards, converts coins and saves the clubroom and archive snapshots before setting the schedule to ended. See the [season integration contract](docs/season-integration.md) for handler and progress APIs.
+
 ### Achievements
 
 Rules are in `MECHANICS.md`'s "Achievements"; this is how they run.
@@ -1722,7 +1730,7 @@ anti-aliased avatar badge (solid inner ring, a conic sweep-gradient outer
 ring in a per-rarity palette, a glow), initials (letters only) when there is
 no avatar, and an optional anime background per slot that is picked
 deterministically by player and placed under a dark overlay. The profile card
-adds committed colour PNGs from Noto Emoji (`assets/icons/`, 🏅 and 🎁 on
+adds colour PNG images from Noto Emoji (`assets/icons/`, 🏅 and 🎁 on
 its stats chips), since the font has no emoji. It also adds achievement chips
 (a rarity medal and the name on a translucent pill, at most four in two rows,
 with smaller text for a long name so all four fit) and season stamps (the
@@ -1770,11 +1778,7 @@ summary.
   (`anilist.get_by_id`/`shikimori.get_by_id`/etc.) — none of it is cached
   in PTB's in-memory `user_data`, which a redeploy mid-setup would
   otherwise wipe.
-- **Everything else** (`/guess`, `/correct`, `/skip`, `/leaderboard`) is
-  scoped to **one topic** (`GAME_TOPIC_ID`) in **one group**
-  (`GROUP_CHAT_ID`) — checked via `message.message_thread_id` in
-  `commands/helpers/scoping.py`. Commands sent elsewhere in the group are
-  ignored.
+- **Gameplay commands** such as `/guess`, `/correct` and `/skip` run in the configured game topic. `commands/helpers/scoping.py` checks both `GROUP_CHAT_ID` and `GAME_TOPIC_ID`.
 - **`/stop`** is the odd one out: like game setup, it's DM-only (checked
   via `is_private_chat`, not the topic check above) so a stop/confirm
   exchange doesn't clutter the group topic — but unlike setup, its
@@ -1783,6 +1787,12 @@ summary.
 - Guessing is via an explicit `/guess <text>` command rather than scanning
   every message, which also means the bot never needs Telegram's group
   privacy mode disabled — it only ever needs to see commands.
+
+### New Year navigation
+
+`commands/season_navigation.py` routes nine commands between the configured game topic and DM. `/clubroom` displays the shared scene directly in either place. The other eight commands return a DM link when used in the game topic. The router checks current group membership before opening a private command, link or navigation button. Buttons also check the viewer ID encoded when the menu opened.
+
+`/room @username` and `/album @username` target another player's saved room or collection. The owner controls display changes. `/wrapped` opens only the requesting player's recap or postcard. Profile and inventory menus link to the same destinations through the shared router. See the [New Year route table](docs/newyear-navigation.md) for entry points, payloads and callbacks.
 
 ## Roadmap (explicitly out of scope for v1)
 

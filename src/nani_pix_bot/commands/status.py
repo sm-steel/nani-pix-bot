@@ -21,6 +21,7 @@ from nani_pix_bot.db import session_scope
 from nani_pix_bot.models.enums import GameStatus, PixelAlgorithm
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.seasons.mechanics import HauntTwist
+from nani_pix_bot.seasons.newyear_glitches import GlitchKey
 from nani_pix_bot.services import game as game_service
 from nani_pix_bot.services import i18n, mascot, players, settings
 from nani_pix_bot.services.cosmetics import flair
@@ -28,7 +29,9 @@ from nani_pix_bot.services.cosmetics import stage as stage_cosmetics
 from nani_pix_bot.services.economy import bounty
 from nani_pix_bot.services.game import turns
 from nani_pix_bot.services.mascot import Pose
-from nani_pix_bot.services.seasons import haunting, modifiers, multipliers
+from nani_pix_bot.services.ny27_social import art as companion_art
+from nani_pix_bot.services.ny27_social import display as companion_display
+from nani_pix_bot.services.seasons import glitch_games, haunting, modifiers, multipliers
 from nani_pix_bot.services.settings import stage_config
 
 
@@ -45,8 +48,9 @@ class LiveStatus:
     pot: int
     time_left: timedelta | None
     twists: tuple[HauntTwist, ...] = ()  # the twists on the current image, if any
-    multiplier: int = 1  # the Season Coins multiplier of a haunted game
+    multiplier: int = 1  # the game's total Season Coins multiplier
     boss: bool = False  # the Gashadokuro: its twists never fade
+    glitch: GlitchKey | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,7 @@ class _Repost:
     look: stage_cosmetics.SeasonLook
     pose: Pose  # the current stage's (an overthrow game's turn 1 shows the usual cast)
     costume: str | None
+    companion: companion_art.CompanionArt | None = None
 
 
 def caption(live: LiveStatus, lang: str) -> str:
@@ -89,6 +94,15 @@ def caption(live: LiveStatus, lang: str) -> str:
                 multiplier=live.multiplier,
             )
         )
+    if live.glitch is not None:
+        lines.append(
+            glitch_games.caption(
+                live.glitch,
+                live.multiplier,
+                lang,
+                clear=glitch_games.is_clear(live.number, live.total),
+            )
+        )
     lines.append(i18n.t("game.id_line", lang, id=live.game_id))
     return "\n".join(lines)
 
@@ -114,7 +128,7 @@ def _repost(session: Session, game: Game, now: datetime) -> _Repost | None:
         progress = game_service.stage_progress(session, game)
         images = (game.original_image,)
         width = stage_config.get_stage_config(session, game.current_stage).target_width
-    haunt = stage_cosmetics.haunt_at(session, game, progress)
+    look = stage_cosmetics.season_look(session, game, progress)
     live = LiveStatus(
         game_id=game.id,
         hard_mode=game.hard_mode,
@@ -124,9 +138,10 @@ def _repost(session: Session, game: Game, now: datetime) -> _Repost | None:
         limit=progress.limit,
         pot=bounty.pot_balance(session, game.id),
         time_left=_time_left(game, now),
-        twists=() if haunt is None else haunt.twists,
+        twists=() if look.haunt is None else look.haunt.twists,
         multiplier=_multiplier(session, game),
         boss=game.boss_game,
+        glitch=look.glitch.key if look.glitch else None,
     )
     return _Repost(
         live,
@@ -134,12 +149,10 @@ def _repost(session: Session, game: Game, now: datetime) -> _Repost | None:
         width,
         game.pixel_algorithm,
         stage_cosmetics.frame_for(session, game),
-        stage_cosmetics.SeasonLook(
-            stage_cosmetics.season_style(session, game),
-            haunt,
-        ),
+        look,
         mascot.stage_pose(progress.number, progress.total),
         stage_cosmetics.costume_for(session, game),
+        companion_display.for_stage(session, game),
     )
 
 
@@ -166,20 +179,15 @@ def _idle_text(session: Session, game: Game | None, lang: str) -> str:
 
 
 def _render(repost: _Repost) -> list[bytes]:
-    return [
-        mascot.add_to_png(
-            stage_cosmetics.stage_png_with(
-                image,
-                repost.width,
-                repost.algorithm,
-                repost.frame,
-                repost.look,
-            ),
-            repost.pose,
-            repost.costume,
+    def dress(image: bytes) -> bytes:
+        png = stage_cosmetics.stage_png_with(
+            image, repost.width, repost.algorithm, repost.frame, repost.look
         )
-        for image in repost.images
-    ]
+        return stage_cosmetics.decorate_stage(
+            png, repost.look, repost.pose, repost.costume, repost.companion
+        )
+
+    return [dress(image) for image in repost.images]
 
 
 async def _send(context: ContextTypes.DEFAULT_TYPE, repost: _Repost, lang: str) -> None:
