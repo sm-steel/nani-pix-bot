@@ -10,6 +10,7 @@ from nani_pix_bot.models.currency_transfer import CurrencyTransfer
 from nani_pix_bot.models.enums import (
     CosmeticSlot,
     CurrencyReason,
+    EventType,
     GameStatus,
     ItemSource,
     OutboxKind,
@@ -21,12 +22,16 @@ from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonResult, SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons.definition import Item
 from nani_pix_bot.seasons.runs.newyear_1 import RUN
-from nani_pix_bot.services import ny27_gift_store, ny27_reward_events
+from nani_pix_bot.services import events, ny27_gift_store, ny27_reward_events
 from nani_pix_bot.services.achievements import newyear, newyear_games, outbox
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.game import state
 from nani_pix_bot.services.ny27_gifts import EXHAUSTED_COIN_AWARD, gift_items
+from nani_pix_bot.services.ny27_social import companions
+from nani_pix_bot.services.ny27_social.progress import on_season_event
+from nani_pix_bot.services.rooms.catalogue import FURNITURE
+from nani_pix_bot.services.rooms.integration import ROOMS
 from nani_pix_bot.services.seasons import dispatch, lifecycle, progress, season_shop
 
 pytestmark = pytest.mark.achievements
@@ -73,6 +78,18 @@ def _play(session, season):
 
 def _keys(session, season, player_id):
     return {grant.key for grant in newyear.grants_for(session, season.id, player_id)}
+
+
+def test_published_clue_counts_once_for_a_sharer_who_never_guessed(session, integrated_season):
+    game = Game(starter_id=1, season_id=integrated_season.id, status=GameStatus.ACTIVE)
+    session.add(game)
+    session.flush()
+    share = events.Involved(actor_id=2, game_id=game.id)
+    events.emit(session, EventType.CLUE_SHARED, share, purchase_id=1)
+    state.force_unsolved(game, cause="timeout")
+    events.emit(session, EventType.CLUE_SHARED, share, purchase_id=2)
+    assert newyear.progress_for(session, integrated_season.id, 2)["helping_hand"] == 1
+    assert _keys(session, integrated_season, 2) == {"newyear_1.helping_hand"}
 
 
 def test_earned_gift_pays_only_once_and_achievements_use_original_run(session, integrated_season):
@@ -217,3 +234,41 @@ def test_owned_album_and_saved_room_share_live_achievement_progress(session, int
     assert transfer_id is not None
     transfer = session.get_one(CurrencyTransfer, transfer_id)
     assert (transfer.amount, transfer.to_player_id) == (75, 1)
+
+
+def test_real_room_with_shop_catalogue_and_pet_earns_gold_furniture_tiers(
+    session, integrated_season
+):
+    season = integrated_season
+    season.started_at = season.start_at
+    dispatch.register(season.run_id, on_season_event)
+    _play(session, season)
+    assert companions.equip(session, 1, "mochi")
+    shop = [
+        (index, offer.price, f"newyear_1/{offer.item_key}")
+        for index, offer in enumerate(RUN.shop)
+        if offer.item_key.startswith("room_furniture.")
+    ]
+    assert len(shop) == 12
+    player = session.get_one(Player, 1)
+    coins = wallet.LedgerEntry(CurrencyReason.SEASON_GOAL, season_id=season.id, coins=True)
+    opening_balance = wallet.balance(session, 1, season.id)
+    wallet.credit(session, player, sum(price for _, price, _ in shop), coins)
+    for index, _, _ in shop[:-1]:
+        season_shop.buy(session, season, RUN, player, season_shop.Selection(index, 0))
+    assert "newyear_1.club_patron" not in _keys(session, season, 1)
+    season_shop.buy(session, season, RUN, player, season_shop.Selection(shop[-1][0], 0))
+    assert wallet.balance(session, 1, season.id) == opening_balance
+    room = ROOMS.view(session, 1, "en", initialize=True).room
+    layout = {**room.layout, **{FURNITURE[item].slot: item for _, _, item in shop}}
+    assert ROOMS.save(session, 1, room, layout)
+    grants = newyear.grants_for(session, season.id, 1)
+    assert sorted(grant.tier for grant in grants if grant.key == "newyear_1.interior_designer") == [
+        1,
+        2,
+        3,
+    ]
+    assert {grant.key for grant in grants} >= {"newyear_1.home_cinema", "newyear_1.bedtime"}
+    patron = next(grant for grant in grants if grant.key == "newyear_1.club_patron")
+    assert patron.transfer_id is not None
+    assert session.get_one(CurrencyTransfer, patron.transfer_id).amount == 200

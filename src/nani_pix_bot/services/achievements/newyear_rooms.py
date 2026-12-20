@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.enums import SeasonStatus
+from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import PlayerProgress
 from nani_pix_bot.services.achievements import newyear, newyear_actions, newyear_events
@@ -91,3 +92,19 @@ def on_saved(
     facts["double_feature"] = int(len(newyear_events.album_sets(posters)) == 2)
     action = newyear.Action(season.id, "room", f"{row.player_id}/layout/{revision}")
     newyear.record_action(session, action, {row.player_id: facts})
+
+
+def on_visit(session: Session, visitor_id: int, owner_id: int) -> None:
+    """Record a published visit to another member's room."""
+    if visitor_id == owner_id:
+        return
+    season = schedule.active(session)
+    if season is None or season.run_id != RUN_ID:
+        return
+    locked = progress.lock_season(session, season.id)
+    if locked is None or locked.status != SeasonStatus.ACTIVE:
+        return
+    if session.get(Player, visitor_id) is not None:
+        action = newyear.Action(season.id, "room", f"{visitor_id}/visit/{owner_id}")
+        facts = newyear_actions.room_visit(visitor_id, owner_id)
+        newyear.record_action(session, action, {visitor_id: facts})

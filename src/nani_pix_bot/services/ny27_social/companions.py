@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.enums import ItemSource
+from nani_pix_bot.services.achievements import newyear_social
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.ny27_social import state
 from nani_pix_bot.services.ny27_social.catalogue import (
@@ -19,6 +20,7 @@ from nani_pix_bot.services.ny27_social.catalogue import (
     level,
 )
 from nani_pix_bot.services.ny27_social.state import Origin, item_id
+from nani_pix_bot.services.seasons import progress
 
 
 @dataclass(frozen=True)
@@ -127,6 +129,11 @@ def accessories(session: Session, player_id: int, pet: str) -> tuple[str, ...]:
 
 def set_look(session: Session, player_id: int, choice: str, *, special: bool) -> bool:
     """Select an owned accessory or an unlocked special appearance."""
+    origin = (
+        None
+        if special or choice == "off"
+        else newyear_social.accessory_origin(session, player_id, item_id("pet_accessory", choice))
+    )
     state.lock_player(session, player_id)
     selected = equipment(session, player_id, for_update=True)
     pet = key_for(selected.get("item_id"))
@@ -143,6 +150,8 @@ def set_look(session: Session, player_id: int, choice: str, *, special: bool) ->
             return False
         change = {"accessory": None if choice == "off" else choice}
     state.store(session, player_id, "equipment", "companion", {**selected, **change})
+    if origin is not None and selected.get("accessory") != choice:
+        newyear_social.record_equipment(session, player_id, origin)
     return True
 
 
@@ -155,7 +164,12 @@ def _unlock_rewards(
         for key, threshold in UNLOCKS.items()
         if progress[key] >= threshold
     ]
-    return state.grant(session, player_id, origin, items, ItemSource.STORY)
+    granted = state.grant(session, player_id, origin, items, ItemSource.STORY)
+    if granted and origin.season_id is not None:
+        newyear_social.record_bond(
+            session, origin.season_id, origin.game_id, player_id, data.get("bonds", {})
+        )
+    return granted
 
 
 def _bond_rewards(points: int, pet: str) -> list[str]:
@@ -188,6 +202,10 @@ def advance(
     if pet is not None:
         items = _bond_rewards(updated["bonds"][pet], pet)
         granted += state.grant(session, player_id, origin, items, ItemSource.BOND)
+        if season_delta and origin.season_id is not None:
+            newyear_social.record_bond(
+                session, origin.season_id, origin.game_id, player_id, updated["bonds"]
+            )
     return granted
 
 
@@ -197,6 +215,8 @@ def sync_album(
     """Supply current New Year album totals after granting shared or personal cards."""
     if not 0 <= cards <= 36 or not 0 <= completed_sets <= cards // 6:
         raise ValueError("album totals are outside the new year catalogue")
+    if origin.season_id is not None:
+        progress.lock_season(session, origin.season_id)
     state.lock_player(session, player_id)
     data = state.read(session, player_id, "companion", RUN_ID, for_update=True)
     updated = {

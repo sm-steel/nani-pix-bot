@@ -28,6 +28,7 @@ Source = Literal[
     "gift_send",
     "gift_open",
     "gift_equip",
+    "clue_share",
     "tip",
     "fortune",
     "item",

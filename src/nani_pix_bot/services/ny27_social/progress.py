@@ -14,12 +14,13 @@ from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGameParticipant
-from nani_pix_bot.services.achievements import outbox
+from nani_pix_bot.services.achievements import newyear, newyear_social, outbox
 from nani_pix_bot.services.events import LoggedEvent
 from nani_pix_bot.services.ny27_social import companions, friendship, state
 from nani_pix_bot.services.ny27_social.catalogue import FRIENDS, RUN_ID
 from nani_pix_bot.services.ny27_social.state import Origin, item_id
 from nani_pix_bot.services.seasons import participation
+from nani_pix_bot.services.seasons import progress as season_progress
 from nani_pix_bot.services.seasons.dispatch import SeasonEvent
 
 _TERMINAL = (EventType.GAME_WON, EventType.GAME_UNSOLVED)
@@ -94,9 +95,8 @@ def _credit(
     state.lock_player(session, player_id)
     key = str(origin.game_id)
     receipt = state.read(session, player_id, "social_game", key, for_update=True)
-    liked = (
-        preferred(facts, player_id) - set(receipt.get("preferred", ())) if facts.new_year else set()
-    )
+    previous_preferences = set(receipt.get("preferred", ()))
+    liked = preferred(facts, player_id) - previous_preferences if facts.new_year else set()
     delta = Credit(
         not receipt,
         bool(
@@ -109,6 +109,7 @@ def _credit(
     )
     if not (delta.played or delta.glitch_win or delta.preferences):
         return (), ()
+    preferences = sorted(previous_preferences | delta.preferences)
     state.store(
         session,
         player_id,
@@ -117,7 +118,7 @@ def _credit(
         {
             "companion": receipt.get("companion", pet),
             "win": receipt.get("win", False) or delta.glitch_win,
-            "preferred": sorted(set(receipt.get("preferred", ())) | delta.preferences),
+            "preferred": preferences,
         },
     )
     season_delta = _season_delta(session, player_id, facts, delta) if facts.new_year else {}
@@ -131,6 +132,7 @@ def _credit(
         if facts.new_year and (delta.played or delta.preferences)
         else ()
     )
+    _award_friendship(session, player_id, origin, bool(levels), preferences)
     logger.info(
         "applied social progression {credit}",
         credit=delta,
@@ -139,6 +141,20 @@ def _credit(
         season_id=origin.season_id,
     )
     return items, levels
+
+
+def _award_friendship(
+    session: Session, player_id: int, origin: Origin, crossed: bool, preferences: list[str]
+) -> None:
+    if origin.season_id is None or not (crossed or len(preferences) >= 3):
+        return
+    revision = ",".join(preferences)
+    action = newyear.Action(
+        origin.season_id, "friendship", f"{player_id}/{origin.game_id}/{revision}", origin.game_id
+    )
+    newyear_social.record_friendship(
+        session, action, player_id, friendship.scores(session, player_id), set(preferences)
+    )
 
 
 def _season_delta(
@@ -243,15 +259,23 @@ def _on_item_gained(session: Session, event: LoggedEvent) -> None:
     owner = event.actor_id
     if owner is None or not key.startswith(_BOOK):
         return
+    season_id = event.data.get("season_id")
+    season = season_progress.lock_season(session, season_id) if isinstance(season_id, int) else None
+    if season is None or season.run_id != RUN_ID:
+        return
     state.lock_player(session, owner)
     query = (
         select(OwnedItem.item_id)
-        .where(OwnedItem.player_id == owner, OwnedItem.item_id.startswith(_BOOK))
+        .where(
+            OwnedItem.player_id == owner,
+            OwnedItem.season_id == season.id,
+            OwnedItem.item_id.startswith(_BOOK),
+        )
         .with_for_update()
     )
     cards = _CARD_NUMBERS.intersection(item.removeprefix(_BOOK) for item in session.scalars(query))
     sets = sum(card_set <= cards for card_set in _CARD_SETS)
-    origin = Origin(event.data.get("season_id"), event.game_id)
+    origin = Origin(season.id, event.game_id)
     items = companions.sync_album(session, owner, origin, cards=len(cards), completed_sets=sets)
     if origin.game_id is not None and items:
         outbox.enqueue_social(

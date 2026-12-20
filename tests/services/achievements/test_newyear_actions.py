@@ -58,9 +58,7 @@ def test_bonds_friendships_and_financial_actions_accept_finalized_state():
     }
     assert actions.accessory_equipped(from_gift=True) == {"fashion_week": 1, "perfect_fit": 1}
     assert actions.accessory_equipped(from_gift=False)["perfect_fit"] == 0
-    levels = dict.fromkeys(
-        ("nani_pix", "hina", "rei", "souta"), actions.FriendshipLevel.BEST_FRIEND
-    )
+    levels = dict.fromkeys(("nani", "hina", "rei", "souta"), actions.FriendshipLevel.BEST_FRIEND)
     assert actions.friendship(levels) == {
         "social_circle": 4,
         "closer_still": 4,
@@ -70,7 +68,7 @@ def test_bonds_friendships_and_financial_actions_accept_finalized_state():
         "quiet_company": 1,
         "fix_it_crew": 1,
     }
-    assert actions.preferred_friendships({"nani_pix", "hina", "rei"}) == {"two_birds": 3}
+    assert actions.preferred_friendships({"nani", "hina", "rei"}) == {"two_birds": 3}
     assert actions.shop_purchase(date(2027, 1, 1), 0, cosmetic=True) == {
         "midnight_shopping": 1,
         "last_mandarin": 1,

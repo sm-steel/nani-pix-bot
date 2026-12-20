@@ -1,11 +1,19 @@
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, Mock
 
+import pytest
 from telegram import Message
 from telegram.constants import ChatMemberStatus, ChatType
+from telegram.error import TelegramError
 
 from nani_pix_bot.commands.rooms import personal, shared
+from nani_pix_bot.models.enums import SeasonStatus
+from nani_pix_bot.models.player import Player
+from nani_pix_bot.models.season import SeasonSchedule
+from nani_pix_bot.services.achievements import newyear
 from nani_pix_bot.services.rooms.catalogue import Slot
 from nani_pix_bot.services.rooms.clubroom import ClubroomProgress, ParticipantPet, clubroom_scene
+from nani_pix_bot.services.rooms.integration import ROOMS
 from nani_pix_bot.services.rooms.layout import DEFAULT_LAYOUT, Room
 from nani_pix_bot.services.rooms.store import DisplayItem, RoomView
 
@@ -89,7 +97,7 @@ async def test_dm_preview_save_cancel_and_visitor_permissions(session_factory):
         {**DEFAULT_LAYOUT, Slot.POSTER_1: _ITEM},
     )
     store.view.return_value = RoomView(Room.initial(5), {}, None)
-    await personal.show_room(message, context, Mock(id=8), 5)
+    await personal.show_room(message, context, Mock(id=8, username=None), 5)
     visitor = message.reply_photo.await_args.kwargs["reply_markup"]
     assert all(
         button.callback_data.startswith("r27p:")
@@ -97,6 +105,45 @@ async def test_dm_preview_save_cancel_and_visitor_permissions(session_factory):
         for button in row
     )
     assert not store.view.call_args.kwargs["initialize"]
+
+
+async def test_good_company_requires_three_distinct_delivered_room_visits(session_factory):
+    with session_factory.begin() as session:
+        now = datetime.now(UTC)
+        season = SeasonSchedule(
+            run_id="newyear_1",
+            start_at=now,
+            started_at=now,
+            end_at=now + timedelta(days=1),
+            status=SeasonStatus.ACTIVE,
+            created_by=5,
+        )
+        session.add_all([season, *(Player(telegram_user_id=pid) for pid in (5, 6, 7, 8, 9))])
+        session.flush()
+        season_id = season.id
+    context = _context(session_factory)
+    context.bot_data["rooms"] = ROOMS
+    message = _message()
+    viewer = Mock(id=5, username="visitor")
+    for owner in (5, 6, 6, 7):
+        await personal.show_room(message, context, viewer, owner)
+    message.reply_photo.side_effect = TelegramError("photo failed")
+    with pytest.raises(TelegramError, match="photo failed"):
+        await personal.show_room(message, context, viewer, 8)
+    with session_factory() as session:
+        assert newyear.progress_for(session, season_id, 5)["good_company"] == 2
+        assert not newyear.grants_for(session, season_id, 5)
+    message.reply_photo.side_effect = None
+    await personal.show_room(message, context, viewer, 8)
+    await personal.show_room(message, context, viewer, 8)
+    with session_factory.begin() as session:
+        assert [grant.key for grant in newyear.grants_for(session, season_id, 5)] == [
+            "newyear_1.good_company"
+        ]
+        session.get_one(SeasonSchedule, season_id).status = SeasonStatus.ENDED
+    await personal.show_room(message, context, viewer, 9)
+    with session_factory() as session:
+        assert newyear.progress_for(session, season_id, 5)["good_company"] == 3
 
 
 async def test_room_links_from_group_and_refuses_dm_outsiders(session_factory):

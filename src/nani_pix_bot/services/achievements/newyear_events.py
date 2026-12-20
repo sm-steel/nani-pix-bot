@@ -25,6 +25,8 @@ _COSMETICS = frozenset(
         "profile_banner",
         "title",
         "mascot_costume",
+        "pet_accessory",
+        "pet_look",
     }
 )
 _CARD_PREFIX = f"{RUN_ID}/{CosmeticSlot.ALBUM_CARD.value}."
