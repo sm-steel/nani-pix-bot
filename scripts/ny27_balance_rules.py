@@ -1,14 +1,18 @@
 """Independent New Year specification values for the historical replay."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from random import Random
 from typing import NamedTuple
+from zoneinfo import ZoneInfo
 
-START = date(2026, 12, 26)
+MOSCOW = ZoneInfo("Europe/Moscow")
+START_AT = datetime(2026, 12, 21, 12, tzinfo=MOSCOW)
+END_AT = datetime(2027, 1, 11, tzinfo=MOSCOW)
+START = START_AT.date()
 NEW_YEAR = date(2027, 1, 1)
 CATCH_UP = date(2027, 1, 9)
-END = date(2027, 1, 11)
+END = END_AT.date()
 MILESTONES = (0, 10, 25, 40, 60, 80, 100, 125, 150)
 PERSONAL_CARDS = 18
 GLITCHES = ("microsleep", "broken_projector", "dream_sequence", "wrong_channel")

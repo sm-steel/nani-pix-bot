@@ -10,7 +10,18 @@ from math import ceil
 
 from .ny27_balance_achievements import ALL_UNLOCKS, SHOWCASES
 from .ny27_balance_player import Player
-from .ny27_balance_rules import CHARACTERS, FRIENDSHIP, MILESTONES, PETS, PREMIUM_PRICE, SHOP
+from .ny27_balance_rules import (
+    CHARACTERS,
+    END_AT,
+    FRIENDSHIP,
+    MILESTONES,
+    MOSCOW,
+    NEW_YEAR,
+    PETS,
+    PREMIUM_PRICE,
+    SHOP,
+    START_AT,
+)
 from .ny27_balance_scenarios import (
     ATTENDANCE,
     CLUE_SHARE_RATE,
@@ -136,6 +147,7 @@ def _compare(scenario: Scenario, seed: int, trials: int) -> dict:
         "input": {
             "provenance": "observed_aggregate_only" if scenario.observed else "synthetic",
             "cumulative_moscow_day_counts": scenario.cumulative,
+            "all_nighter_games": dates.count(NEW_YEAR),
         },
         "natural_crossings_on_new_year_calendar": {
             games: dates[games - 1].isoformat() for games in MILESTONES[1:] if games <= len(dates)
@@ -158,7 +170,11 @@ def report(cases: tuple[str, ...], seed: int, trials: int) -> dict:
         "trials_per_case": trials,
         "model": {
             "run": "newyear_1",
-            "calendar": "Europe/Moscow",
+            "calendar": MOSCOW.key,
+            "window": {
+                "starts_at": START_AT.isoformat(),
+                "ends_at_exclusive": END_AT.isoformat(),
+            },
             "synthetic_guess_probabilities": ATTENDANCE,
             "human_host_probability": HUMAN_HOST_RATE,
             "solve_probability_when_guessed": SOLVE_RATE,
@@ -166,7 +182,8 @@ def report(cases: tuple[str, ...], seed: int, trials: int) -> dict:
             "clue_share_attempt_probability_per_guesser": CLUE_SHARE_RATE,
             "gift_send_attempt_probability_per_participation": GIFT_SEND_RATE,
             "policy": [
-                "Project pacing onto the New Year calendar starting on December 26 in Moscow.",
+                "Project observed daily counts from the opening date with no added games.",
+                "Spread fixed synthetic totals over open hours, including the half-day opening.",
                 "Replay each synthetic game trace with normal and prepaid Premium from the start.",
                 "Draw fortunes and buy cheapest available cosmetics on each active day.",
                 "Equip Mochi, keep it active and save a room on first participation.",
