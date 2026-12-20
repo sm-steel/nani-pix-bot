@@ -6,18 +6,35 @@ import pytest
 from PIL import Image, ImageChops
 from sqlalchemy import select
 
+from nani_pix_bot.commands import trophies
 from nani_pix_bot.models.currency_transfer import CurrencyTransfer
-from nani_pix_bot.models.enums import CurrencyReason, GameStatus, ItemSource, SeasonStatus
+from nani_pix_bot.models.enums import (
+    CurrencyParty,
+    CurrencyReason,
+    EventType,
+    GameStatus,
+    ItemSource,
+    SeasonStatus,
+    XpSource,
+)
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
-from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
+from nani_pix_bot.models.season import SeasonObjective, SeasonSchedule, SeasonXp
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.services import events
 from nani_pix_bot.services.cosmetics import inventory, looks
+from nani_pix_bot.services.events import LoggedEvent
 from nani_pix_bot.services.game import state
-from nani_pix_bot.services.ny27_cabinet import DisplayChoice, TrophySlot, displayed, set_display
+from nani_pix_bot.services.ny27_cabinet import (
+    DisplayChoice,
+    TrophySlot,
+    cabinet,
+    displayed,
+    set_display,
+)
 from nani_pix_bot.services.ny27_gifts import GIFT_REWARDS
+from nani_pix_bot.services.ny27_reward_events import on_event as award_trophies
 from nani_pix_bot.services.ny27_social import companions
 from nani_pix_bot.services.ny27_social.state import item_id
 from nani_pix_bot.services.rooms.catalogue import (
@@ -30,7 +47,7 @@ from nani_pix_bot.services.rooms.catalogue import (
 from nani_pix_bot.services.rooms.integration import core_clubroom
 from nani_pix_bot.services.rooms.layout import DEFAULT_LAYOUT, STARTER_ITEMS, EditError, change
 from nani_pix_bot.services.rooms.render import ANCHORS, clubroom_image, load_asset, room_image
-from nani_pix_bot.services.seasons import dispatch, objectives
+from nani_pix_bot.services.seasons import dispatch, lifecycle, objectives, schedule
 
 NOW = datetime(2027, 1, 10, 4, tzinfo=UTC)
 HOST = 3
@@ -164,11 +181,46 @@ def test_cabinet_and_editor_share_two_real_trophy_slots(production):
             box = (x, y, x + width, y + height)
             assert ImageChops.difference(starter.crop(box), decorated.crop(box)).getbbox()
 
-    assert club.rooms.save(session, HOST, furnished.room, DEFAULT_LAYOUT)
+    assert not set_display(
+        session, HOST, HOST, DisplayChoice(TrophySlot.ROOM_RIGHT, None, expected="marathon_medal")
+    )
+    assert set_display(
+        session,
+        HOST,
+        HOST,
+        DisplayChoice(TrophySlot.ROOM_RIGHT, None, expected="true_ending_crystal"),
+    )
+    assert displayed(session, HOST, TrophySlot.ROOM_LEFT) == "marathon_medal"
+    assert displayed(session, HOST, TrophySlot.ROOM_RIGHT) is None
+    current = club.rooms.view(session, HOST, "EN")
+    assert club.rooms.save(session, HOST, current.room, DEFAULT_LAYOUT)
     assert displayed(session, HOST, TrophySlot.ROOM_LEFT) is None
     assert displayed(session, HOST, TrophySlot.ROOM_RIGHT) is None
     assert inventory.owns(session, HOST, medal)
     assert inventory.owns(session, HOST, crystal)
+
+
+@pytest.mark.parametrize(
+    ("lang", "name", "buttons"),
+    [
+        ("EN", "Marathon Medal", ("Pin to profile", "Display on left", "Display on right")),
+        (
+            "RU",
+            "Медаль марафона",
+            ("Закрепить в профиле", "Поставить слева", "Поставить справа"),
+        ),
+    ],
+)
+def test_trophy_cabinet_shows_localized_profile_and_room_actions(production, lang, name, buttons):
+    session, season, _ = production
+    medal = "marathon_medal"
+    _give(session, season, HOST, f"{RUN_ID}/trophy.{medal}")
+    detail = trophies._detail(session, HOST, medal, lang)
+    assert name in detail.text
+    assert tuple(row[0].text for row in detail.rows[:-1]) == buttons
+    trophies._action(session, HOST, f"{trophies.PREFIX}set:0:{medal}", lang)
+    assert displayed(session, HOST, TrophySlot.PROFILE) == medal
+    assert displayed(session, HOST, TrophySlot.ROOM_LEFT) is None
 
 
 def test_late_shared_room_freezes_real_wardrobe_and_art(production):
@@ -212,3 +264,79 @@ def test_late_shared_room_freezes_real_wardrobe_and_art(production):
     image = clubroom_image(archived, 0)
     companions.set_hidden(session, HOST, True)
     assert clubroom_image(club.view(session, NOW + timedelta(days=1)), 0) == image
+
+
+def _settle_completed(session, season, host, winner=None):
+    status = GameStatus.WON if winner is not None else GameStatus.UNSOLVED
+    signal = EventType.GAME_WON if winner is not None else EventType.GAME_UNSOLVED
+    game = Game(starter_id=host, season_id=season.id, status=status, winner_id=winner)
+    session.add(game)
+    session.flush()
+    event = LoggedEvent(game.id, signal, winner, host, game.id, {"stage": 1}, NOW)
+    assert dispatch.on_event(session, event) is dispatch.DispatchResult.TRANSACTIONAL
+
+
+def _seed_trophy_standings(session, season):
+    run = registry.get(RUN_ID)
+    assert run is not None
+    third = 11
+    session.add(Player(telegram_user_id=third))
+    for player_id, amount in ((HOST, 95), (OTHER, 100), (third, 20)):
+        session.add(
+            SeasonXp(season_id=season.id, player_id=player_id, amount=amount, source=XpSource.WIN)
+        )
+        session.add_all(
+            SeasonObjective(season_id=season.id, player_id=player_id, objective_key=objective.key)
+            for objective in run.objectives
+        )
+    session.add_all(
+        CurrencyTransfer(
+            from_type=CurrencyParty.PLAYER,
+            from_player_id=sender,
+            to_type=CurrencyParty.PLAYER,
+            to_player_id=third,
+            amount=1,
+            reason=CurrencyReason.TIP,
+            created_at=NOW - timedelta(minutes=1),
+        )
+        for sender in (HOST, HOST, OTHER)
+    )
+    return third
+
+
+def test_early_close_awards_frozen_ties_after_last_tagged_game(production):
+    session, season, _ = production
+    dispatch.register(RUN_ID, award_trophies)
+    _settle_completed(session, season, HOST, OTHER)
+    _settle_completed(session, season, OTHER, HOST)
+    _settle_completed(session, season, OTHER)
+    third = _seed_trophy_standings(session, season)
+    late = Game(starter_id=HOST, season_id=season.id, status=GameStatus.ACTIVE)
+    session.add(late)
+    session.flush()
+    keys = {"midnight_champion", "engraved_remote", "engraved_coin", "engraved_clapperboard"}
+    assert schedule.set_end(session, NOW, NOW) is season
+    assert [transition.status for transition in lifecycle.advance(session, NOW)] == [
+        SeasonStatus.CLOSING
+    ]
+    assert not lifecycle.podium(session, season.id)
+    assert not (keys & {award.key for award in cabinet(session, HOST)})
+
+    state.force_unsolved(late, cause="timeout")
+    assert season.status == SeasonStatus.ENDED
+    assert session.get(SeasonGameCompletion, (season.id, late.id)) is not None
+    podium = lifecycle.podium(session, season.id)
+    assert {row.player_id for row in podium if row.rank == 1} == {HOST, OTHER}
+    assert {row.xp for row in podium if row.rank == 1} == {100}
+    awards = {player_id: cabinet(session, player_id) for player_id in (HOST, OTHER, third)}
+    for player_id in (HOST, OTHER):
+        closing = {award.key: award for award in awards[player_id] if award.key in keys}
+        assert closing.keys() == keys
+        assert all(
+            (award.player_id, award.season_id, award.awarded_at, award.source)
+            == (player_id, season.id, NOW, "final_standings")
+            for award in closing.values()
+        )
+    assert not (keys & {award.key for award in awards[third]})
+    assert lifecycle.advance(session, NOW + timedelta(days=1)) == []
+    assert all(cabinet(session, player_id) == saved for player_id, saved in awards.items())
