@@ -284,6 +284,12 @@ class RevealEffect(enum.Enum):
     CANDLE_SNUFF = "candle_snuff"
     NIGHT_PARADE = "night_parade"
     GASHADOKURO_RISE = "gashadokuro_rise"
+    # New Year transitions are equipped cosmetics.
+    CHANNEL_SWITCH = "channel_switch"
+    FILM_STRIP = "film_strip"
+    PROJECTOR = "projector"
+    MANGA_PANELS = "manga_panels"
+    CURTAIN_CALL = "curtain_call"
 
 
 class RevealStatus(enum.Enum):
@@ -539,6 +545,7 @@ class CosmeticSlot(enum.StrEnum):
     POSTCARD = "postcard"
     TROPHY = "trophy"
     MASCOT_COSTUME = "mascot_costume"  # 🎭 Halloween: how Nani Pix looks on game pictures
+    ROOM_FURNITURE = "room_furniture"
 
 
 class ItemSource(enum.StrEnum):
