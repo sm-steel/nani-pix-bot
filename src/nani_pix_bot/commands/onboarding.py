@@ -9,6 +9,7 @@ from telegram.ext import ContextTypes
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
+from nani_pix_bot.commands.rooms.personal import deep_link_args, open_personal
 from nani_pix_bot.commands.shop import open_shop
 from nani_pix_bot.commands.standings_dm import (
     RECENT_PAYLOAD,
@@ -61,6 +62,12 @@ async def _open_deep_link(message: Message, context: ContextTypes.DEFAULT_TYPE, 
     if context.args == ["shop"]:
         logger.info("opened the shop via the /start deep link")
         await open_shop(message, context, user)
+        return True
+    if (
+        context.bot_data.get("rooms") is not None
+        and (args := deep_link_args(context.args)) is not None
+    ):
+        await open_personal(message, context, user, args)
         return True
     return False
 

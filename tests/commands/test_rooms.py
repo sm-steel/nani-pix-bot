@@ -1,0 +1,148 @@
+from unittest.mock import AsyncMock, MagicMock, Mock
+
+from telegram import Message
+from telegram.constants import ChatMemberStatus, ChatType
+
+from nani_pix_bot.commands.rooms import personal, shared
+from nani_pix_bot.services.rooms.catalogue import Slot
+from nani_pix_bot.services.rooms.clubroom import ClubroomProgress, ParticipantPet, clubroom_scene
+from nani_pix_bot.services.rooms.layout import DEFAULT_LAYOUT, Room
+from nani_pix_bot.services.rooms.store import DisplayItem, RoomView
+
+_ITEM = "old/album_card.01"
+
+
+def _context(session_factory):
+    context = MagicMock()
+    context.args = []
+    context.user_data = {}
+    context.bot_data = {
+        "session_factory": session_factory,
+        "group_chat_id": -42,
+        "game_topic_id": 7,
+        "bot_username": "nani",
+        "room_assets": lambda _: None,
+        "rooms": Mock(),
+    }
+    context.bot.get_chat_member = AsyncMock(return_value=Mock(status=ChatMemberStatus.MEMBER))
+    return context
+
+
+def _message():
+    message = MagicMock(spec=Message)
+    message.message_id = 123
+    message.chat_id = 5
+    message.chat.type = ChatType.PRIVATE
+    message.reply_photo = AsyncMock(return_value=message)
+    message.reply_text = AsyncMock()
+    return message
+
+
+def _tap(message, data, actor=5):
+    query = Mock(message=message, from_user=Mock(id=actor), data=data)
+    query.answer = AsyncMock()
+    query.edit_message_media = AsyncMock()
+    return Mock(callback_query=query, effective_chat=message.chat)
+
+
+def _button(markup, action):
+    return next(
+        button.callback_data
+        for row in markup.inline_keyboard
+        for button in row
+        if button.callback_data and button.callback_data.endswith(f":{action}")
+    )
+
+
+async def test_dm_preview_save_cancel_and_visitor_permissions(session_factory):
+    context = _context(session_factory)
+    store = context.bot_data["rooms"]
+    poster = DisplayItem(Slot.POSTER_1, "Earlier card", "seasons/old/cards/01.webp")
+    store.view.return_value = RoomView(Room.initial(5), {_ITEM: poster}, None)
+    message = _message()
+    await personal.show_room(message, context, Mock(id=5, username="owner"), 5)
+    markup = message.reply_photo.await_args.kwargs["reply_markup"]
+    edit = _button(markup, "edit")
+    await personal.room_callback(_tap(message, edit, actor=6), context)
+    store.save.assert_not_called()
+    assert context.user_data["room_editor"].draft is None
+
+    async def press(data):
+        update = _tap(message, data)
+        await personal.room_callback(update, context)
+        return update.callback_query.edit_message_media.await_args.kwargs["reply_markup"]
+
+    markup = await press(edit)
+    await personal.room_callback(_tap(message, edit), context)
+    markup = await press(_button(markup, "sposter_1"))
+    markup = await press(_button(markup, "i1"))
+    store.save.assert_not_called()
+    markup = await press(_button(markup, "cancel"))
+    store.save.assert_not_called()
+    markup = await press(_button(markup, "edit"))
+    markup = await press(_button(markup, "sposter_1"))
+    markup = await press(_button(markup, "i1"))
+    await press(_button(markup, "save"))
+    assert store.save.call_args.args[1:] == (
+        5,
+        Room.initial(5),
+        {**DEFAULT_LAYOUT, Slot.POSTER_1: _ITEM},
+    )
+    store.view.return_value = RoomView(Room.initial(5), {}, None)
+    await personal.show_room(message, context, Mock(id=8), 5)
+    visitor = message.reply_photo.await_args.kwargs["reply_markup"]
+    assert all(
+        button.callback_data.startswith("r27p:")
+        for row in visitor.inline_keyboard
+        for button in row
+    )
+    assert not store.view.call_args.kwargs["initialize"]
+
+
+async def test_room_links_from_group_and_refuses_dm_outsiders(session_factory):
+    context = _context(session_factory)
+    context.args = ["@Bob"]
+    message = _message()
+    message.message_thread_id = 7
+    message.chat.type = ChatType.SUPERGROUP
+    message.chat.id = -42
+    update = Mock(
+        message=message,
+        effective_message=message,
+        effective_chat=message.chat,
+        effective_user=Mock(id=5, username="me"),
+    )
+    await personal.room_command(update, context)
+    keyboard = message.reply_text.await_args.kwargs["reply_markup"]
+    assert keyboard.inline_keyboard[0][0].url == "https://t.me/nani?start=room_Bob"
+    assert personal.deep_link_args(["room_Bob"]) == ["Bob"]
+    message.chat.type = ChatType.PRIVATE
+    context.bot.get_chat_member.return_value = Mock(status=ChatMemberStatus.LEFT)
+    await personal.room_command(update, context)
+    context.bot_data["rooms"].view.assert_not_called()
+
+
+async def test_shared_pagination_is_owner_bound(session_factory):
+    context = _context(session_factory)
+    from datetime import date
+
+    from PIL import Image
+
+    from nani_pix_bot.services.rooms.render import SIZE
+
+    pets = tuple(ParticipantPet(i, "mochi", "pet.png") for i in range(10))
+    context.bot_data["clubroom"] = Mock()
+    context.bot_data["clubroom"].view.return_value = clubroom_scene(
+        ClubroomProgress(80, pets), date(2027, 1, 2)
+    )
+    context.bot_data["room_assets"] = lambda _: Image.new("RGBA", SIZE)
+    message = _message()
+    await shared.show_clubroom(message, context, 5)
+    markup = message.reply_photo.await_args.kwargs["reply_markup"]
+    advance = _button(markup, "1")
+    other = _tap(message, advance, actor=6)
+    await shared.clubroom_callback(other, context)
+    other.callback_query.edit_message_media.assert_not_awaited()
+    own = _tap(message, advance)
+    await shared.clubroom_callback(own, context)
+    own.callback_query.edit_message_media.assert_awaited_once()

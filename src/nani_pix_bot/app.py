@@ -78,6 +78,7 @@ from nani_pix_bot.commands.profile import browse as profile_browse
 from nani_pix_bot.commands.profile import someone_else_picker as profile_someone_else
 from nani_pix_bot.commands.profile.data import PREFIX as PROFILE_PREFIX
 from nani_pix_bot.commands.quiet_hours import SET_TIMEZONE_PREFIX
+from nani_pix_bot.commands.rooms import install as install_rooms
 from nani_pix_bot.config import Config, load_config
 from nani_pix_bot.jobs import reveal, reveal_pregen
 from nani_pix_bot.jobs.announcements import schedule_outbox_drain
@@ -430,6 +431,7 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("balance", balance.balance_command))
     application.add_handler(CommandHandler("inventory", inventory.inventory_command))
     application.add_handler(CommandHandler("profile", profile.profile_command))
+    install_rooms(application)
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))
     application.add_handler(CommandHandler("seasonshop", season_shop.season_shop_command))
