@@ -35,6 +35,7 @@ from nani_pix_bot.commands import (
     finale_archive,
     game_flow,
     gamesenabled,
+    gifts,
     grant_item,
     grant_item_picker,
     hexes,
@@ -58,12 +59,14 @@ from nani_pix_bot.commands import (
     setwinner,
     setwinner_picker,
     shop,
+    social,
     stageconfig,
     standings,
     standings_dm,
     status,
     tip,
     title,
+    trophies,
     version,
     wrapped,
 )
@@ -91,8 +94,9 @@ from nani_pix_bot.jobs.timers import rearm_pending_timeouts
 from nani_pix_bot.logging_config import setup_logging
 from nani_pix_bot.models.enums import Provider
 from nani_pix_bot.seasons import registry
-from nani_pix_bot.services import settings
-from nani_pix_bot.services.seasons import story_store
+from nani_pix_bot.services import ny27_reward_events, settings
+from nani_pix_bot.services.ny27_social import progress as social_progress
+from nani_pix_bot.services.seasons import dispatch, story_store
 from nani_pix_bot.services.seasons.story_content import RUN_ID as NEWYEAR_RUN_ID
 from nani_pix_bot.services.version import installed_version
 
@@ -190,6 +194,10 @@ def _run_jobs_however_late(job_queue: JobQueue | None) -> None:
 
 
 def build_application(config: Config) -> Application:
+    if registry.get(NEWYEAR_RUN_ID) is not None:
+        story_store.register()
+        dispatch.register(NEWYEAR_RUN_ID, social_progress.on_season_event)
+        dispatch.register(NEWYEAR_RUN_ID, ny27_reward_events.on_event)
     builder = ApplicationBuilder().token(config.bot_token)
     builder = builder.get_updates_connection_pool_size(GET_UPDATES_CONNECTION_POOL_SIZE)
     if config.telegram_proxy_url:
@@ -201,8 +209,6 @@ def build_application(config: Config) -> Application:
 
     engine = db.get_engine(config.database_url)
     application.bot_data["session_factory"] = db.make_session_factory(engine)
-    if registry.get(NEWYEAR_RUN_ID) is not None:
-        story_store.register()
     # Shared by anilist.py/shikimori.py — a plain HTTP client, nothing
     # service-specific about it (each module sends its own headers per
     # request). Both are reachable directly, no proxy needed.
@@ -441,6 +447,14 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("wrapped", wrapped.wrapped_command))
     application.add_handler(
         CallbackQueryHandler(finale_archive.archive_callback, pattern=rf"^{finale_archive.PREFIX}")
+    )
+    application.add_handler(CommandHandler(["companions", "friends"], social.social_command))
+    application.add_handler(CallbackQueryHandler(social.callback, pattern=rf"^{social.PREFIX}"))
+    application.add_handler(CommandHandler("gifts", gifts.gifts_command))
+    application.add_handler(CommandHandler("trophies", trophies.trophies_command))
+    application.add_handler(CallbackQueryHandler(gifts.gifts_callback, pattern=rf"^{gifts.PREFIX}"))
+    application.add_handler(
+        CallbackQueryHandler(trophies.trophies_callback, pattern=rf"^{trophies.PREFIX}")
     )
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))

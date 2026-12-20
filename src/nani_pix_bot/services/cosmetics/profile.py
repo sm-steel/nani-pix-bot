@@ -26,6 +26,9 @@ from nani_pix_bot.services.cards import (
 )
 from nani_pix_bot.services.cosmetics import inventory, looks, showcase
 from nani_pix_bot.services.game import history
+from nani_pix_bot.services.ny27_cabinet import TrophySlot, displayed
+from nani_pix_bot.services.ny27_social import display
+from nani_pix_bot.services.ny27_social.art import CompanionArt, Pose
 from nani_pix_bot.services.seasons import hex_marks
 
 
@@ -53,6 +56,8 @@ class ProfileView:
     badges: tuple[Badge, ...]  # picked order, else rarest first
     seasons_played: int
     cosmetics_owned: int
+    companion: CompanionArt | None = None
+    trophy: str | None = None
 
 
 def card(view: ProfileView, lang: str) -> ProfileCard:
@@ -64,6 +69,7 @@ def card(view: ProfileView, lang: str) -> ProfileCard:
         stats=stats(view.seasons_played, view.cosmetics_owned, lang),
         seed=view.player_id,
         badges=tuple(BadgeEntry(b.label, b.rarity) for b in view.badges),
+        companion=view.companion,
     )
 
 
@@ -179,4 +185,6 @@ def build(session: Session, player_id: int, lang: str) -> ProfileView:
         badges=_badges(session, player_id, lang),
         seasons_played=len(played),
         cosmetics_owned=owned or 0,
+        companion=display.active(session, player_id, Pose.IDLE),
+        trophy=displayed(session, player_id, TrophySlot.PROFILE),
     )
