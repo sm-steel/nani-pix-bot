@@ -63,6 +63,7 @@ from nani_pix_bot.commands import (
     tip,
     title,
     version,
+    wrapped,
 )
 from nani_pix_bot.commands.achievements import browser as achievements_browser
 from nani_pix_bot.commands.achievements import someone_else_picker as achievements_someone_else
@@ -430,6 +431,7 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("balance", balance.balance_command))
     application.add_handler(CommandHandler("inventory", inventory.inventory_command))
     application.add_handler(CommandHandler("profile", profile.profile_command))
+    application.add_handler(CommandHandler("wrapped", wrapped.wrapped_command))
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))
     application.add_handler(CommandHandler("seasonshop", season_shop.season_shop_command))

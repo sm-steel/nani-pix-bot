@@ -6,6 +6,7 @@ from telegram import Message, Update, User
 from telegram.error import Forbidden
 from telegram.ext import ContextTypes
 
+from nani_pix_bot.commands import wrapped
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
@@ -69,6 +70,9 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     message = update.message
     user = update.effective_user
     if not is_private_chat(update) or message is None or user is None:
+        return
+    if context.args == [wrapped.DEEP_LINK]:
+        await wrapped.open_wrapped(update, context)
         return
     if await _open_deep_link(message, context, user):
         return

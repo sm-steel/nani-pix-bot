@@ -1,2 +1,2 @@
-### 🛠 Fixed
-- `/help` now arrives in separate messages so you can read the full guide.
+### ✨ New
+- Send `/wrapped` privately to see your 2026 stats and get a card you can share.
