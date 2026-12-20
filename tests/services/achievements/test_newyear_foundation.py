@@ -90,7 +90,7 @@ def test_core_completion_and_correction_pay_and_bundle(session, newyear_season):
     post = newyear_achievement_posts.render(session, rows[0], "ru")
     assert post.row_ids == tuple(row.id for row in rows)
     assert post.dm_payload == "ach_newyear"
-    assert "игроков: 2" in post.text
+    assert "Игроков: 2" in post.text
     for lang in ("en", "ru"):
         gallery, _ = newyear_gallery.view(session, 2, 1, lang)
         assert ("Color Theory" if lang == "en" else "Теория цвета") in gallery

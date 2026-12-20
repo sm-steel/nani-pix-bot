@@ -143,7 +143,7 @@ def test_earned_gift_pays_only_once_and_achievements_use_original_run(session, i
     rows = outbox.pending_newyear_game(session, game_ids[2])
     digest = newyear_achievement_posts.render(session, rows[0], "en")
     assert digest.row_ids == tuple(row.id for row in rows)
-    assert "2 players" in digest.text
+    assert "Players: 2" in digest.text
 
 
 def test_owned_album_and_saved_room_share_live_achievement_progress(session, integrated_season):

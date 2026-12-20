@@ -97,7 +97,7 @@ def test_terminal_game_digest_groups_players_and_correction(monkeypatch, session
         assert post.row_ids == tuple(row.id for row in rows)
         assert post.dm_payload == "ach_newyear"
         assert "Player 2" in post.text
-        assert ("unlocks" if lang == "EN" else "наград") in post.text
+        assert ("Unlocks: 22" if lang == "EN" else "Открыто ступеней: 22") in post.text
 
 
 def test_bot_round_keeps_natural_crossing_without_awarding_host(session):
