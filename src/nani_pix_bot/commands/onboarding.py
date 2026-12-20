@@ -6,6 +6,7 @@ from telegram import Message, Update, User
 from telegram.error import Forbidden
 from telegram.ext import ContextTypes
 
+from nani_pix_bot.commands import newyear_archive_links
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
@@ -62,7 +63,7 @@ async def _open_deep_link(message: Message, context: ContextTypes.DEFAULT_TYPE, 
         logger.info("opened the shop via the /start deep link")
         await open_shop(message, context, user)
         return True
-    return False
+    return await newyear_archive_links.open_deep_link(message, context, user.id)
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

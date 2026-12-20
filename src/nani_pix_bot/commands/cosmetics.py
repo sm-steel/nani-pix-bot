@@ -27,6 +27,7 @@ _EQUIPPED_MARK = "✅ "
 # Titles are owned like any cosmetic but shown through /title (Player.title_key), so
 # /cosmetics previews them without an Equip button.
 _PICKED_IN_TITLE = CosmeticSlot.TITLE
+_BROWSE_SLOTS = tuple(slot for slot in CosmeticSlot if slot is not CosmeticSlot.ALBUM_CARD)
 
 View = tuple[str, InlineKeyboardMarkup | None]
 
@@ -61,13 +62,13 @@ def _menu_line(session: Session, player_id: int, slot: CosmeticSlot, lang: str) 
 def _menu(session: Session, player_id: int, lang: str) -> View:
     """Every slot with its owned count and what's equipped; a button per slot you own
     something in. Nothing owned → the empty text, no buttons."""
-    owned_slots = {r.item.slot for r in inventory.owned(session, player_id)}
+    owned_slots = {r.item.slot for r in inventory.owned(session, player_id)} & set(_BROWSE_SLOTS)
     if not owned_slots:
         return i18n.t("cosmetics.empty", lang), None
-    lines = "\n".join(_menu_line(session, player_id, slot, lang) for slot in CosmeticSlot)
+    lines = "\n".join(_menu_line(session, player_id, slot, lang) for slot in _BROWSE_SLOTS)
     rows = [
         _button(_slot_name(slot, lang), f"{PREFIX}s:{slot.value}")
-        for slot in CosmeticSlot
+        for slot in _BROWSE_SLOTS
         if slot in owned_slots
     ]
     return i18n.t("cosmetics.menu", lang, slots=lines), InlineKeyboardMarkup(rows)
@@ -147,10 +148,7 @@ def _owned_id(arg: str) -> int | None:
 
 
 def _slot(arg: str) -> CosmeticSlot | None:
-    try:
-        return CosmeticSlot(arg)
-    except ValueError:
-        return None
+    return next((slot for slot in _BROWSE_SLOTS if slot.value == arg), None)
 
 
 # --- taps ---
@@ -182,6 +180,8 @@ def _equip(session: Session, user_id: int, owned_id: int | None, lang: str) -> V
     if resolved is None:
         return None
     slot = resolved.item.slot
+    if slot is CosmeticSlot.ALBUM_CARD:
+        return None
     if slot is _PICKED_IN_TITLE:
         logger.warning(
             "tapped Equip on title {item_id}; titles go through /title", item_id=resolved.item_id
