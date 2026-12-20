@@ -1,0 +1,66 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+import sets from '../assets/generated/newyear-album.json';
+
+interface Props {
+  lang: 'en' | 'ru';
+}
+
+const { lang } = Astro.props;
+const images = import.meta.glob<ImageMetadata>('../assets/generated/newyear-card-*.webp', {
+  eager: true,
+  import: 'default',
+});
+
+function cardImage(name: string) {
+  const image = images[`../assets/generated/${name}`];
+  if (!image) throw new Error(`missing album preview ${name}`);
+  return image;
+}
+---
+
+<details class="newyear-album">
+  <summary>
+    {lang === 'ru' ? 'Показать все 36 карточек альбома (спойлеры)' : 'Show all 36 ending cards (spoilers)'}
+  </summary>
+  {sets.map((set) => (
+    <section aria-label={set.title[lang]}>
+      <p class="album-set">{set.title[lang]}</p>
+      <ul class="album-cards" role="list">
+        {set.cards.map((card) => (
+          <li>
+            <figure>
+              <Image src={cardImage(card.image)} alt={card.title[lang]} loading="lazy" />
+              <figcaption aria-hidden="true">{card.title[lang]}</figcaption>
+            </figure>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+</details>
+
+<style>
+  .album-set {
+    font-weight: 600;
+  }
+  .album-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 1rem;
+    list-style: none;
+    padding: 0;
+  }
+  .album-cards :is(li, figure) {
+    margin: 0;
+  }
+  .album-cards img {
+    border-radius: 0.4rem;
+    height: auto;
+    width: 100%;
+  }
+  .album-cards figcaption {
+    font-size: 0.9rem;
+  }
+</style>
