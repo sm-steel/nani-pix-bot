@@ -5,15 +5,17 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TypeVar, cast
+from uuid import uuid4
 
 import httpx
 from loguru import logger
-from telegram import CallbackQuery, InlineKeyboardMarkup, InputMediaPhoto
-from telegram.error import TelegramError
+from telegram import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
+from telegram.error import TelegramError, TimedOut
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.dm_start.clue_keyboards import clue_back_keyboard
 from nani_pix_bot.commands.dm_start.keyboards import (
+    PREVIEW_RETRY_PREFIX,
     aliases_keyboard,
     method_selection_keyboard,
     numbers_question_keyboard,
@@ -564,6 +566,7 @@ class _PreviewAlbum:
     takes hundreds of milliseconds with the rank filters, so it happens in
     _post_preview_album, off the event loop (issue #161)."""
 
+    game_id: int
     starter_id: int
     image: bytes
     widths: list[int]  # one per stage, blockiest first
@@ -670,7 +673,21 @@ def _stage_preview(session, game: Game, lang: str) -> _PreviewAlbum | _SetupQues
     question = _pending_question(game, lang)
     if question is not None:
         return question
+    album = _build_preview_album(session, game, lang)
+    game.setup_step = SetupStep.CONFIRMING
+    logger.info(
+        "staged the {count}-stage confirmation preview",
+        count=len(album.widths),
+        game_id=game.id,
+    )
+    return album
+
+
+def _build_preview_album(session, game: Game, lang: str) -> _PreviewAlbum:
+    """Snapshot the saved preview without changing the setup step or its options."""
     original_bytes = game.original_image
+    if original_bytes is None:
+        raise RuntimeError("confirmation preview has no saved image")
     config = stage_config.get_stage_configs(session)
     title = game_service.display_title(game, lang)
     # Every stored title variant is already an accepted /guess — not just
@@ -686,15 +703,8 @@ def _stage_preview(session, game: Game, lang: str) -> _PreviewAlbum | _SetupQues
     answers = ", ".join(other_answers) or "—"
     caption = i18n.t("dm_start.preview_caption", lang, title=title, answers=answers)
     widths = [config[stage].target_width for stage in game_service.STAGE_ORDER]
-    game.setup_step = SetupStep.CONFIRMING
-    logger.info(
-        "showing the {count}-stage confirmation preview for {title!r} (also accepted: {answers})",
-        count=len(widths),
-        title=title,
-        answers=answers,
-        game_id=game.id,
-    )
     return _PreviewAlbum(
+        game_id=game.id,
         starter_id=game.starter_id,
         image=original_bytes,
         widths=widths,
@@ -706,37 +716,44 @@ def _stage_preview(session, game: Game, lang: str) -> _PreviewAlbum | _SetupQues
     )
 
 
+_PREVIEW_READ_TIMEOUT = 30
+_PREVIEW_RETRY_KEY = "confirmation_preview_retry"
+
+
 async def _post_preview_album(
     context: ContextTypes.DEFAULT_TYPE, album: _PreviewAlbum | _SetupQuestion, lang: str
-) -> None:
-    """Network-phase half: no DB access, safe to call after the caller's
-    session_scope has committed and closed. Renders the five stages in a
-    worker thread first, so the event loop keeps serving every other chat
-    meanwhile (issue #161). `sendMediaGroup` has no
-    `reply_markup` support, so the confirm/change-image/research/add-
-    synonym buttons go on a short separate follow-up text message right
-    after the album, not on the album itself. Nothing is posted to the
-    group until "Confirm and start" is tapped — this is always the
-    game's own starter's DM.
+) -> bool:
+    """Render off the event loop and send the controls in a separate DM.
 
-    Deliberately not wrapped to swallow a failure the way
-    post_current_image does: a failed album send here would otherwise
-    leave the starter's DM setup with setup_step already committed to
-    CONFIRMING but no visible next step and no fallback screen for this
-    specific failure — this codebase treats stranding a starter mid-flow
-    as zero-tolerance (see screenshot_gallery.py's comments on the same
-    principle). Letting it raise keeps the already-committed mutation
-    intact either way and surfaces the failure the normal way, via PTB's
-    own error handler."""
+    An album timeout leaves delivery uncertain. Offer one manual retry
+    alongside the regular controls. Return False when the album times out.
+    """
+    context.bot_data.pop(_PREVIEW_RETRY_KEY, None)
     if isinstance(album, _SetupQuestion):
         await context.bot.send_message(
             chat_id=album.starter_id, text=album.text, reply_markup=album.reply_markup
         )
-        return
+        return True
     media = await asyncio.to_thread(_render_preview, album)
-    await context.bot.send_media_group(chat_id=album.starter_id, media=media)
+    markup = preview_keyboard(lang, album.algorithm, album.numbers_matter, album.clue_mode)
+    prompt = "dm_start.preview_confirm_prompt"
+    retry_data = None
+    try:
+        await context.bot.send_media_group(
+            chat_id=album.starter_id, media=media, read_timeout=_PREVIEW_READ_TIMEOUT
+        )
+    except TimedOut:
+        logger.warning("confirmation preview album delivery unconfirmed", game_id=album.game_id)
+        prompt = "dm_start.preview_album_timeout"
+        retry_data = f"{PREVIEW_RETRY_PREFIX}{uuid4().hex}"
+        context.bot_data[_PREVIEW_RETRY_KEY] = (album.game_id, retry_data)
+        retry = InlineKeyboardButton(
+            i18n.t("keyboards.preview_retry", lang), callback_data=retry_data
+        )
+        markup = InlineKeyboardMarkup(((retry,), *markup.inline_keyboard))
     await context.bot.send_message(
         chat_id=album.starter_id,
-        text=i18n.t("dm_start.preview_confirm_prompt", lang),
-        reply_markup=preview_keyboard(lang, album.algorithm, album.numbers_matter, album.clue_mode),
+        text=i18n.t(prompt, lang),
+        reply_markup=markup,
     )
+    return retry_data is None

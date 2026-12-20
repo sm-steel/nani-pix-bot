@@ -248,6 +248,7 @@ def test_the_preview_album_shows_nani_in_each_stages_pose(monkeypatch) -> None:
         mascot, "add_to_png", lambda png, pose, costume=None: poses.append(pose) or png
     )
     album = _shared._PreviewAlbum(
+        game_id=1,
         starter_id=1,
         image=_real_png(),
         widths=[64, 80, 128, 192, 512],
@@ -406,8 +407,7 @@ async def test_photo_handler_keeps_the_new_image_when_the_preview_album_times_ou
     context = _make_callback_context(session_factory)
     context.bot.send_media_group = AsyncMock(side_effect=TimedOut())
 
-    with pytest.raises(TimedOut):
-        await intake.photo_handler(cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context))
+    await intake.photo_handler(cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context))
 
     with session_factory() as session:
         fetched = session.query(Game).filter_by(starter_id=1).one()

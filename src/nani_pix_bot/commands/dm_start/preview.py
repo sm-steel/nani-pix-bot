@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
-from nani_pix_bot.commands.dm_start import season_gate
+from nani_pix_bot.commands.dm_start import preview_retry, season_gate
 from nani_pix_bot.commands.dm_start._shared import (
     _SYNONYM_SPLIT_RE,
     _confirming_screen,
@@ -39,6 +39,7 @@ from nani_pix_bot.commands.dm_start.keyboards import (
     PREVIEW_PIXEL_ALGORITHM_CALLBACK_DATA,
     PREVIEW_PIXEL_ALGORITHM_PICK_PREFIX,
     PREVIEW_RESEARCH_CALLBACK_DATA,
+    PREVIEW_RETRY_PREFIX,
     algorithm_name,
     back_to_methods_keyboard,
     bounty_keyboard,
@@ -173,6 +174,9 @@ async def preview_callback_handler(update: Update, context: ContextTypes.DEFAULT
         return
     user = query.from_user
     session_factory = context.bot_data["session_factory"]
+    if query.data.startswith(PREVIEW_RETRY_PREFIX):
+        await preview_retry.handle_retry(context, query)
+        return
     if user is not None and query.data.startswith(PREVIEW_BOUNTY_PICK_PREFIX):
         # Answers the query itself: a refusal is an alert, and Telegram
         # takes only one answer per callback query.

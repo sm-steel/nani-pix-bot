@@ -71,6 +71,7 @@ METHOD_BACK_CALLBACK_DATA = "method:back"
 REPICK_ANIME_CALLBACK_DATA = "repick:anime"
 
 PREVIEW_CONFIRM_CALLBACK_DATA = "preview:confirm"
+PREVIEW_RETRY_PREFIX = "preview:retry:"
 PREVIEW_CHANGE_IMAGE_CALLBACK_DATA = "preview:change_image"
 # The two options offered when "Change image" is tapped on an
 # API-sourced screenshot (see change_image_keyboard/ticket 9) — a
