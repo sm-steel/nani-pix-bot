@@ -40,9 +40,14 @@ class GiftReward:
 
     @property
     def asset_key(self) -> str:
-        """Shared seasonal artwork key for the reward preview and equipment."""
+        """Shared seasonal artwork key used by the reward's equipment."""
         folder = "companions/accessories" if self.category == "pet_accessory" else "gifts"
         return f"{folder}/{self.key}.png"
+
+    @property
+    def preview_key(self) -> str:
+        """Standalone prize art shown when opening the gift."""
+        return f"gifts/{self.key}.png"
 
 
 GIFT_REWARDS = (

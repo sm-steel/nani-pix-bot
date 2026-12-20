@@ -4,8 +4,9 @@ from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
+from nani_pix_bot.services.ny27_gift_art import numbered_ornament as render_ornament
 from scripts.ny27_art.companions import RUNTIME as COMPANIONS
 from scripts.ny27_art.manifest import ImageJob
 from scripts.ny27_art.platform import image_fields
@@ -161,22 +162,8 @@ def _paste_overlay(
 
 
 def numbered_ornament(root: Path, serial: int) -> Image.Image:
-    """Apply the saved souvenir serial to its blank center band."""
-    if serial < 1:
-        raise ValueError("ornament serial must be positive")
-    path = root / RUNTIME / "gifts/ornament.png"
-    with Image.open(path, formats=["PNG"]) as source:
-        image = source.convert("RGBA")
-    size = image.width // 12
-    font = ImageFont.truetype(root / _FONT, size)
-    text = str(serial)
-    if font.getlength(text) > image.width // 3:
-        size = max(1, int(size * (image.width // 3) / font.getlength(text)))
-        font = ImageFont.truetype(root / _FONT, size)
-    ImageDraw.Draw(image).text(
-        (image.width // 2, image.height * 7 // 12), text, fill="#282035", font=font, anchor="mm"
-    )
-    return image
+    """Preview the same numbering used by the gift inbox."""
+    return render_ornament(root / RUNTIME / "gifts/ornament.png", serial, font_path=root / _FONT)
 
 
 if __name__ == "__main__":

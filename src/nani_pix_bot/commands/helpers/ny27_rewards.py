@@ -1,6 +1,7 @@
 """Private menu entry, pagination and media fallback for New Year rewards."""
 
 from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 
 from loguru import logger
@@ -10,6 +11,7 @@ from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.helpers.membership import is_group_member
 from nani_pix_bot.services.cosmetics.looks import SEASON_ART_DIR
+from nani_pix_bot.services.ny27_gift_art import numbered_ornament
 from nani_pix_bot.services.ny27_gifts import RUN_ID
 
 PAGE_SIZE = 8
@@ -24,6 +26,7 @@ class Reply:
     text: str
     rows: tuple[tuple[Button, ...], ...] = ()
     art: str | None = None
+    ornament_serial: int | None = None
 
 
 def button(label: str, data: str) -> InlineKeyboardButton:
@@ -48,9 +51,13 @@ def pager(total: int, page: int, prefix: str) -> tuple[InlineKeyboardButton, ...
     )
 
 
-def _read_art(path: Path) -> bytes | None:
+def _read_art(path: Path, serial: int | None) -> bytes | None:
     try:
-        return path.read_bytes()
+        if serial is None:
+            return path.read_bytes()
+        with numbered_ornament(path, serial) as image, BytesIO() as data:
+            image.save(data, format="PNG")
+            return data.getvalue()
     except OSError:
         logger.debug("reward artwork is unavailable at {path}", path=path)
         return None
@@ -59,7 +66,11 @@ def _read_art(path: Path) -> bytes | None:
 async def deliver(message: Message, reply: Reply) -> None:
     """Send an illustration if available, with a text fallback."""
     markup = InlineKeyboardMarkup(reply.rows) if reply.rows else None
-    art = None if reply.art is None else _read_art(SEASON_ART_DIR / RUN_ID / reply.art)
+    art = (
+        None
+        if reply.art is None
+        else _read_art(SEASON_ART_DIR / RUN_ID / reply.art, reply.ornament_serial)
+    )
     if art is not None:
         try:
             await message.reply_photo(photo=art, caption=reply.text, reply_markup=markup)
