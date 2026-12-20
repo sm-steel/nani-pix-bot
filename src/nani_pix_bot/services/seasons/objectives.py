@@ -3,7 +3,7 @@ events (season_history.py) that pay Season XP and 🪙 once reached."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from loguru import logger
 from sqlalchemy import select
@@ -16,11 +16,17 @@ from nani_pix_bot.models.season import SeasonObjective, SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import GoalKind, Objective, SeasonRun, SnapshotGoalKind
 from nani_pix_bot.services import i18n, players
-from nani_pix_bot.services.achievements import outbox
+from nani_pix_bot.services.achievements import newyear, newyear_actions, outbox
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.economy.wallet import LedgerEntry
 from nani_pix_bot.services.events import LoggedEvent, as_utc
+from nani_pix_bot.services.ny27_cabinet import award_progress
+from nani_pix_bot.services.ny27_social.catalogue import ALBUM_ITEM_IDS
+from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as NEW_YEAR_RUN_ID
+from nani_pix_bot.services.ny27_trophies import TrophyProgress
 from nani_pix_bot.services.seasons import goals, newyear_progress, season_history, season_pass
+from nani_pix_bot.services.seasons.progress import lock_season
 
 
 def reward_text(objective: Objective, lang: str) -> str:
@@ -77,6 +83,11 @@ def _complete(session: Session, found: _Open, objective: Objective) -> None:
         wallet.credit(session, player, objective.coins, entry)
     outbox.enqueue_objective(session, season.id, pid, objective.key)
     session.flush()
+    if season.run_id == RUN_ID:
+        action = newyear.Action(season.id, "objective", f"{pid}/{objective.key}", found.game_id)
+        newyear.record_action(
+            session, action, {pid: newyear_actions.objectives(done_keys(session, season.id, pid))}
+        )
     logger.info(
         "{player} completed the season objective {objective} (+{xp} XP, +{coins} 🪙)",
         player=players.describe_player_id(session, pid),
@@ -100,7 +111,7 @@ def _open_for(session: Session, event: LoggedEvent, player: Player) -> _Open | N
 
 def check(session: Session, event: LoggedEvent) -> list[Objective]:
     """The objectives `event`'s actor has just completed, paid and announced."""
-    awarded = _check_finished_game(session, event)
+    awarded = _check_snapshot_event(session, event)
     # The house (actor None) completes nothing: the 🪙 credits below and the
     # pass sync's rewards emit CURRENCY_MOVED from it, so this never re-enters.
     if event.actor_id is None:
@@ -116,9 +127,24 @@ def check(session: Session, event: LoggedEvent) -> list[Objective]:
     )
 
 
-def _check_finished_game(session: Session, event: LoggedEvent) -> list[Objective]:
-    if event.event_type not in (EventType.GAME_WON, EventType.GAME_UNSOLVED):
+def _check_snapshot_event(session: Session, event: LoggedEvent) -> list[Objective]:
+    if event.event_type in (EventType.GAME_WON, EventType.GAME_UNSOLVED):
+        return _check_finished_game(session, event)
+    if event.event_type == EventType.ITEM_GAINED and event.data.get("item_id") in ALBUM_ITEM_IDS:
+        return _check_album_card(session, event)
+    return []
+
+
+def _check_album_card(session: Session, event: LoggedEvent) -> list[Objective]:
+    season = season_history.season_of_event(session, event)
+    player = session.get(Player, event.actor_id) if event.actor_id is not None else None
+    if season is None or season.run_id != NEW_YEAR_RUN_ID or player is None:
         return []
+    counts = newyear_progress.collection_counts(session, player.telegram_user_id)
+    return sync_progress(session, season, player, Progress(counts, event.game_id))
+
+
+def _check_finished_game(session: Session, event: LoggedEvent) -> list[Objective]:
     season = season_history.season_of_event(session, event)
     run = registry.get(season.run_id) if season is not None else None
     if season is None or run is None or not run.uses_snapshot_goals:
@@ -139,7 +165,13 @@ def _award(session: Session, found: _Open, reached: list[Objective]) -> list[Obj
     for objective in reached:
         _complete(session, found, objective)
     if reached:
-        season_pass.sync(session, found.season, found.run, found.player.telegram_user_id)
+        pid = found.player.telegram_user_id
+        season_pass.sync(session, found.season, found.run, pid)
+        if found.run.run_id == NEW_YEAR_RUN_ID:
+            count = len(done_keys(session, found.season.id, pid))
+            award_progress(
+                session, found.season, pid, TrophyProgress(objectives=count), datetime.now(UTC)
+            )
     return reached
 
 
@@ -155,8 +187,11 @@ def sync_progress(
     session: Session, season: SeasonSchedule, player: Player, progress: Progress
 ) -> list[Objective]:
     """Grant newly reached objectives from authoritative feature progress."""
-    run = registry.get(season.run_id)
-    if run is None or season.status not in season_pass.GRANTING:
+    locked = lock_season(session, season.id)
+    if locked is None or locked.status not in season_pass.GRANTING:
+        return []
+    run = registry.get(locked.run_id)
+    if run is None:
         return []
     pid = player.telegram_user_id
     done = set(

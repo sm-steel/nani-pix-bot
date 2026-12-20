@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 from loguru import logger
 from sqlalchemy.orm import Session
-from telegram import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.achievements.common import MAX_ID, outsider_refusal
@@ -22,6 +22,7 @@ from nani_pix_bot.services import i18n, settings
 from nani_pix_bot.services.cosmetics import inventory
 
 PREFIX = "cos:"
+DEEPLINK = "cosmetics"
 _MENU = f"{PREFIX}m"
 _EQUIPPED_MARK = "✅ "
 # Titles are owned like any cosmetic but shown through /title (Player.title_key), so
@@ -30,8 +31,17 @@ _PICKED_IN_TITLE = CosmeticSlot.TITLE
 _MANAGED_ELSEWHERE = {
     _PICKED_IN_TITLE: "cosmetics.title_hint",
     CosmeticSlot.ROOM_FURNITURE: "cosmetics.room_hint",
+    CosmeticSlot.DECOR: "cosmetics.room_hint",
+    CosmeticSlot.PORTRAIT: "cosmetics.room_hint",
+    CosmeticSlot.COMPANION: "cosmetics.companion_hint",
     CosmeticSlot.PET_ACCESSORY: "cosmetics.companion_hint",
+    CosmeticSlot.PET_LOOK: "cosmetics.companion_hint",
+    CosmeticSlot.PET_INTERACTION: "cosmetics.companion_hint",
+    CosmeticSlot.TROPHY: "cosmetics.trophy_hint",
 }
+_BROWSE_SLOTS = tuple(
+    slot for slot in CosmeticSlot if slot not in {CosmeticSlot.ALBUM_CARD, CosmeticSlot.TROPHY}
+)
 
 View = tuple[str, InlineKeyboardMarkup | None]
 
@@ -66,18 +76,18 @@ def _menu_line(session: Session, player_id: int, slot: CosmeticSlot, lang: str) 
 def _menu(session: Session, player_id: int, lang: str) -> View:
     """Every slot with its owned count and what's equipped; a button per slot you own
     something in. Nothing owned → the empty text, no buttons."""
-    owned_slots = {r.item.slot for r in inventory.owned(session, player_id)}
+    owned_slots = {r.item.slot for r in inventory.owned(session, player_id)} & set(_BROWSE_SLOTS)
     if not owned_slots:
         return i18n.t("cosmetics.empty", lang), None
     slots = [
         slot
-        for slot in CosmeticSlot
+        for slot in _BROWSE_SLOTS
         if slot is _PICKED_IN_TITLE or slot not in _MANAGED_ELSEWHERE or slot in owned_slots
     ]
     lines = "\n".join(_menu_line(session, player_id, slot, lang) for slot in slots)
     rows = [
         _button(_slot_name(slot, lang), f"{PREFIX}s:{slot.value}")
-        for slot in CosmeticSlot
+        for slot in _BROWSE_SLOTS
         if slot in owned_slots
     ]
     return i18n.t("cosmetics.menu", lang, slots=lines), InlineKeyboardMarkup(rows)
@@ -118,13 +128,20 @@ async def cosmetics_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     message, user = update.message, update.effective_user
     if not is_private_chat(update) or message is None or user is None:
         return
-    refusal = await outsider_refusal(context, user.id, "/cosmetics")
+    await open_cosmetics(message, context, user.id)
+
+
+async def open_cosmetics(
+    message: Message, context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    """Open the caller's cosmetics menu after checking current group membership."""
+    refusal = await outsider_refusal(context, user_id, "/cosmetics")
     if refusal is not None:
         await message.reply_text(refusal)
         return
     with session_scope(context.bot_data["session_factory"]) as session:
         lang = settings.get_language(session)
-        text, markup = _menu(session, user.id, lang)
+        text, markup = _menu(session, user_id, lang)
     logger.info("opened /cosmetics{empty}", empty="" if markup else " (nothing owned)")
     if markup is None:
         await message.reply_text(text)
@@ -157,10 +174,7 @@ def _owned_id(arg: str) -> int | None:
 
 
 def _slot(arg: str) -> CosmeticSlot | None:
-    try:
-        return CosmeticSlot(arg)
-    except ValueError:
-        return None
+    return next((slot for slot in _BROWSE_SLOTS if slot.value == arg), None)
 
 
 # --- taps ---
@@ -192,6 +206,8 @@ def _equip(session: Session, user_id: int, owned_id: int | None, lang: str) -> V
     if resolved is None:
         return None
     slot = resolved.item.slot
+    if slot not in _BROWSE_SLOTS:
+        return None
     if slot in _MANAGED_ELSEWHERE:
         logger.warning(
             "tapped Equip on an item managed elsewhere {item_id}", item_id=resolved.item_id

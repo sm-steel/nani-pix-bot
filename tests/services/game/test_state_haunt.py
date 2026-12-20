@@ -6,14 +6,14 @@ from nani_pix_bot.models.enums import GameStatus
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.services import game as game_service
-from nani_pix_bot.services.game import state
 from nani_pix_bot.services.seasons import haunting
 from tests.seasons_fixtures import FixedRng
 
 
 @pytest.fixture(autouse=True)
-def _season_runs(fake_runs):
+def _season_runs(fake_runs, freeze_game_clock):
     """The shared fake runs, applied to every test in this module."""
+    freeze_game_clock()
 
 
 def _setup_game(session) -> Game:
@@ -22,15 +22,6 @@ def _setup_game(session) -> Game:
     session.add(game)
     session.flush()
     return game
-
-
-def _freeze(monkeypatch, at: datetime) -> None:
-    class _Frozen(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return at.astimezone(tz) if tz else at.replace(tzinfo=None)
-
-    monkeypatch.setattr(state, "datetime", _Frozen)
 
 
 def test_activation_rolls_and_stores_the_twist(session, haunted_season, monkeypatch) -> None:
@@ -49,10 +40,10 @@ def test_activation_rolls_and_stores_the_twist(session, haunted_season, monkeypa
     ],
 )
 def test_activation_at_2359_and_0000(
-    session, haunted_season, set_group_tz, monkeypatch, at, expected
+    session, haunted_season, set_group_tz, monkeypatch, freeze_game_clock, at, expected
 ) -> None:
     set_group_tz("Europe/Moscow")
-    _freeze(monkeypatch, at)
+    freeze_game_clock(at)
     monkeypatch.setattr(haunting, "_rng", lambda: FixedRng(randrange=99, choice=1))
     game = _setup_game(session)
     game_service.activate_game(session, game)

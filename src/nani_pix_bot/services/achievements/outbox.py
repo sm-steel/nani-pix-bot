@@ -27,6 +27,32 @@ def enqueue_unlock(session: Session, grant_id: int, batch_id: int | None) -> Ann
     return _add(session, row)
 
 
+def enqueue_newyear_unlocks(session: Session, grant_ids: list[int], game_id: int | None) -> None:
+    """Queue grants without mutating a row the drain may already have read."""
+    if grant_ids:
+        _add(
+            session,
+            AnnouncementOutbox(
+                kind=OutboxKind.NY27_UNLOCKS, payload={"grant_ids": grant_ids}, batch_id=game_id
+            ),
+        )
+
+
+def pending_newyear_game(session: Session, game_id: int) -> list[AnnouncementOutbox]:
+    """All pending digest rows for one game, even across a drain's page boundary."""
+    stmt = (
+        select(AnnouncementOutbox)
+        .where(
+            AnnouncementOutbox.kind == OutboxKind.NY27_UNLOCKS,
+            AnnouncementOutbox.batch_id == game_id,
+            AnnouncementOutbox.attempts < MAX_ATTEMPTS,
+            AnnouncementOutbox.posted_at.is_(None),
+        )
+        .order_by(AnnouncementOutbox.id)
+    )
+    return list(session.scalars(stmt))
+
+
 def enqueue_period_summary(
     session: Session, period_type: str, period_key: str
 ) -> AnnouncementOutbox:
@@ -70,6 +96,23 @@ def enqueue_goal(session: Session, kind: OutboxKind, payload: dict) -> Announcem
     """A group-goal post: GOAL_MILESTONE {season_id, milestone}, GOAL_REACHED
     {season_id, players, candles} or GOAL_BOSS {season_id, game_id}."""
     return _add(session, AnnouncementOutbox(kind=kind, payload=payload))
+
+
+def enqueue_social(session: Session, kind: OutboxKind, game_id: int, changes: dict) -> None:
+    """Keep one public social summary per game, merging corrections while queued."""
+    row = session.scalars(
+        select(AnnouncementOutbox)
+        .where(AnnouncementOutbox.kind == kind, AnnouncementOutbox.batch_id == -game_id)
+        .with_for_update()
+    ).one_or_none()
+    if row is None:
+        _add(session, AnnouncementOutbox(kind=kind, batch_id=-game_id, payload=changes))
+    elif row.posted_at is None:
+        payload = dict(row.payload)
+        for player, new in changes.items():
+            old = payload.get(player, {})
+            payload[player] = {key: old.get(key, []) + value for key, value in new.items()}
+        row.payload = payload
 
 
 def pending(session: Session, limit: int) -> list[AnnouncementOutbox]:

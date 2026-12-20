@@ -9,9 +9,10 @@ from nani_pix_bot.models.enums import RevealEffect
 from tests.revealeffect_migration import yokai_migration as _migration
 
 
-def test_the_revealeffect_migration_lists_every_member() -> None:
+def test_the_yokai_migration_keeps_its_original_members_in_order() -> None:
     mod = _migration()
-    assert set(mod._BASE + mod._SAKURA + mod._YOKAI) == set(RevealEffect.__members__)
+    members = mod._BASE + mod._SAKURA + mod._YOKAI
+    assert members == tuple(RevealEffect.__members__)[: len(members)]
 
 
 def test_downgrade_points_a_yokai_slot_at_iris(monkeypatch) -> None:

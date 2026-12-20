@@ -1,14 +1,17 @@
 """/inventory — the caller's clue tokens and charms, in DM or the game topic."""
 
 from loguru import logger
-from telegram import Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
+from nani_pix_bot.commands import cosmetics
+from nani_pix_bot.commands.achievements.common import dm_link
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
+from nani_pix_bot.commands.season_links import INVENTORY_DESTINATIONS, Navigation
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.models.enums import ConsumableKind, GameStatus
 from nani_pix_bot.services import i18n, settings
-from nani_pix_bot.services.cosmetics import consumables, ofuda
+from nani_pix_bot.services.cosmetics import consumables, inventory, ofuda
 from nani_pix_bot.services.game import state as game_service
 
 _LINE_KEYS = {
@@ -52,6 +55,7 @@ async def inventory_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     with session_scope(context.bot_data["session_factory"]) as session:
         lang = settings.get_language(session)
         held = consumables.holdings(session, user.id)
+        has_cosmetics = bool(inventory.owned(session, user.id))
         game = game_service.active_or_setup_game(session)
         armed = (
             game is not None
@@ -62,4 +66,16 @@ async def inventory_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         "checked /inventory: {holdings}",
         holdings={kind.value: count for kind, count in held.items()},
     )
-    await message.reply_text(inventory_text(held, ofuda_armed=armed, lang=lang))
+    navigation = Navigation(user.id, private=not in_topic).rows(
+        context, INVENTORY_DESTINATIONS, lang
+    )
+    if has_cosmetics and (url := dm_link(context, cosmetics.DEEPLINK)):
+        navigation.insert(0, [InlineKeyboardButton(i18n.t("inventory.cosmetics", lang), url=url)])
+    text = (
+        i18n.t("inventory.no_consumables", lang)
+        if has_cosmetics and not any(held.values())
+        else inventory_text(held, ofuda_armed=armed, lang=lang)
+    )
+    await message.reply_text(
+        text, reply_markup=InlineKeyboardMarkup(navigation) if navigation else None
+    )

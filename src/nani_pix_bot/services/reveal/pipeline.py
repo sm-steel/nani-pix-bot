@@ -17,6 +17,7 @@ from PIL import Image
 from nani_pix_bot.models.enums import PixelAlgorithm, RevealEffect
 from nani_pix_bot.services import mascot
 from nani_pix_bot.services.mascot import Pose
+from nani_pix_bot.services.ny27_social import art as companion_art
 from nani_pix_bot.services.pixelate import pixelate_image
 from nani_pix_bot.services.reveal import celebration, encode, overlays
 from nani_pix_bot.services.reveal.effects import EFFECTS
@@ -50,6 +51,7 @@ class Nani:
 
     pose: Pose
     costume: str | None = None
+    companion: companion_art.CompanionArt | None = None
 
 
 @dataclass(frozen=True)
@@ -198,7 +200,14 @@ def pregenerate(
 
 def _still(nani: Nani, size: tuple[int, int]) -> encode.Still:
     """Nani Pix as `nani` says, sized for a frame of `size` (issue #461)."""
-    return encode.Still(*mascot.still_png(nani.pose, size, nani.costume))
+    still, margin = mascot.still_png(nani.pose, size, nani.costume)
+    if nani.companion is None:
+        return encode.Still(still, margin)
+    layer = Image.new("RGBA", size)
+    with Image.open(io.BytesIO(still)) as pix:
+        layer.alpha_composite(pix, (size[0] - pix.width - margin, size[1] - pix.height - margin))
+    companion_art.reveal_sprite(layer, nani.companion)
+    return encode.Still(companion_art.png(layer), 0)
 
 
 def _overlay(static: _Static, badge: Badge, nani: Nani) -> encode.Overlay:

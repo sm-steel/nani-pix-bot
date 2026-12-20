@@ -17,6 +17,7 @@ from telegram.ext import Application, CallbackQueryHandler, ContextTypes, TypeHa
 
 from nani_pix_bot import app, db
 from nani_pix_bot.commands import (
+    finale_archive,
     game_flow,
     grant_item_picker,
     leaderboard,
@@ -25,6 +26,7 @@ from nani_pix_bot.commands import (
     setwinner_picker,
     standings_dm,
     tip,
+    wrapped,
 )
 from nani_pix_bot.commands.achievements import (
     someone_else_picker as achievements_someone_else_picker,
@@ -89,7 +91,6 @@ def test_build_application_registers_every_command() -> None:
         for handler in group
         for command in getattr(handler, "commands", [])
     }
-
     assert registered_commands == {
         "guess",
         "bounty",
@@ -136,7 +137,24 @@ def test_build_application_registers_every_command() -> None:
         "status",
         "title",
         "cosmetics",
+        "marathon",
+        "album",
+        "companions",
+        "room",
+        "clubroom",
+        "friends",
+        "trophies",
+        "gifts",
+        "wrapped",
     }
+
+
+def test_wrapped_and_its_finale_callback_are_registered_once() -> None:
+    application = app.build_application(_config())
+    handlers = [handler for group in application.handlers.values() for handler in group]
+    assert application.bot_data["season_entries"]["wrapped"] is wrapped.season_entry
+    assert sum("wrapped" in getattr(handler, "commands", ()) for handler in handlers) == 1
+    assert sum(handler.callback is finale_archive.archive_callback for handler in handlers) == 1
 
 
 def test_pick_callback_handler_pattern_matches_every_providers_prefix() -> None:

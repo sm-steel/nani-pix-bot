@@ -26,7 +26,7 @@ from nani_pix_bot.services.search.anilist import AniListResult
 from nani_pix_bot.services.search.shikimori import ShikimoriResult
 from nani_pix_bot.services.search.tenrai import TenraiResult
 from nani_pix_bot.services.search.tmdb import TMDBResult
-from nani_pix_bot.services.seasons import haunting
+from nani_pix_bot.services.seasons import glitch_games, haunting
 from nani_pix_bot.services.seasons import schedule as season_schedule
 from nani_pix_bot.services.settings import bot_settings, stage_config
 
@@ -455,11 +455,12 @@ def activate_game(session: Session, game: Game) -> None:
     """Finalize game setup once a result has been staged (see
     stage_result): move to the first stage and open the turn (the
     designated starter's turn is now consumed)."""
-    game.status = GameStatus.ACTIVE
     now = datetime.now(UTC)
+    game.season_id = season_schedule.activation_id(session, game, now)
+    game.status = GameStatus.ACTIVE
     game.activated_at = now
-    game.season_id = season_schedule.active_id(session)
     haunting.on_activation(session, game, now)
+    glitch_games.on_activation(session, game)
     if game.hard_mode:
         game.hard_mode_turn = 1
     else:
@@ -526,6 +527,9 @@ def partial_reveal_text(session: Session, game: Game, guess_text: str) -> str | 
 def record_guess(session: Session, game: Game, *, guesser_id: int, guess_text: str) -> GuessOutcome:
     """Apply one /guess attempt to an ACTIVE game — see MECHANICS.md's
     "Guess matching" and "Pixelation stages" sections."""
+    from nani_pix_bot.services.seasons import dispatch
+
+    dispatch.lock_action(session, game, (GameStatus.ACTIVE,), refresh=True)
     if game.hard_mode:
         # Local import, not module-level: hard_mode.py imports this
         # module at module level (it's the primary direction of the
@@ -740,6 +744,9 @@ def _record_win(
     """The win itself — status, winner, ended_at, wins counter — without
     touching whose turn it is next (a re-finish that keeps the turn uses
     this directly)."""
+    from nani_pix_bot.services.seasons import dispatch
+
+    dispatch.lock_result(session, game, won=True)
     terms = terms or WinTerms()
     game.status = GameStatus.WON
     game.winner_id = winner_id
@@ -789,6 +796,9 @@ def force_unsolved(game: Game, *, cause: str) -> None:
     """Ends a game unsolved — used both by record_guess's stage-exhaustion
     path and by the timeout job callback. See MECHANICS.md's "Ending
     unsolved" section. `cause` is for the log."""
+    from nani_pix_bot.services.seasons import dispatch
+
+    dispatch.lock_unsolved(game)
     game.status = GameStatus.UNSOLVED
     game.ended_at = datetime.now(UTC)
     logger.info("ended UNSOLVED ({cause})", cause=cause, game_id=game.id)

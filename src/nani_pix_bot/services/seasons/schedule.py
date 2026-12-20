@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.enums import OutboxKind, SeasonStatus
+from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import SeasonRun
@@ -37,13 +38,15 @@ class ScheduleRefusedError(Exception):
         self.refusal = refusal
 
 
-def current(session: Session) -> SeasonSchedule | None:
+def current(session: Session, *, for_update: bool = False) -> SeasonSchedule | None:
     stmt = (
         select(SeasonSchedule)
         .where(SeasonSchedule.status.in_(OPEN_STATUSES))
         .order_by(SeasonSchedule.id.desc())
         .limit(1)
     )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     return session.scalars(stmt).first()
 
 
@@ -52,9 +55,14 @@ def active(session: Session) -> SeasonSchedule | None:
     return row if row is not None and row.status == SeasonStatus.ACTIVE else None
 
 
-def active_id(session: Session) -> int | None:
-    row = active(session)
-    return None if row is None else row.id
+def activation_id(session: Session, game: Game, now: datetime) -> int | None:
+    """Keep the boss's reserved tag or lock the season for a new in-window tag."""
+    if game.boss_game:
+        return game.season_id
+    row = current(session, for_update=True)
+    if row is None or row.status != SeasonStatus.ACTIVE:
+        return None
+    return row.id if as_utc(row.start_at) <= now < as_utc(row.end_at) else None
 
 
 def held_run_ids(session: Session) -> set[str]:

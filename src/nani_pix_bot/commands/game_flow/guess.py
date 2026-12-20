@@ -23,6 +23,7 @@ from nani_pix_bot.db import session_scope
 from nani_pix_bot.jobs import timers as timeout_module
 from nani_pix_bot.jobs.moments import CharmMoment, post_charm_moment
 from nani_pix_bot.jobs.reveal import RevealWinner
+from nani_pix_bot.jobs.timers import companion_stage
 from nani_pix_bot.jobs.timers.current_image import RevealTarget
 from nani_pix_bot.models.enums import ConsumableKind, CosmeticSlot, GameStatus
 from nani_pix_bot.models.game import Game
@@ -33,7 +34,7 @@ from nani_pix_bot.services.cosmetics import stage as stage_cosmetics
 from nani_pix_bot.services.economy import earning, settlement
 from nani_pix_bot.services.economy.messages import earnings_suffix
 from nani_pix_bot.services.game import guesses
-from nani_pix_bot.services.seasons import haunting, hex_marks
+from nani_pix_bot.services.seasons import hex_marks
 
 # Outcomes answered with the remaining-guesses reply (a forgiven miss included).
 _WRONG_LIKE = frozenset({game_service.GuessOutcome.WRONG, game_service.GuessOutcome.FORGIVEN})
@@ -150,7 +151,7 @@ def _prepare_turn_advanced_announcement(
         remaining=progress.remaining,
         limit=progress.limit,
     )
-    caption += haunting.caption_suffix(
+    caption += stage_cosmetics.caption_suffix(
         session, game, lang, number=progress.number, total=progress.total
     )
     return Announcement(
@@ -313,6 +314,7 @@ async def _send_guess_result(
 ) -> None:
     if result.reply_text is not None:
         await message.reply_text(result.reply_text)
+        await companion_stage.confused(context, result.game_id)
     if result.moment is not None:
         await post_charm_moment(context, result.moment, game_id=result.game_id)
     if result.announcement is not None:
