@@ -10,6 +10,7 @@ from nani_pix_bot.seasons.definition import Reward, RewardKind, SeasonRun
 from nani_pix_bot.seasons.mechanics import HEX_ICONS, GroupGoal, OmikujiOutcome
 from nani_pix_bot.seasons.newyear_glitches import RUN_ID
 from nani_pix_bot.services import i18n
+from nani_pix_bot.services.seasons import sleepy_glitch
 from nani_pix_bot.services.seasons.season_pass import describe
 from nani_pix_bot.services.text import duration, md_escape
 
@@ -22,12 +23,6 @@ def _t(key: str, lang: str, **kwargs: object) -> str:
 
 def _url(page: str, lang: str) -> str:
     return f"{GUIDE_URL}{'ru/' if lang == 'RU' else ''}seasons/{page}/"
-
-
-def _rules_page(run: SeasonRun, fallback: str) -> str:
-    if run.run_id == RUN_ID and run.guide_page is not None:
-        return run.guide_page
-    return fallback
 
 
 def _section(title: str, blocks: list[str], page: str, lang: str) -> list[str]:
@@ -47,8 +42,9 @@ def _table(head: list[str], rows: list[list[str]]) -> str:
 def _intro(run: SeasonRun, lang: str, *, started: bool) -> list[str]:
     phase = "start" if started else "teaser"
     name = run.name(lang)
+    intro = "newyear.intro" if run.run_id == RUN_ID else "intro"
     lines = [f"## {_t(f'heading.{phase}', lang, emoji=run.emoji, name=name)}"]
-    lines.append(_t(f"intro.{phase}", lang))
+    lines.append(_t(f"{intro}.{phase}", lang))
     if run.gate is not None and not started:  # the start caption already states it
         rule = run.gate.description.get(lang) or run.gate.description["EN"]
         lines.append(md_escape(i18n.t("season.post.gate", lang, rule=rule)))
@@ -77,7 +73,7 @@ def _earning(run: SeasonRun, lang: str) -> list[str]:
     if run.shop:
         lines.append(_t("earn.shop", lang))
     lines.append(_t("earn.conversion", lang, rate=run.coins_per_currency))
-    return _section(_t("earn.title", lang), lines, _rules_page(run, "season-pass"), lang)
+    return _section(_t("earn.title", lang), lines, "season-pass", lang)
 
 
 def _haunt(run: SeasonRun, lang: str) -> list[str]:
@@ -102,7 +98,7 @@ def _event_day(run: SeasonRun, lang: str) -> list[str]:
     title = _t("event.title", lang, name=name, date=f"{event.day:02d}.{event.month:02d}")
     if run.run_id == RUN_ID:
         rules = md_escape(i18n.t("all_nighter.guide", lang, multiplier=event.coin_multiplier))
-        return _section(title, [rules], _rules_page(run, "haunted-rounds"), lang)
+        return [f"## {title}", rules]
     lines = []
     if event.all_haunted and run.haunt is not None:
         lines.append(_t("event.haunted", lang))
@@ -190,7 +186,7 @@ def _omikuji(run: SeasonRun, lang: str) -> list[str]:
         for outcome in run.omikuji
     ]
     lines = [_t("omikuji.body", lang), _table(head, rows)]
-    return _section(_t("omikuji.title", lang), lines, _rules_page(run, "omikuji-and-charms"), lang)
+    return _section(_t("omikuji.title", lang), lines, "omikuji-and-charms", lang)
 
 
 def _omamori_sources(run: SeasonRun, lang: str) -> list[str]:
@@ -247,11 +243,32 @@ def _commands(run: SeasonRun, lang: str) -> list[str]:
     return [_t("commands", lang, commands=" · ".join(commands))]
 
 
+def _newyear(run: SeasonRun, lang: str, *, started: bool) -> list[str]:
+    return [
+        *_intro(run, lang, started=started),
+        f"## {_t('newyear.rounds.title', lang)}",
+        _t("newyear.rounds.progress", lang),
+        _t(
+            "newyear.rounds.glitches",
+            lang,
+            chance=sleepy_glitch.CHANCE_PCT,
+            multiplier=sleepy_glitch.COIN_MULTIPLIER,
+        ),
+        f"## {_t('newyear.club.title', lang)}",
+        _t("newyear.club.body", lang),
+        *_event_day(run, lang),
+        _t("newyear.rewards", lang),
+    ]
+
+
 def markdown(run: SeasonRun, lang: str, *, started: bool) -> str:
     """The guide under the teaser (`started` False) or the start banner. Every
     block (heading, paragraph, table, link) stands apart with a blank line:
     lines that touch run into one paragraph in a rich message, and a table
     can't start inside one (issue #487)."""
+    if run.run_id == RUN_ID:
+        return "\n\n".join(_newyear(run, lang, started=started))
+
     lines = [
         *_intro(run, lang, started=started),
         *_earning(run, lang),
