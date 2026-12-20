@@ -8,6 +8,7 @@ from types import MappingProxyType
 from nani_pix_bot.models.enums import CosmeticSlot, RevealEffect
 from nani_pix_bot.seasons.registry import ResolvedItem
 from nani_pix_bot.services import mascot
+from nani_pix_bot.services.cosmetics import newyear_frames
 from nani_pix_bot.services.cosmetics.frames import FRAMES
 from nani_pix_bot.services.reveal.overlays import WIN_OVERLAYS
 
@@ -117,7 +118,12 @@ def _reaction_problem(resolved: ResolvedItem) -> str | None:
 
 def _frame_problem(resolved: ResolvedItem) -> str | None:
     look = resolved.item.look
-    return None if look in FRAMES else f"unknown frame {look!r}"
+    if look not in FRAMES:
+        return f"unknown frame {look!r}"
+    path = newyear_frames.art_path(look)
+    if path is not None and not path.is_file():
+        return f"missing frame file {path}"
+    return None
 
 
 def _transition_problem(resolved: ResolvedItem) -> str | None:
