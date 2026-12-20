@@ -129,7 +129,7 @@ NEWYEAR = DocsRun(
     "newyear",
     "title.one_more_episode",
     None,
-    "26.12 00:00 \u2013 11.01 00:00 (Europe/Moscow)",
+    "21.12 12:00 \u2013 11.01 00:00 (Europe/Moscow)",
 )
 GLITCHES = ("microsleep", "broken_projector", "dream_sequence", "wrong_channel")
 

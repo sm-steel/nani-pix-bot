@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
@@ -115,10 +115,15 @@ def enqueue_social(session: Session, kind: OutboxKind, game_id: int, changes: di
         row.payload = payload
 
 
-def pending(session: Session, limit: int) -> list[AnnouncementOutbox]:
+def pending(
+    session: Session, limit: int, *, now: datetime | None = None
+) -> list[AnnouncementOutbox]:
+    # Filter before LIMIT so a future teaser never holds up a later game result.
+    due = func.coalesce(AnnouncementOutbox.payload["teaser_at"].as_integer(), 0)
     stmt = (
         select(AnnouncementOutbox)
         .where(AnnouncementOutbox.posted_at.is_(None), AnnouncementOutbox.attempts < MAX_ATTEMPTS)
+        .where(due <= int((now or datetime.now(UTC)).timestamp()))
         .order_by(AnnouncementOutbox.id)
         .limit(limit)
     )

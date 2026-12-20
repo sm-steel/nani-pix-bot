@@ -75,6 +75,12 @@ def open_season(
     run = registry.get(season.run_id) if season is not None else None
     if season is None or run is None:
         return None
+    if (
+        kind == OutboxKind.SEASON_TEASER
+        and "teaser_at" in row.payload
+        and season.status != SeasonStatus.SCHEDULED
+    ):
+        return None
     if season.status == SeasonStatus.CANCELLED:
         logger.info(
             "skipped {kind} for cancelled season {run_id}",

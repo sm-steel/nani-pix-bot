@@ -58,6 +58,12 @@ def test_teaser_names_the_season_and_its_dates(session) -> None:
     assert isinstance(post.card, SeasonBanner)
 
 
+def test_timed_teaser_is_skipped_when_the_season_has_already_started(session) -> None:
+    row = _row(session, OutboxKind.SEASON_TEASER)
+    row.payload = {**row.payload, "teaser_at": 1}
+    assert announcements.RENDERERS[OutboxKind.SEASON_TEASER](session, row, "EN") is None
+
+
 def test_start_post_states_the_gate_rule(session) -> None:
     post = _render(session, OutboxKind.SEASON_START)
     assert "This season only romance anime can be played." in post.text

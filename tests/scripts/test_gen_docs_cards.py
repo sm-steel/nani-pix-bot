@@ -140,7 +140,7 @@ def test_docs_runs_include_new_year_without_changing_legacy_runs() -> None:
             "newyear",
             "title.one_more_episode",
             None,
-            "26.12 00:00 \u2013 11.01 00:00 (Europe/Moscow)",
+            "21.12 12:00 \u2013 11.01 00:00 (Europe/Moscow)",
         ),
     ]
 

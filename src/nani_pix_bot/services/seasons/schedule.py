@@ -84,7 +84,7 @@ def history(session: Session, limit: int = 10) -> list[SeasonSchedule]:
     return list(session.scalars(stmt))
 
 
-def _queue_teaser(session: Session, row: SeasonSchedule) -> None:
+def _queue_teaser(session: Session, row: SeasonSchedule, teaser_at: datetime | None = None) -> None:
     """Queue the season's teaser, unless one is still waiting to be posted
     (unposted, attempts left): it reads the dates when it posts, so quick
     edits share a single post."""
@@ -100,7 +100,10 @@ def _queue_teaser(session: Session, row: SeasonSchedule) -> None:
             season_id=row.id,
         )
         return
-    outbox.enqueue_season(session, OutboxKind.SEASON_TEASER, row.id)
+    teaser = outbox.enqueue_season(session, OutboxKind.SEASON_TEASER, row.id)
+    if teaser_at is not None:
+        teaser.payload = {**teaser.payload, "teaser_at": int(teaser_at.timestamp())}
+        session.flush()
 
 
 def _check_window(start_at: datetime, end_at: datetime, now: datetime) -> None:
@@ -121,6 +124,7 @@ class ScheduleRequest:
     start_at: datetime
     end_at: datetime
     admin_id: int
+    teaser_at: datetime | None = None
 
 
 def schedule(session: Session, request: ScheduleRequest, now: datetime) -> SeasonSchedule:
@@ -133,6 +137,8 @@ def schedule(session: Session, request: ScheduleRequest, now: datetime) -> Seaso
     if current(session) is not None:
         raise ScheduleRefusedError(Refusal.BUSY)
     _check_window(start_at, end_at, now)
+    if request.teaser_at is not None and request.teaser_at >= start_at:
+        raise ScheduleRefusedError(Refusal.BAD_WINDOW)
     row = SeasonSchedule(
         run_id=run_id,
         start_at=start_at,
@@ -142,7 +148,7 @@ def schedule(session: Session, request: ScheduleRequest, now: datetime) -> Seaso
     )
     session.add(row)
     session.flush()
-    _queue_teaser(session, row)
+    _queue_teaser(session, row, request.teaser_at)
     logger.info(
         "scheduled season {run_id} for {start} to {end}",
         run_id=run_id,

@@ -16,14 +16,13 @@ ADMIN = 7
 
 
 def _schedule(session, **kw):
-    values = {
-        "run_id": "demo_1",
-        "start_at": NOW + timedelta(days=1),
-        "end_at": NOW + timedelta(days=11),
-        "admin_id": ADMIN,
-    }
-    values.update(kw)
-    return schedule.schedule(session, ScheduleRequest(**values), NOW)
+    request = ScheduleRequest(
+        run_id="demo_1",
+        start_at=NOW + timedelta(days=1),
+        end_at=NOW + timedelta(days=11),
+        admin_id=ADMIN,
+    )
+    return schedule.schedule(session, replace(request, **kw), NOW)
 
 
 def _refused(refusal: Refusal):
@@ -138,6 +137,27 @@ def _teasers(session, season_id: int) -> list[AnnouncementOutbox]:
         select(AnnouncementOutbox).where(AnnouncementOutbox.kind == OutboxKind.SEASON_TEASER)
     )
     return [r for r in rows if r.payload["season_id"] == season_id]
+
+
+def test_timed_teaser_waits_without_blocking_other_posts(session) -> None:
+    morning = NOW + timedelta(hours=12)
+    season = _schedule(session, teaser_at=morning)
+    schedule.set_end(session, NOW + timedelta(days=12), NOW)
+    (teaser,) = _teasers(session, season.id)
+    later = outbox.enqueue_unlock(session, 42, None)
+    session.commit()
+    session.expire_all()
+    assert outbox.pending(session, 1, now=morning - timedelta(seconds=1)) == [later]
+    assert outbox.pending(session, 1, now=morning) == [teaser]
+    assert teaser.attempts == 0
+    outbox.mark_posted(session, [teaser.id])
+    assert outbox.pending(session, 10, now=morning) == [later]
+
+
+def test_teaser_must_precede_start(session) -> None:
+    with _refused(Refusal.BAD_WINDOW):
+        _schedule(session, teaser_at=NOW + timedelta(days=1))
+    assert schedule.current(session) is None
 
 
 def test_quick_date_edits_queue_one_teaser(session, log_records) -> None:
