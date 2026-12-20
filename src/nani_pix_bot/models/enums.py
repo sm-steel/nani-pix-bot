@@ -284,6 +284,12 @@ class RevealEffect(enum.Enum):
     CANDLE_SNUFF = "candle_snuff"
     NIGHT_PARADE = "night_parade"
     GASHADOKURO_RISE = "gashadokuro_rise"
+    # New Year transitions are equipped cosmetics.
+    CHANNEL_SWITCH = "channel_switch"
+    FILM_STRIP = "film_strip"
+    PROJECTOR = "projector"
+    MANGA_PANELS = "manga_panels"
+    CURTAIN_CALL = "curtain_call"
 
 
 class RevealStatus(enum.Enum):
@@ -546,6 +552,12 @@ class ItemSource(enum.StrEnum):
     SHOP = "shop"
     GOAL = "goal"  # the 100 Candles group goal: every contributor gets it
     BONES = "bones"  # a completed bone set
+    STORY = "story"
+    ALBUM = "album"
+    GIFT = "gift"
+    FRIENDSHIP = "friendship"
+    TROPHY = "trophy"
+    BOND = "bond"
 
 
 class PreviewKind(enum.StrEnum):

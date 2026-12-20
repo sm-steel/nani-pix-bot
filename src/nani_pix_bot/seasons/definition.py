@@ -12,9 +12,10 @@ from typing import Any, Literal
 
 from nani_pix_bot.models.achievement import KEY_LENGTH as ACHIEVEMENT_KEY_LENGTH
 from nani_pix_bot.models.achievement import PERIOD_KEY_LENGTH
-from nani_pix_bot.models.enums import CosmeticSlot, EventType, Rarity
+from nani_pix_bot.models.enums import CosmeticSlot, EventType, ItemSource, Rarity
 from nani_pix_bot.models.season import OBJECTIVE_KEY_LENGTH
-from nani_pix_bot.seasons import item_validation, mechanics
+from nani_pix_bot.seasons import content, item_validation, mechanics
+from nani_pix_bot.seasons.content import RunContent
 from nani_pix_bot.seasons.mechanics import (
     DEFAULT_EMOJI,
     DEFAULT_PALETTE,
@@ -196,6 +197,12 @@ class Item:
     slot: CosmeticSlot
     look: str
     names: Mapping[str, str]
+    sources: frozenset[ItemSource] | None = None
+
+    @property
+    def grant_sources(self) -> frozenset[ItemSource]:
+        """Allowed acquisition paths, including the administrative grant command."""
+        return frozenset(ItemSource) if self.sources is None else self.sources | {ItemSource.ADMIN}
 
     def name(self, lang: str) -> str:
         return self.names.get(lang) or self.names["EN"]
@@ -259,6 +266,7 @@ class Objective:
 
 
 MAX_RUN_ACHIEVEMENTS = 16
+MAX_CONTENT_RUN_ACHIEVEMENTS = 72
 MAX_RUN_ID_LENGTH = PERIOD_KEY_LENGTH  # the run id is the per-season grant period_key
 
 
@@ -296,7 +304,7 @@ class RunAchievement:
 
 MIN_OBJECTIVES = 4
 MAX_OBJECTIVES = 8
-MAX_SNAPSHOT_OBJECTIVES = 10
+MAX_CONTENT_RUN_OBJECTIVES = 10
 _STAGES = 5
 _KEY_SHAPE = re.compile(r"[a-z0-9_]+")
 
@@ -327,6 +335,7 @@ class SeasonRun:
     omikuji: tuple[OmikujiOutcome, ...] = ()
     bone_set: BoneSet | None = None
     guide_page: str | None = None  # its page in the user's guide, e.g. "yokai-night"
+    content: RunContent | None = None
     draft: bool = False
     participant_fortunes: bool = False
 
@@ -472,9 +481,9 @@ def _objective_problems(objective: Objective) -> list[str]:
 def objective_problems(run: SeasonRun) -> list[str]:
     count = len(run.objectives)
     problems = [p for o in run.objectives for p in _objective_problems(o)]
-    maximum = MAX_SNAPSHOT_OBJECTIVES if run.uses_snapshot_goals else MAX_OBJECTIVES
-    if count and not MIN_OBJECTIVES <= count <= maximum:
-        problems.append(f"objectives: {MIN_OBJECTIVES}..{maximum} per run, got {count}")
+    limit = content.objective_limit(run, MAX_OBJECTIVES, MAX_CONTENT_RUN_OBJECTIVES)
+    if count and not MIN_OBJECTIVES <= count <= limit:
+        problems.append(f"objectives: {MIN_OBJECTIVES}..{limit} per run, got {count}")
     keys = [o.key for o in run.objectives]
     if len(keys) != len(set(keys)):
         problems.append("objectives: a key appears twice")
@@ -511,8 +520,9 @@ def _tier_problems(where: str, achievement: RunAchievement) -> list[str]:
 def achievement_problems(run: SeasonRun) -> list[str]:
     count = len(run.achievements)
     problems = [p for a in run.achievements for p in _achievement_problems(run, a)]
-    if count > MAX_RUN_ACHIEVEMENTS:
-        problems.append(f"achievements: at most {MAX_RUN_ACHIEVEMENTS} per run, got {count}")
+    limit = content.catalogue_limit(run.content, MAX_RUN_ACHIEVEMENTS, MAX_CONTENT_RUN_ACHIEVEMENTS)
+    if count > limit:
+        problems.append(f"achievements: at most {limit} per run, got {count}")
     keys = [a.key for a in run.achievements]
     if len(keys) != len(set(keys)):
         problems.append("achievements: a key appears twice")
@@ -529,4 +539,5 @@ def run_problems(run: SeasonRun) -> list[str]:
         + objective_problems(run)
         + achievement_problems(run)
         + mechanics.problems(run)
+        + content.run_content_problems(run, _pass_item_keys(run))
     )

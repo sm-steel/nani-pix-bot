@@ -23,14 +23,19 @@ class Converted:
     currency: int
 
 
-def convert(session: Session, season: SeasonSchedule, run: SeasonRun) -> Converted:
+def convert(
+    session: Session, season: SeasonSchedule, run: SeasonRun, *, for_update: bool = False
+) -> Converted:
     """Empty every positive 🪙 balance of `season`; `coins // rate` 💠 is paid
     when that is at least 1 (the odd coin is dropped)."""
-    rows = session.scalars(
+    stmt = (
         select(SeasonBalance)
         .where(SeasonBalance.season_id == season.id, SeasonBalance.coins > 0)
         .order_by(SeasonBalance.player_id)
-    ).all()
+    )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    rows = session.scalars(stmt).all()
     total = Converted(0, 0, 0)
     for balance in rows:
         player = session.get(Player, balance.player_id)

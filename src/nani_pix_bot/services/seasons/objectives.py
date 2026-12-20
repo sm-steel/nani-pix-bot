@@ -21,6 +21,7 @@ from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.economy.wallet import LedgerEntry
 from nani_pix_bot.services.events import LoggedEvent, as_utc
 from nani_pix_bot.services.seasons import goals, newyear_progress, season_history, season_pass
+from nani_pix_bot.services.seasons.progress import lock_season
 
 
 def reward_text(objective: Objective, lang: str) -> str:
@@ -155,8 +156,11 @@ def sync_progress(
     session: Session, season: SeasonSchedule, player: Player, progress: Progress
 ) -> list[Objective]:
     """Grant newly reached objectives from authoritative feature progress."""
-    run = registry.get(season.run_id)
-    if run is None or season.status not in season_pass.GRANTING:
+    locked = lock_season(session, season.id)
+    if locked is None or locked.status not in season_pass.GRANTING:
+        return []
+    run = registry.get(locked.run_id)
+    if run is None:
         return []
     pid = player.telegram_user_id
     done = set(

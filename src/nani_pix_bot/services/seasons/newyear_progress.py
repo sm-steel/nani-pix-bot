@@ -1,68 +1,100 @@
 """New Year participation from completed tagged games."""
 
-from sqlalchemy import ColumnElement, and_, or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from nani_pix_bot.models.enums import EventType, GameStatus
-from nani_pix_bot.models.game import Game, bot_hosted_clause
-from nani_pix_bot.models.game_guess import GameGuess
+from nani_pix_bot.models.enums import EventType
+from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonSchedule
+from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons.definition import SnapshotGoalKind
 from nani_pix_bot.services import events, settings
 from nani_pix_bot.services.seasons import season_history
 
 
-def _completed(season_id: int) -> ColumnElement[bool]:
-    return and_(Game.season_id == season_id, Game.status.in_((GameStatus.WON, GameStatus.UNSOLVED)))
-
-
-def _participated(player_id: int) -> ColumnElement[bool]:
-    guessed = (
-        select(GameGuess.id)
-        .where(GameGuess.game_id == Game.id, GameGuess.player_id == player_id)
-        .exists()
-    )
-    return or_(and_(Game.starter_id == player_id, ~bot_hosted_clause()), guessed)
-
-
 def participated(session: Session, season_id: int, player_id: int) -> bool:
-    """Whether the player hosted or guessed in a qualifying game."""
-    completed = select(Game.id).where(_completed(season_id), _participated(player_id))
-    return bool(session.scalar(select(completed.exists())))
+    """Whether the player has a credited participation."""
+    credited = (
+        select(SeasonGameParticipant.game_id)
+        .where(
+            SeasonGameParticipant.season_id == season_id,
+            SeasonGameParticipant.player_id == player_id,
+        )
+        .limit(1)
+    )
+    return session.scalar(credited) is not None
 
 
 def players_in(session: Session, game: Game) -> set[int]:
-    """The distinct human host and guessers to check at settlement."""
-    ids = set(session.scalars(select(GameGuess.player_id).where(GameGuess.game_id == game.id)))
-    if not game.bot_hosted:
-        ids.add(game.starter_id)
+    """Check credited participants and the winner's separate win entitlements."""
+    stmt = (
+        select(SeasonGameParticipant.player_id)
+        .where(
+            SeasonGameParticipant.season_id == game.season_id,
+            SeasonGameParticipant.game_id == game.id,
+        )
+        .with_for_update()
+    )
+    ids = set(session.scalars(stmt))
     if game.winner_id is not None:
         ids.add(game.winner_id)
     return ids
 
 
+def _won_games(session: Session, season_id: int, player_id: int) -> dict[int, str | None]:
+    stmt = (
+        select(Game.id, Game.glitch_key)
+        .join(SeasonGameCompletion, SeasonGameCompletion.game_id == Game.id)
+        .where(
+            SeasonGameCompletion.season_id == season_id,
+            SeasonGameCompletion.first_win_at.is_not(None),
+            Game.winner_id == player_id,
+        )
+    )
+    if events.in_transactional_delivery(session):
+        stmt = stmt.with_for_update()
+    return dict(session.execute(stmt).tuples().all())
+
+
 def game_counts(
     session: Session, season: SeasonSchedule, player_id: int
 ) -> dict[SnapshotGoalKind, int]:
-    """Counts available from gameplay before other New Year features contribute."""
-    stmt = select(Game).where(_completed(season.id), _participated(player_id))
-    games = list(session.scalars(stmt))
+    """Read participation and companion counts from settled game receipts."""
+    stmt = (
+        select(
+            SeasonGameCompletion.completed_at,
+            SeasonGameParticipant.hosted,
+            SeasonGameParticipant.companion_key,
+        )
+        .join(
+            SeasonGameParticipant,
+            (
+                (SeasonGameCompletion.season_id == SeasonGameParticipant.season_id)
+                & (SeasonGameCompletion.game_id == SeasonGameParticipant.game_id)
+            ),
+        )
+        .where(
+            SeasonGameParticipant.season_id == season.id,
+            SeasonGameParticipant.player_id == player_id,
+        )
+    )
+    if events.in_transactional_delivery(session):
+        stmt = stmt.with_for_update()
+    games = session.execute(stmt).all()
     timezone = settings.get_group_timezone(session)
-    days = {events.as_utc(g.ended_at).astimezone(timezone).date() for g in games if g.ended_at}
+    days = {events.as_utc(at).astimezone(timezone).date() for at, _, _ in games}
     history = season_history.for_player(session, season, player_id)
+    wins = _won_games(session, season.id, player_id)
     early = {
         e.game_id
         for e in history.mine(EventType.GAME_WON)
-        if e.data.get("stage") in (1, 2) and not e.data.get("hard_mode")
+        if e.game_id in wins and e.data.get("stage") in (1, 2) and not e.data.get("hard_mode")
     }
-    hosted = sum(g.starter_id == player_id and not g.bot_hosted for g in games)
-    glitch_wins = sum(
-        g.winner_id == player_id and bool(getattr(g, "glitch_key", None)) for g in games
-    )
     return {
         SnapshotGoalKind.COMPLETED_PARTICIPATIONS: len(games),
-        SnapshotGoalKind.COMPLETED_HOSTS: hosted,
+        SnapshotGoalKind.COMPLETED_HOSTS: sum(hosted for _, hosted, _ in games),
         SnapshotGoalKind.EARLY_WINS: len(early),
-        SnapshotGoalKind.GLITCH_WINS: glitch_wins,
+        SnapshotGoalKind.GLITCH_WINS: sum(glitch is not None for glitch in wins.values()),
         SnapshotGoalKind.COMPLETED_DAYS: len(days),
+        SnapshotGoalKind.PET_GAMES: sum(companion is not None for _, _, companion in games),
     }

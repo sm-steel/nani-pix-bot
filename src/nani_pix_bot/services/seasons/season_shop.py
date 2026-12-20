@@ -17,6 +17,7 @@ from nani_pix_bot.services.cosmetics import consumables, inventory
 from nani_pix_bot.services.cosmetics.inventory import ItemGrant
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.economy.wallet import LedgerEntry
+from nani_pix_bot.services.seasons.progress import lock_season
 
 
 class ShopRefusal(StrEnum):
@@ -64,7 +65,7 @@ def _stock_of(
     session: Session, season: SeasonSchedule, run: SeasonRun, player_id: int, offer: ShopOffer
 ) -> Stock:
     item_id = _item_id(run, offer)
-    owned = item_id is not None and inventory.owns(session, player_id, item_id)
+    owned = item_id is not None and inventory.owns(session, player_id, item_id, for_update=True)
     purchases = (
         select(SeasonShopPurchase.id)
         .where(
@@ -130,7 +131,8 @@ def _deliver(
     session: Session, season: SeasonSchedule, run: SeasonRun, pid: int, row: Stock
 ) -> None:
     if row.item_id is not None:
-        inventory.grant(session, pid, ItemGrant(row.item_id, ItemSource.SHOP, season.id))
+        if not inventory.grant(session, pid, ItemGrant(row.item_id, ItemSource.SHOP, season.id)):
+            _refuse(ShopRefusal.OWNED, season, run, offer=row.offer.key)
     else:
         kind = consumable_of(row.offer)
         if kind is None:
@@ -149,8 +151,8 @@ def buy(
     pid = player.telegram_user_id
     selected = Selection(selection) if isinstance(selection, int) else selection
     index = selected.index
-    session.flush()
-    session.refresh(season, with_for_update=True)
+    lock_season(session, season.id)
+    session.get(Player, pid, with_for_update=True)
     before = _check_buyable(session, season, run, pid, index)
     if selected.expected_bought is not None and before.bought != selected.expected_bought:
         _refuse(ShopRefusal.STALE, season, run, index=index)
