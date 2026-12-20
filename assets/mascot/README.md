@@ -29,7 +29,7 @@ diamond-shaped crystal pin; a navy capelet with the same trim and a crystal
 brooch; white blouse, navy pleated skirt, dark tights, navy ankle boots; a
 short wand tipped with a blue diamond crystal.
 
-See the [One More Episode club references](club/README.md) for the seasonal cast.
+See the One More Episode [club](club/README.md) and [companion](companions/README.md) references for the seasonal cast.
 
 ## Costumes
 

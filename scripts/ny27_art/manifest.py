@@ -20,6 +20,8 @@ class ImageJob:
     prompt: str
     size: str
     references: tuple[Path, ...] = ()
+    runtime_size: int | None = None
+    accessory_pivot: tuple[int, int] | None = None
 
 
 def load_prompts(path: Path) -> dict:
