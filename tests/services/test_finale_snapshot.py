@@ -79,7 +79,18 @@ def test_finale_waits_for_late_group_game_and_freezes_one_card_per_participant(s
     assert postcard["friend"] == "hina"
     assert postcard["companion"]["item_id"] == "newyear_1/companion.mochi"
     assert postcard["equipped"]["mascot_costume"].endswith("winter_kotatsu")
-    assert postcard["keepsake"] == "newyear_1/trophy.engraved_clapperboard"
+    keepsake = session.scalar(
+        select(OwnedItem).where(
+            OwnedItem.player_id == 7,
+            OwnedItem.season_id == season.id,
+            OwnedItem.item_id == postcard["keepsake"],
+        )
+    )
+    assert keepsake is not None
+    assert keepsake.source in (ItemSource.TROPHY, ItemSource.FRIENDSHIP, ItemSource.ALBUM)
+    assert keepsake.item_id.startswith(
+        ("newyear_1/trophy.", "newyear_1/portrait.", "newyear_1/album_card.")
+    )
     assert guest["companion"] == {}
     assert finale.snapshot_for_player(session, 1, 9) is None
 

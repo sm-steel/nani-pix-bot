@@ -35,7 +35,14 @@ class GiftReward:
     @property
     def item_id(self) -> str:
         """Historical inventory id for this reward."""
-        return f"{RUN_ID}/{_SLOTS[self.category].value}.gift_{self.key}"
+        key = self.key if self.category == "pet_accessory" else f"gift_{self.key}"
+        return f"{RUN_ID}/{_SLOTS[self.category].value}.{key}"
+
+    @property
+    def asset_key(self) -> str:
+        """Resolve the seasonal art used by the registered item."""
+        folder = "companions/accessories" if self.category == "pet_accessory" else "gifts"
+        return f"{folder}/{self.key}.png"
 
 
 GIFT_REWARDS = (
@@ -64,7 +71,7 @@ def gift_items() -> tuple[Item, ...]:
         Item(
             reward.item_id.split("/", 1)[1],
             _SLOTS[reward.category],
-            _LOOKS.get(reward.key, f"gifts/{reward.key}.png"),
+            _LOOKS.get(reward.key, reward.asset_key),
             {lang: t(f"gifts.prize.{reward.key}", lang) for lang in ("EN", "RU")},
             frozenset({ItemSource.GIFT}),
         )

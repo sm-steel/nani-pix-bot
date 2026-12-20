@@ -3,6 +3,7 @@ from io import BytesIO
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from alembic import command
 from PIL import Image
 from sqlalchemy import select
 from telegram import Message
@@ -10,6 +11,7 @@ from telegram.constants import ChatMemberStatus, ChatType
 
 from nani_pix_bot import app
 from nani_pix_bot.commands import finale_archive, newyear_archive, trophies
+from nani_pix_bot.db import make_session_factory
 from nani_pix_bot.jobs import season_posts
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.bot_settings import BotSettings
@@ -36,6 +38,7 @@ from nani_pix_bot.services.events import to_event
 from nani_pix_bot.services.ny27_cabinet import cabinet
 from nani_pix_bot.services.ny27_social import companions, friendship
 from nani_pix_bot.services.seasons import consumer, dispatch, finale, lifecycle, story_store
+from tests.models.test_season_progress_mariadb import mariadb as mariadb
 from tests.test_app import _config
 
 START = datetime(2026, 12, 25, 21, tzinfo=UTC)
@@ -74,10 +77,7 @@ def _play(session, season, when):
     consumer.on_event(session, event, transactional=True)
 
 
-@pytest.fixture
-async def finished_run(session_factory, monkeypatch):
-    monkeypatch.setattr(dispatch, "_handlers", {})
-    application = app.build_application(_config())
+def _finish_run(session_factory):
     with session_factory() as session:
         season = SeasonSchedule(
             id=1,
@@ -98,12 +98,22 @@ async def finished_run(session_factory, monkeypatch):
         lifecycle.advance(session, START)
         _play(session, season, START + timedelta(hours=1))
         assert companions.equip(session, 7, "mochi")
+        accessory = inventory.ItemGrant("newyear_1/pet_accessory.scarf", ItemSource.GIFT, season.id)
+        inventory.grant(session, 7, accessory)
+        assert companions.set_look(session, 7, "scarf", special=False)
         inventory.grant(session, 7, inventory.ItemGrant(_COSTUME, ItemSource.ADMIN, season.id))
         inventory.equip(session, 7, _COSTUME)
         session.get_one(SeasonPass, (1, 7)).premium_claimed = 10
         _play(session, season, END + timedelta(minutes=10))
         assert season.status == SeasonStatus.ENDED
         session.commit()
+
+
+@pytest.fixture
+async def finished_run(session_factory, monkeypatch):
+    monkeypatch.setattr(dispatch, "_handlers", {})
+    application = app.build_application(_config())
+    _finish_run(session_factory)
     await application.bot_data["search_client"].aclose()
     restarted = app.build_application(_config())
     yield restarted
@@ -190,6 +200,7 @@ async def test_postcard_replays_real_frozen_assets_and_group_recap_keeps_them_pr
         assert story_store.owned_cards(session, 1, 7)
         assert any(data["keepsake"].endswith(trophy.key) for trophy in cabinet(session, 7))
         assert data["companion"]["item_id"] == "newyear_1/companion.mochi"
+        assert data["companion"]["accessory"] == "scarf"
         assert data["equipped"]["mascot_costume"] == _COSTUME
         assert data["seal_plus"]
         art = _art(data)
@@ -227,3 +238,35 @@ async def test_postcard_replays_real_frozen_assets_and_group_recap_keeps_them_pr
     await finale_archive.archive_callback(update, context)
     assert message.reply_photo.await_args.kwargs == first
     assert "Private host" in first["caption"]
+
+
+async def test_mariadb_replays_the_real_finale_after_restart(mariadb, monkeypatch):
+    engine, migration = mariadb
+    command.upgrade(migration, "head")
+    session_factory = make_session_factory(engine)
+    monkeypatch.setattr(dispatch, "_handlers", {})
+    starter = app.build_application(_config())
+    try:
+        _finish_run(session_factory)
+    finally:
+        await starter.bot_data["search_client"].aclose()
+
+    with session_factory() as session:
+        postcard = finale.snapshot_for_player(session, 1, 7)
+        assert postcard is not None
+        counts = tuple(postcard[key] for key in ("played", "hosted", "won"))
+        assert counts == (2, 2, 0)
+        assert all(type(count) is int for count in counts)
+        assert session.get(SeasonSnapshot, (1, "clubroom", "final")) is not None
+        assert story_store.owned_cards(session, 1, 7)
+
+    restarted = app.build_application(_config())
+    try:
+        update, context, message = _request(restarted, session_factory)
+        for view in ("postcard", "clubroom"):
+            message.reply_photo.reset_mock()
+            update.callback_query.data = f"nyf:7:1:{view}"
+            await finale_archive.archive_callback(update, context)
+            message.reply_photo.assert_awaited_once()
+    finally:
+        await restarted.bot_data["search_client"].aclose()
