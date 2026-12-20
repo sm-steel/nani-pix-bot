@@ -1,0 +1,5 @@
+Draw one original anime Telegram sticker as isolated RGBA art on a fully transparent canvas. Match the attached canonical reference art for every character, outfit and companion. Preserve faces, hair, eye colors, palette and signature accessories. Use the lineup for relative heights and proportions. Show only the described cast and props.
+
+Compose a single compact shape with clear negative space between important gestures and props. Keep generous empty margin on every side. Exaggerate the expression enough to read at chat size. Use clean linework, solid colors and simple cel shading. Follow the scene's lighting with amber interiors, indigo night, CRT glow or peach dawn as appropriate. Limit atmosphere to a few tightly grouped accents. Keep hands anatomically clear and faces unobstructed.
+
+Render the character and scene art with clean alpha edges. Leave the external white outline and drop shadow for local production. Omit text, numerals, lettering, branding, borders, a background wash and any floor or wall outside the described subject.
