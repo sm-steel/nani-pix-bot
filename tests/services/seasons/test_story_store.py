@@ -6,11 +6,18 @@ from sqlalchemy import select
 
 from nani_pix_bot.models import event_log
 from nani_pix_bot.models.announcement import AnnouncementOutbox
-from nani_pix_bot.models.enums import EventType, GameStatus, OutboxKind, PixelStage, SeasonStatus
+from nani_pix_bot.models.enums import (
+    EventType,
+    GameStatus,
+    OutboxKind,
+    PixelStage,
+    SeasonStatus,
+    XpSource,
+)
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.player import Player
-from nani_pix_bot.models.season import SeasonBalance, SeasonSchedule
+from nani_pix_bot.models.season import SeasonBalance, SeasonSchedule, SeasonXp
 from nani_pix_bot.models.season_progress import PlayerProgress, SeasonSnapshot
 from nani_pix_bot.seasons.newyear_glitches import GlitchKey
 from nani_pix_bot.seasons.newyear_story import REWARD_ITEMS
@@ -203,13 +210,29 @@ def test_run_catalogue_separates_story_cards_from_natural_rewards():
 
 
 def test_only_the_owner_can_display_an_earned_card(session, season, story_dispatch):
-    pytest.importorskip("nani_pix_bot.services.rooms.store")
     _game(session, season, START)
     assert not story_room.display_card(session, season.id, 1, 2, 1)
     assert not story_room.display_card(session, season.id, 1, 1, 7)
     assert story_room.display_card(session, season.id, 1, 1, 1)
     room = session.get_one(PlayerProgress, (1, "room", "personal"))
     assert room.data["placements"]["poster_1"] == story_store.card_id(1)
+
+
+def test_first_album_display_awards_move_in_once(session, season, story_dispatch):
+    _game(session, season, START)
+    assert "move_in" not in objectives.done_keys(session, season.id, 1)
+
+    assert story_room.display_card(session, season.id, 1, 1, 1)
+    assert "move_in" in objectives.done_keys(session, season.id, 1)
+    assert story_room.display_card(session, season.id, 1, 1, 2)
+
+    awarded = select(SeasonXp.amount).where(
+        SeasonXp.season_id == season.id,
+        SeasonXp.player_id == 1,
+        SeasonXp.source == XpSource.OBJECTIVE,
+        SeasonXp.game_id.is_(None),
+    )
+    assert session.scalars(awarded).all() == [20]
 
 
 def test_clock_fires_at_the_group_local_gates_without_a_game(session, season):
