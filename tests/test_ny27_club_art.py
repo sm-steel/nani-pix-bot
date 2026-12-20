@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 from scripts.ny27_art import __main__ as workflow
 from scripts.ny27_art import platform
 from scripts.ny27_art.manifest import CLUB, MODEL, NANI, ImageJob, club_jobs
+from scripts.ny27_art.registration import clean_alpha
 from scripts.ny27_art.review import candidate_path, contact_sheet, validated_png
 
 
@@ -36,6 +37,24 @@ def test_club_asset_contract():
     moods = ("joy", "confusion", "frustration", "affection", "fatigue", "surprise", "sadness")
     for job in (job for job in jobs if job.output.stem == "expressions"):
         assert all(mood in job.prompt for mood in moods)
+
+
+@pytest.mark.parametrize("opacity", [5, 6, 255])
+def test_export_removes_only_faint_border_noise(opacity):
+    job = ImageJob("club/test", Path("test.png"), "original art", "256x256")
+    with Image.open(BytesIO(_png((256, 256)))) as source:
+        source.putpixel((0, 10), (40, 50, 60, opacity))
+        source.putpixel((1, 10), (40, 50, 60, 4))
+        stream = BytesIO()
+        source.save(stream, format="PNG")
+    original = stream.getvalue()
+    with pytest.raises(ValueError, match="touching"):
+        validated_png(job, original)
+    if opacity > 5:
+        assert clean_alpha(original) == original
+    else:
+        result = validated_png(job, clean_alpha(original))
+        assert result.getpixel((1, 10)) == (40, 50, 60, 4)
 
 
 def test_generate_requires_approved_reference(tmp_path, monkeypatch):

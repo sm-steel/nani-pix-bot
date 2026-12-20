@@ -7,7 +7,7 @@ import sys
 from .companions import companion_jobs
 from .manifest import ROOT, ImageJob, club_jobs
 from .platform import generate, image_fields
-from .registration import export_png
+from .registration import clean_alpha, export_png
 from .review import candidate_path, contact_sheet, save_new, validated_png
 
 
@@ -18,14 +18,14 @@ def _generate(job: ImageJob) -> None:
     for reference in job.references:
         if not (ROOT / reference).is_file():
             raise ValueError(f"{job.key} requires {reference.as_posix()}")
-    data = generate(job, ROOT)
+    data = clean_alpha(generate(job, ROOT))
     validated_png(job, data)
     save_new(pending, data)
     print(pending.relative_to(ROOT).as_posix())
 
 
 def _approve(job: ImageJob, anchor: tuple[int, int] | None = None) -> None:
-    data = (ROOT / candidate_path(job)).read_bytes()
+    data = clean_alpha((ROOT / candidate_path(job)).read_bytes())
     save_new(ROOT / job.output, export_png(job, data, anchor))
     print(job.output.as_posix())
 
