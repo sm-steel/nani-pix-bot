@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
-from nani_pix_bot.models.enums import OutboxKind
+from nani_pix_bot.models.enums import OutboxKind, SeasonStatus
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
@@ -93,7 +93,12 @@ def due_posts(
     start, end = found
     start_queued = _queued(session, row, OutboxKind.EVENT_DAY_START)
     due: list[OutboxKind] = []
-    if start <= now < end and not start_queued:
+    if (
+        row.status == SeasonStatus.ACTIVE
+        and start <= now < min(end, as_utc(row.end_at))
+        and not start_queued
+        and not finalizing
+    ):
         due.append(OutboxKind.EVENT_DAY_START)
     if (
         (now >= end or finalizing)
