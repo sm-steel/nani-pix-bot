@@ -3,7 +3,7 @@ events (season_history.py) that pay Season XP and 🪙 once reached."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from loguru import logger
 from sqlalchemy import select
@@ -20,6 +20,9 @@ from nani_pix_bot.services.achievements import outbox
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.economy.wallet import LedgerEntry
 from nani_pix_bot.services.events import LoggedEvent, as_utc
+from nani_pix_bot.services.ny27_cabinet import award_progress
+from nani_pix_bot.services.ny27_gifts import RUN_ID as NEW_YEAR_RUN_ID
+from nani_pix_bot.services.ny27_trophies import TrophyProgress
 from nani_pix_bot.services.seasons import goals, newyear_progress, season_history, season_pass
 from nani_pix_bot.services.seasons.progress import lock_season
 
@@ -140,7 +143,17 @@ def _award(session: Session, found: _Open, reached: list[Objective]) -> list[Obj
     for objective in reached:
         _complete(session, found, objective)
     if reached:
-        season_pass.sync(session, found.season, found.run, found.player.telegram_user_id)
+        player_id = found.player.telegram_user_id
+        season_pass.sync(session, found.season, found.run, player_id)
+        if found.run.run_id == NEW_YEAR_RUN_ID:
+            count = len(done_keys(session, found.season.id, player_id))
+            award_progress(
+                session,
+                found.season,
+                player_id,
+                TrophyProgress(objectives=count),
+                datetime.now(UTC),
+            )
     return reached
 
 

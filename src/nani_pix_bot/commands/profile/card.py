@@ -17,13 +17,17 @@ from nani_pix_bot.services.cosmetics import flair, profile
 def _caption(view: profile.ProfileView, headline: str, lang: str) -> str:
     if view.title:
         headline = f"{headline} · {view.title}"
-    return i18n.t(
+    caption = i18n.t(
         "profile.caption",
         lang,
         headline=headline,
         seasons=view.seasons_played,
         owned=view.cosmetics_owned,
     )
+    if view.trophy:
+        name = i18n.t(f"trophies.name.{view.trophy}", lang)
+        return f"{caption}\n{i18n.t('trophies.pin', lang, trophy=name)}"
+    return caption
 
 
 def load(session: Session, player_id: int, lang: str) -> tuple[profile.ProfileView, str]:
