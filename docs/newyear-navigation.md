@@ -13,6 +13,6 @@ This list covers the Telegram entry points and locale checks for the New Year ru
 
 - Keep `season_navigation.register` as the command registration for these nine commands and retain feature startup registration for event consumers. Include each callback pattern once.
 - Keep the album, visuals, room, gift, trophy and social item providers in `seasons.registry`. The declared run catalog takes precedence for IDs it already supplies.
-- Verify the story rewards `title.all_nighter`, `name_flair.popcorn`, `title.collector` and `mascot_costume.first_sunrise` resolve in the merged catalog. Verify finale postcard retrieval and its closing lifecycle when the Wrapped feature is integrated.
+- Verify the story rewards `title.all_nighter`, `name_flair.popcorn`, `title.collector` and `mascot_costume.first_sunrise` resolve in the merged catalog. Walk the finale archive after the story, social, trophies and room destinations are integrated.
 - Merge the feature locale entries under their original keys. Use the shared `commands.*` descriptions and keep a single `cosmetics.slot.pet_accessory` pair from core. Run the i18n and command table tests on the merged locales.
 - Walk the destinations in EN and RU with owner, visitor and nonmember accounts. Verify archived state, expired buttons, long names, gift and card ownership, and hidden achievement details.

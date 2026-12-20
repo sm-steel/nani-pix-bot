@@ -57,7 +57,7 @@ def _hours(prank: Hex) -> int:
 def caption(draw: Draw, name: str, lang: str) -> str:
     """The slip's lines: the outcome, then what it paid, gave and did to `name`."""
     outcome = draw.outcome
-    lines = [i18n.t(f"omikuji.slip.{outcome.kind.value}", lang, name=name)]
+    lines = [_fortune_text(draw, "slip", name, lang)]
     if outcome.coins > 0:
         lines.append(i18n.t("omikuji.coins", lang, coins=outcome.coins))
     if outcome.consumable is not None:
@@ -67,16 +67,35 @@ def caption(draw: Draw, name: str, lang: str) -> str:
         lines.append(i18n.t(f"omikuji.prank.{draw.prank.kind}", lang, hours=hours))
     if draw.spared:
         lines.append(i18n.t("omikuji.prank_spared", lang))
+    if draw.run.participant_fortunes:
+        if draw.next_draw is None:
+            lines.append(i18n.t("newyear.omikuji.last", lang))
+        else:
+            lines.append(
+                i18n.t(
+                    "newyear.omikuji.next",
+                    lang,
+                    date=draw.next_draw.strftime("%d.%m"),
+                    timezone=draw.next_draw.tzname(),
+                )
+            )
     return "\n".join(lines)
 
 
 def card_title(draw: Draw, name: str, lang: str) -> str:
-    return i18n.t(f"omikuji.card_title.{draw.outcome.kind.value}", lang, name=name)
+    return _fortune_text(draw, "card_title", name, lang)
+
+
+def _fortune_text(draw: Draw, section: str, name: str, lang: str) -> str:
+    prefix = "newyear.omikuji" if draw.run.participant_fortunes else "omikuji"
+    return i18n.t(f"{prefix}.{section}.{draw.outcome.kind.value}", lang, name=name)
 
 
 def _gift_detail(draw: Draw, name: str, lang: str) -> str:
     """What a slip without a prank gave: coins, a charm, both, or nothing."""
     coins, consumable = draw.outcome.coins, draw.outcome.consumable
+    if draw.run.participant_fortunes and coins == 0 and consumable is None:
+        return i18n.t("newyear.omikuji.card_detail.sleepy", lang)
     if consumable is None:
         key = "omikuji.card_detail.coins" if coins > 0 else "omikuji.card_detail.nothing"
         return i18n.t(key, lang, coins=coins, name=name)
