@@ -133,7 +133,10 @@ GIFTS = {
     "hina_postcard": "Hina leans over a peach postcard with an energetic bent elbow and star seal.",
     "rei_postcard": "Rei writes quietly beside a cool indigo window and one cup of tea.",
     "souta_postcard": "Souta writes at a repair bench, beside a neatly coiled wire and task lamp.",
-    "ribbon": "A short arcing amber satin ribbon with wide curled ends for a tiny name flair.",
+    "ribbon": (
+        "A short arcing amber satin ribbon with wide curled ends. The ribbon is the entire "
+        "artwork. Leave the space above it empty. Exclude people, faces, hands and portraits."
+    ),
     "candy": "A single peach-and-cream spiral sweet in a clear wrapper with indigo twisted ends.",
     "surprise": "A coral reaction burst with three rising amber rays and an open circular center.",
     "gratitude": "An ivory envelope with a peach heart seal and two small mint light accents.",
@@ -155,7 +158,11 @@ SHOP = {
     "mikan": ("leaf_crown", "A short crown of three waxy citrus leaves with rounded copper tips."),
     "yuki": ("mittens", "Two tiny navy mittens with mint cuffs suspended from an ivory cord."),
     "glitch": ("visor", "A stepped mint CRT visor with a thick purple brow edge and cyan lens."),
-    "kotatsu": ("cape", "A short cinnabar cape hanging off the near shoulder with an amber clasp."),
+    "kotatsu": (
+        "cape",
+        "One short flat cinnabar shoulder cape with an amber clasp and a cream hem. "
+        "Show only the draped garment. Exclude a hood, horns, a head and all anatomy.",
+    ),
     "hoshi": (
         "halo",
         "A luminous slim amber elliptical halo suspended between and above the ears.",
