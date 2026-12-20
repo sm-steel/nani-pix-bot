@@ -78,3 +78,12 @@ def test_master_and_portrait_exports():
         assert result.mode == "RGBA"
     with pytest.raises(ValueError, match="does not use a registration anchor"):
         export_png(portrait, original, (432, 324))
+
+
+def test_common_scale_keeps_companion_crown_at_the_registration_point():
+    job = companion_jobs()[6]
+    with Image.open(BytesIO(export_png(job, _candidate(), (432, 324), 0.75))) as result:
+        assert result.size == (512, 512)
+        assert result.getpixel(ACCESSORY_PIVOT) == (0, 0, 255, 255)
+    with pytest.raises(ValueError, match="registration scale"):
+        export_png(job, _candidate(), (432, 324), 1.1)
