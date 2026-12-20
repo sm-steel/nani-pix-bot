@@ -15,4 +15,4 @@ mise exec -- uv run --locked python -m scripts.ny27_art approve club/hina/master
 
 Generate and review the three masters first. Inspect the candidate PNGs at full size and `.ny27-art/club-contact.png` on both backgrounds before approving each image. Check faces, hands, silhouettes, colors, prop placement, relative heights, transparency and separation. Remove a rejected candidate from the ignored `.ny27-art/candidates/` directory before regenerating its key.
 
-Generate each turnaround, expression panel and palette from its approved master. Generate the lineup with all three approved masters and both Nani Pix references. Commit the 13 approved PNGs and retain a completed contact sheet locally as review evidence. Use the lineup alongside the relevant individual references in later group scenes.
+Generate each turnaround, expression panel and palette from its approved master. Generate the lineup with all three approved masters and both Nani Pix references. Review the [contact sheet](contact-sheet.webp) with the 13 approved PNGs. Use the lineup alongside the relevant individual references in later group scenes.
