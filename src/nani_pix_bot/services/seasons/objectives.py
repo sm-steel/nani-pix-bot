@@ -14,7 +14,8 @@ from nani_pix_bot.models.season import SeasonObjective, SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import Objective, SeasonRun
 from nani_pix_bot.services import i18n, players
-from nani_pix_bot.services.achievements import outbox
+from nani_pix_bot.services.achievements import newyear, newyear_actions, outbox
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.economy.wallet import LedgerEntry
 from nani_pix_bot.services.events import LoggedEvent, as_utc
@@ -73,6 +74,11 @@ def _complete(session: Session, found: _Open, objective: Objective) -> None:
         wallet.credit(session, player, objective.coins, entry)
     outbox.enqueue_objective(session, season.id, pid, objective.key)
     session.flush()
+    if season.run_id == RUN_ID:
+        action = newyear.Action(season.id, "objective", f"{pid}/{objective.key}", found.game_id)
+        newyear.record_action(
+            session, action, {pid: newyear_actions.objectives(done_keys(session, season.id, pid))}
+        )
     logger.info(
         "{player} completed the season objective {objective} (+{xp} XP, +{coins} 🪙)",
         player=players.describe_player_id(session, pid),

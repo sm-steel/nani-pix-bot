@@ -10,14 +10,14 @@ from sqlalchemy.orm import Session
 from nani_pix_bot.models.achievement import AchievementGrant
 from nani_pix_bot.models.enums import SeasonStatus
 from nani_pix_bot.models.game import Game
-from nani_pix_bot.models.newyear_achievement import NewYearAchievementAction
 from nani_pix_bot.models.season import SeasonSchedule
+from nani_pix_bot.models.season_progress import SeasonSnapshot
 from nani_pix_bot.services.achievements import engine, newyear_actions, newyear_progress
 from nani_pix_bot.services.achievements.definitions import reached
 from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID, SLOTS
 from nani_pix_bot.services.achievements.newyear_progress import PlayerEvidence
 from nani_pix_bot.services.events import LoggedEvent, as_utc
-from nani_pix_bot.services.seasons import schedule
+from nani_pix_bot.services.seasons import progress, schedule
 
 Source = Literal[
     "game",
@@ -48,6 +48,8 @@ class Action:
 
 
 _AFTER_CLOSE = frozenset({"game", "gift_open", "gift_equip"})
+_ACTION = "achievement_action"
+_CORRECTION = "achievement_correction"
 
 
 def period_key(season_id: int) -> str:
@@ -100,15 +102,22 @@ def grants_for(session: Session, season_id: int, player_id: int) -> list[Achieve
     )
 
 
-def _evidence(season_id: int):
-    return select(NewYearAchievementAction.game_ordinal, NewYearAchievementAction.evidence).where(
-        NewYearAchievementAction.season_id == season_id
+def _evidence(session: Session, season_id: int, *, lock: bool = False):
+    stmt = (
+        select(SeasonSnapshot)
+        .where(
+            SeasonSnapshot.season_id == season_id, SeasonSnapshot.kind.in_((_ACTION, _CORRECTION))
+        )
+        .order_by(SeasonSnapshot.kind)
     )
+    rows = session.scalars(stmt.with_for_update() if lock else stmt)
+    saved = {row.key: (row.data["ordinal"], row.data["players"]) for row in rows}
+    return saved.values()
 
 
 def progress_for(session: Session, season_id: int, player_id: int) -> dict[str, int]:
     """Read the player's threshold values from one schedule, including after close."""
-    rows = session.execute(_evidence(season_id)).tuples()
+    rows = _evidence(session, season_id)
     return newyear_progress.values(rows, {player_id}).get(player_id, {})
 
 
@@ -117,7 +126,7 @@ def _award_requests(
 ) -> list[engine.GrantRequest]:
     key = period_key(action.season_id)
     values = newyear_progress.values(
-        session.execute(_evidence(action.season_id).with_for_update()).tuples(),
+        _evidence(session, action.season_id, lock=True),
         changed_players,
     )
     held = _scoped_grants(action.season_id).where(AchievementGrant.player_id.in_(values))
@@ -134,6 +143,24 @@ def _award_requests(
     ]
 
 
+def _save_action(session: Session, action: Action, evidence: PlayerEvidence) -> bool:
+    origin = _action_key(action)
+    payload = {
+        "ordinal": action.game_ordinal,
+        "players": {str(player_id): facts for player_id, facts in evidence.items()},
+    }
+    if progress.snapshot(session, action.season_id, _ACTION, origin, payload):
+        return True
+    if action.source != "game":
+        return False
+    first = session.get_one(
+        SeasonSnapshot, (action.season_id, _ACTION, origin), with_for_update=True
+    )
+    return first.data != payload and progress.snapshot(
+        session, action.season_id, _CORRECTION, origin, payload
+    )
+
+
 def record_action(
     session: Session, action: Action, evidence: PlayerEvidence
 ) -> list[AchievementGrant]:
@@ -141,25 +168,8 @@ def record_action(
     season = session.get(
         SeasonSchedule, action.season_id, populate_existing=True, with_for_update=True
     )
-    if not _eligible(session, season, action):
+    if not _eligible(session, season, action) or not _save_action(session, action, evidence):
         return []
-    origin = _action_key(action)
-    row = session.get(NewYearAchievementAction, (action.season_id, origin), with_for_update=True)
-    payload = {str(player_id): facts for player_id, facts in evidence.items()}
-    if row is None:
-        session.add(
-            NewYearAchievementAction(
-                season_id=action.season_id,
-                origin=origin,
-                game_ordinal=action.game_ordinal,
-                evidence=payload,
-            )
-        )
-    elif action.source == "game" and row.evidence != payload:
-        row.evidence = payload
-    else:
-        return []
-    session.flush()
     changed = None if action.game_ordinal in (80, 150) else set(evidence)
     with engine.digest(session, action.game_id):
         grants = [
@@ -167,7 +177,7 @@ def record_action(
         ]
     logger.debug(
         "recorded New Year achievement progress for {origin}",
-        origin=origin,
+        origin=_action_key(action),
         season_id=action.season_id,
         game_id=action.game_id,
         unlocks=len(grants),

@@ -1,7 +1,7 @@
 """Evaluates achievements as events arrive (spec §3). Telegram-free."""
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 
 from loguru import logger
@@ -71,9 +71,10 @@ def _pay(session: Session, row: AchievementGrant) -> None:
 
 
 @contextmanager
-def digest(session: Session, game_id: int | None) -> Iterator[None]:
+def digest(session: Session, game_id: int | None, *, independent: bool = False) -> Iterator[None]:
     """Queue this action's grants and wallet cascades as one digest."""
-    if _COLLECTED in session.info:
+    outer = session.info.get(_COLLECTED)
+    if outer is not None and not independent:
         yield
         return
     grants: list[AchievementGrant] = []
@@ -81,7 +82,10 @@ def digest(session: Session, game_id: int | None) -> Iterator[None]:
     try:
         yield
     finally:
-        session.info.pop(_COLLECTED)
+        if outer is None:
+            session.info.pop(_COLLECTED)
+        else:
+            session.info[_COLLECTED] = outer
     outbox.enqueue_newyear_unlocks(
         session, [grant.id for grant in grants if inspect(grant).persistent], game_id
     )
@@ -209,18 +213,19 @@ def _newyear_end(session: Session, event: LoggedEvent) -> bool:
     return season is not None and season.run_id == RUN_ID
 
 
+def game_digest(session: Session, event: LoggedEvent):
+    """Keep pass, objective and legacy unlocks with the originating game."""
+    return digest(session, event.game_id) if _newyear_end(session, event) else nullcontext()
+
+
 def on_event(session: Session, event: LoggedEvent) -> list[AchievementGrant]:
     """Evaluate the ordinary catalogue, batching unlocks at New Year game ends."""
     if _newyear_end(session, event):
         with digest(session, event.game_id):
             return _evaluate_event(session, event)
-    if (
-        event.event_type is EventType.CURRENCY_MOVED
-        and event.data.get("reason") == CurrencyReason.TIP
-    ):
-        from nani_pix_bot.services.achievements import newyear
+    from nani_pix_bot.services.achievements import newyear, newyear_events
 
-        if tip := newyear.tip_action(session, event):
-            with digest(session, None):
-                return _evaluate_event(session, event) + newyear.record_action(session, *tip)
+    if action := newyear_events.for_logged_event(session, event):
+        with digest(session, None):
+            return _evaluate_event(session, event) + newyear.record_action(session, *action)
     return _evaluate_event(session, event)

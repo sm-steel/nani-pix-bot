@@ -88,6 +88,7 @@ from nani_pix_bot.jobs.timers import rearm_pending_timeouts
 from nani_pix_bot.logging_config import setup_logging
 from nani_pix_bot.models.enums import Provider
 from nani_pix_bot.services import settings
+from nani_pix_bot.services.achievements import newyear_games
 from nani_pix_bot.services.version import installed_version
 
 # python-telegram-bot's ApplicationBuilder defaults this to 1 (general
@@ -184,6 +185,7 @@ def _run_jobs_however_late(job_queue: JobQueue | None) -> None:
 
 
 def build_application(config: Config) -> Application:
+    newyear_games.register()
     builder = ApplicationBuilder().token(config.bot_token)
     builder = builder.get_updates_connection_pool_size(GET_UPDATES_CONNECTION_POOL_SIZE)
     if config.telegram_proxy_url:

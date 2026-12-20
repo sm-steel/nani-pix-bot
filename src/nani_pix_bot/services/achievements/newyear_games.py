@@ -12,10 +12,13 @@ from nani_pix_bot.models.achievement import AchievementGrant
 from nani_pix_bot.models.enums import EventType, GameStatus
 from nani_pix_bot.models.event_log import EventLog
 from nani_pix_bot.models.game import Game
+from nani_pix_bot.models.season_progress import SeasonGameParticipant
 from nani_pix_bot.services import settings
 from nani_pix_bot.services.achievements.newyear import Action, record_action
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.achievements.newyear_progress import Evidence, distinct
 from nani_pix_bot.services.events import LoggedEvent, as_utc
+from nani_pix_bot.services.seasons import dispatch
 
 __all__ = ["handler_for"]
 
@@ -78,6 +81,21 @@ def handler_for(
         )
 
     return handle
+
+
+def _participants(session: Session, season_id: int, game_id: int) -> Iterable[Participant]:
+    stmt = select(SeasonGameParticipant).where(
+        SeasonGameParticipant.season_id == season_id, SeasonGameParticipant.game_id == game_id
+    )
+    return session.scalars(stmt.with_for_update())
+
+
+_core_handler = handler_for(_participants, lambda game: game.glitch_key)
+
+
+def register() -> None:
+    """Subscribe once to the transactional New Year completion signal."""
+    dispatch.register(RUN_ID, _core_handler)
 
 
 @dataclass(frozen=True)

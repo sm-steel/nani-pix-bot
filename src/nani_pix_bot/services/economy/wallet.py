@@ -101,7 +101,10 @@ class InsufficientCurrencyError(Exception):
 
 
 def _season_balance(session: Session, season_id: int, player_id: int) -> SeasonBalance:
-    row = session.get(SeasonBalance, (season_id, player_id))
+    locked = events.in_transactional_delivery(session)
+    row = session.get(
+        SeasonBalance, (season_id, player_id), with_for_update=locked, populate_existing=locked
+    )
     if row is None:
         row = SeasonBalance(season_id=season_id, player_id=player_id, coins=0)
         session.add(row)

@@ -137,6 +137,7 @@ def draw(session: Session, player: Player, now: datetime, rng: random.Random = _
         session,
         EventType.OMIKUJI_DRAWN,
         events.Involved(actor_id=player.telegram_user_id),
+        local_date=day.isoformat(),
         **fields,
     )
     logger.info("drew omikuji {outcome}", **fields)
