@@ -12,7 +12,16 @@ from PIL import Image, ImageOps
 from .manifest import ROOT, ImageJob
 from .platform import generate
 from .review import candidate_path, save_new
-from .roomart_manifest import CANVAS, SHEETS, WALL_END, Box, request_manifest, room_jobs, room_path
+from .roomart_manifest import (
+    CANVAS,
+    SHEETS,
+    WALL_END,
+    Box,
+    furniture_bounds,
+    request_manifest,
+    room_jobs,
+    room_path,
+)
 from .roomart_review import review_art
 
 
@@ -97,7 +106,7 @@ def _export_sheet(source: Image.Image, slot: str) -> dict[Path, bytes]:
     if any(cell.getchannel("A").getbbox() for cell in cells[len(sheet.pieces) :]):
         raise ValueError(f"{slot} sheet has artwork in an unused cell")
     return {
-        room_path(slot, key): _encode(_register(cell, sheet.box, key), "PNG")
+        room_path(slot, key): _encode(_register(cell, furniture_bounds(slot, key), key), "PNG")
         for key, cell in zip(sheet.pieces, cells, strict=False)
     }
 
