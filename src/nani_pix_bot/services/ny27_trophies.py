@@ -3,6 +3,12 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from nani_pix_bot.models.enums import CosmeticSlot
+from nani_pix_bot.seasons.definition import Item
+from nani_pix_bot.services.i18n import t
+
+__all__ = ["trophy_items"]
+
 BOND_TROPHIES = {
     "mochi": "bond_mochi",
     "mikan": "bond_mikan",
@@ -59,6 +65,20 @@ TROPHY_KEYS = (
     *(key for key, _ in _ENGRAVINGS),
     *BOND_TROPHIES.values(),
 )
+
+
+def trophy_items() -> tuple[Item, ...]:
+    """Provide cabinet inventory entries for the New Year run's catalogue."""
+    return tuple(
+        Item(
+            f"trophy.{key}",
+            CosmeticSlot.TROPHY,
+            f"trophies/{key}.png",
+            {lang: t(f"trophies.name.{key}", lang) for lang in ("EN", "RU")},
+        )
+        for key in TROPHY_KEYS
+        if key not in BOND_TROPHIES.values()
+    )
 
 
 def cabinet_awards(progress: TrophyProgress) -> tuple[str, ...]:

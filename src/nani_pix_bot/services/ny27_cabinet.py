@@ -8,9 +8,13 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from nani_pix_bot.models.cosmetics import OwnedItem
+from nani_pix_bot.models.enums import ItemSource
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import PlayerProgress
+from nani_pix_bot.seasons import registry
+from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.events import as_utc
 from nani_pix_bot.services.ny27_gifts import RUN_ID
 from nani_pix_bot.services.ny27_trophies import (
@@ -25,6 +29,7 @@ from nani_pix_bot.services.seasons import progress
 __all__ = ["TrophySlot", "award_bond", "award_progress", "cabinet", "displayed", "set_display"]
 
 _TROPHY = "trophy"
+_ITEM_KEYS = {f"{RUN_ID}/trophy.{key}": key for key in TROPHY_KEYS}
 
 
 class TrophySlot(StrEnum):
@@ -68,7 +73,7 @@ class Trophy:
 
     key: str
     player_id: int
-    season_id: int
+    season_id: int | None
     run_id: str
     source: str
     awarded_at: datetime
@@ -84,8 +89,8 @@ def cabinet(session: Session, player_id: int) -> list[Trophy]:
         )
         .order_by(PlayerProgress.updated_at, PlayerProgress.key)
     )
-    return [
-        Trophy(
+    trophies = {
+        row.key: Trophy(
             row.key,
             player_id,
             row.data["season_id"],
@@ -94,7 +99,32 @@ def cabinet(session: Session, player_id: int) -> list[Trophy]:
             as_utc(datetime.fromisoformat(row.data["awarded_at"])),
         )
         for row in rows
-    ]
+    }
+    items = session.scalars(
+        select(OwnedItem).where(OwnedItem.player_id == player_id, OwnedItem.item_id.in_(_ITEM_KEYS))
+    )
+    for row in items:
+        key = _ITEM_KEYS[row.item_id]
+        trophy = Trophy(
+            key, player_id, row.season_id, RUN_ID, str(row.source), as_utc(row.acquired_at)
+        )
+        previous = trophies.get(key)
+        if previous is None or trophy.awarded_at < previous.awarded_at:
+            trophies[key] = trophy
+    return sorted(trophies.values(), key=lambda trophy: (trophy.awarded_at, trophy.key))
+
+
+def _owns(session: Session, player_id: int, key: str, *, lock: bool = False) -> bool:
+    read = progress.lock_progress if lock else progress.get_progress
+    return read(session, player_id, _TROPHY, key) is not None or (
+        key in TROPHY_KEYS
+        and inventory.owns(
+            session,
+            player_id,
+            f"{RUN_ID}/trophy.{key}",
+            for_update=lock,
+        )
+    )
 
 
 def grant(
@@ -108,16 +138,7 @@ def grant(
     if season.run_id != RUN_ID or key not in TROPHY_KEYS:
         return False
     player = session.get(Player, player_id, with_for_update=True)
-    if (
-        player is None
-        or progress.lock_progress(
-            session,
-            player_id,
-            _TROPHY,
-            key,
-        )
-        is not None
-    ):
+    if player is None or _owns(session, player_id, key, lock=True):
         return False
     progress.save_progress(
         session,
@@ -131,6 +152,10 @@ def grant(
             "awarded_at": as_utc(award.at).isoformat(),
         },
     )
+    item_id = f"{RUN_ID}/trophy.{key}"
+    if registry.item(item_id) is not None:
+        request = inventory.ItemGrant(item_id, ItemSource.TROPHY, season.id)
+        inventory.grant(session, player_id, request)
     logger.info(
         "awarded trophy {trophy} to {recipient_id}",
         trophy=key,
@@ -173,7 +198,7 @@ def displayed(session: Session, player_id: int, slot: TrophySlot) -> str | None:
     if row is None:
         return None
     key = row.data.get("item_id")
-    if isinstance(key, str) and progress.get_progress(session, player_id, _TROPHY, key):
+    if isinstance(key, str) and _owns(session, player_id, key):
         return key
     return None
 
@@ -187,16 +212,7 @@ def set_display(
     """Set or clear a display as its owner, using an owned trophy key."""
     if actor_id != owner_id or session.get(Player, owner_id, with_for_update=True) is None:
         return False
-    if (
-        choice.key is not None
-        and progress.lock_progress(
-            session,
-            owner_id,
-            _TROPHY,
-            choice.key,
-        )
-        is None
-    ):
+    if choice.key is not None and not _owns(session, owner_id, choice.key, lock=True):
         return False
     if choice.expected is not None:
         current = progress.lock_progress(session, owner_id, "equipment", choice.slot.value)

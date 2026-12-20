@@ -1,13 +1,15 @@
 """Apply New Year gift and trophy entitlements to shared season events."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
+from nani_pix_bot.models.cosmetics import OwnedItem
 from nani_pix_bot.models.currency_transfer import CurrencyTransfer
-from nani_pix_bot.models.enums import CurrencyReason
+from nani_pix_bot.models.enums import CurrencyReason, EventType
 from nani_pix_bot.models.season import SeasonObjective, SeasonSchedule
 from nani_pix_bot.models.season_progress import (
     PlayerProgress,
@@ -15,16 +17,23 @@ from nani_pix_bot.models.season_progress import (
     SeasonGameParticipant,
 )
 from nani_pix_bot.services import settings
-from nani_pix_bot.services.events import as_utc
+from nani_pix_bot.services.events import LoggedEvent, as_utc
 from nani_pix_bot.services.ny27_cabinet import TrophyAward, award_progress, grant
 from nani_pix_bot.services.ny27_gift_store import earn
 from nani_pix_bot.services.ny27_gifts import RUN_ID
-from nani_pix_bot.services.ny27_trophies import TrophyProgress, closing_awards
+from nani_pix_bot.services.ny27_trophies import BOND_TROPHIES, TrophyProgress, closing_awards
 from nani_pix_bot.services.seasons import progress
 from nani_pix_bot.services.seasons.dispatch import SeasonEvent
 
 _WIN = "ny27_trophy_win"
 _MILESTONES = {80: "marathon_medal", 150: "true_ending_crystal"}
+_CLUB = ("nani", "hina", "rei", "souta")
+_BEST_FRIEND = 40
+_COLLECTION_ITEMS = tuple(
+    f"{RUN_ID}/{prefix}" for prefix in ("album_card.", "companion.", "portrait.friend_")
+)
+_COMPANION_IDS = frozenset(f"{RUN_ID}/companion.{key}" for key in BOND_TROPHIES)
+_CARD_IDS = frozenset(f"{RUN_ID}/album_card.{number:02}" for number in range(1, 37))
 
 
 def _wins(session: Session, season_id: int, player_id: int) -> list[PlayerProgress]:
@@ -59,6 +68,36 @@ def _tip_counts(session: Session, season: SeasonSchedule) -> dict[int, int]:
     return {player_id: count for player_id, count in tips if player_id is not None}
 
 
+def _collection_stats(session: Session, season_id: int, player_id: int) -> TrophyProgress:
+    row = progress.get_progress(session, player_id, "friendship", "club")
+    points = {} if row is None else row.data
+    owned = list(
+        session.execute(
+            select(OwnedItem.item_id, OwnedItem.season_id).where(
+                OwnedItem.player_id == player_id, OwnedItem.item_id.startswith(f"{RUN_ID}/")
+            )
+        )
+    )
+    return TrophyProgress(
+        max_friendships=sum(points.get(key, 0) >= _BEST_FRIEND for key in _CLUB),
+        pets=sum(item in _COMPANION_IDS for item, _ in owned),
+        cards=sum(item in _CARD_IDS and origin == season_id for item, origin in owned),
+    )
+
+
+def on_inventory_event(session: Session, event: LoggedEvent) -> None:
+    """Award collection trophies when a relevant item is granted."""
+    if event.event_type != EventType.ITEM_GAINED or event.actor_id is None:
+        return
+    item_id, season_id = event.data.get("item_id"), event.data.get("season_id")
+    if not isinstance(item_id, str) or not item_id.startswith(_COLLECTION_ITEMS):
+        return
+    season = session.get(SeasonSchedule, season_id) if isinstance(season_id, int) else None
+    if season is not None and season.run_id == RUN_ID:
+        stats = _collection_stats(session, season.id, event.actor_id)
+        award_progress(session, season, event.actor_id, stats, event.occurred_at)
+
+
 def _play_stats(session: Session, season_id: int, player_id: int) -> TrophyProgress:
     participant = SeasonGameParticipant
     completion = SeasonGameCompletion
@@ -85,7 +124,8 @@ def _play_stats(session: Session, season_id: int, player_id: int) -> TrophyProgr
         )
         or 0
     )
-    return TrophyProgress(
+    return replace(
+        _collection_stats(session, season_id, player_id),
         early_wins=sum(win["early"] for win in wins),
         active_days=len({as_utc(when).astimezone(tz).date() for _, when in rows}),
         objectives=objectives,
@@ -139,13 +179,8 @@ def on_event(session: Session, event: SeasonEvent) -> None:
     for player_id in sorted(affected):
         if player_id in event.new_participants:
             earn(session, season_id, player_id)
-        award_progress(
-            session,
-            event.season,
-            player_id,
-            _play_stats(session, season_id, player_id),
-            event.event.occurred_at,
-        )
+        stats = _play_stats(session, season_id, player_id)
+        award_progress(session, event.season, player_id, stats, event.event.occurred_at)
     if event.first_completion:
         _natural_crossing(session, event, event.completion.ordinal)
 

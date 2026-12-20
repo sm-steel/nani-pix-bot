@@ -16,6 +16,7 @@ from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons import registry
+from nani_pix_bot.services import events
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.events import LoggedEvent
 from nani_pix_bot.services.ny27_cabinet import (
@@ -40,7 +41,8 @@ from nani_pix_bot.services.ny27_gift_store import (
 )
 from nani_pix_bot.services.ny27_gifts import GIFT_REWARDS, gift_items
 from nani_pix_bot.services.ny27_reward_events import on_close, on_event
-from nani_pix_bot.services.seasons import conversion, dispatch
+from nani_pix_bot.services.ny27_trophies import BOND_TROPHIES, trophy_items
+from nani_pix_bot.services.seasons import conversion, dispatch, progress
 from nani_pix_bot.services.seasons.dispatch import SeasonEvent
 
 NOW = datetime(2026, 12, 31, 16, tzinfo=UTC)
@@ -282,3 +284,70 @@ def test_cabinet_and_display_keep_original_provenance(session, marathon):
         DisplayChoice(TrophySlot.PROFILE, None, "marathon_medal"),
     )
     assert displayed(session, GUEST, TrophySlot.PROFILE) is None
+
+
+def test_collection_grants_use_album_and_social_progress(session, marathon, fake_runs, monkeypatch):
+    template = fake_runs["demo_1"]
+    items = {
+        f"newyear_1/{item.key}": registry.ResolvedItem(f"newyear_1/{item.key}", template, item)
+        for item in trophy_items()
+    }
+    monkeypatch.setattr(registry, "item", items.get)
+    progress.save_progress(
+        session, HOST, "friendship", "club", dict.fromkeys(("nani", "hina", "rei", "souta"), 40)
+    )
+    rewards = {
+        **{f"album_card.{number:02}": ItemSource.ALBUM for number in range(1, 37)},
+        **{f"companion.{key}": ItemSource.STORY for key in BOND_TROPHIES},
+    }
+    session.add_all(
+        [
+            OwnedItem(
+                player_id=HOST,
+                item_id=f"newyear_1/{key}",
+                source=source,
+                season_id=marathon.id,
+            )
+            for key, source in rewards.items()
+        ]
+    )
+    earned = ("animation_archive", "companion_keeper", "golden_kotatsu")
+    for _ in range(2):
+        events.emit(
+            session,
+            EventType.ITEM_GAINED,
+            events.Involved(actor_id=HOST),
+            item_id="newyear_1/album_card.36",
+            source=ItemSource.ALBUM.value,
+            season_id=marathon.id,
+        )
+    assert {trophy.key for trophy in cabinet(session, HOST)} == set(earned)
+    assert set(
+        session.scalars(
+            select(OwnedItem.item_id).where(
+                OwnedItem.player_id == HOST,
+                OwnedItem.source == ItemSource.TROPHY,
+            )
+        )
+    ) == {f"newyear_1/trophy.{key}" for key in earned}
+
+
+def test_inventory_bond_trophy_is_visible_after_the_origin_run(session, marathon):
+    session.add(
+        OwnedItem(
+            player_id=HOST,
+            item_id="newyear_1/trophy.bond_mochi",
+            source=ItemSource.BOND,
+            acquired_at=NOW,
+        )
+    )
+    (trophy,) = cabinet(session, HOST)
+    assert (trophy.key, trophy.run_id, trophy.awarded_at, trophy.source) == (
+        "bond_mochi",
+        "newyear_1",
+        NOW,
+        "bond",
+    )
+    assert set_display(session, HOST, HOST, DisplayChoice(TrophySlot.PROFILE, "bond_mochi"))
+    assert displayed(session, HOST, TrophySlot.PROFILE) == "bond_mochi"
+    assert not award_bond(session, marathon, HOST, BondMilestone("mochi", 30, NOW))

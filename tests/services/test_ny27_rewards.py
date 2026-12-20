@@ -32,6 +32,16 @@ def test_draw_only_offers_unowned_collectibles():
     assert pick_prize(owned, SeasonStatus.ENDED, choose) == GiftPrize(remaining[-1].key)
 
 
+def test_universal_gift_accessories_use_companion_equipment_ids():
+    accessories = [reward for reward in GIFT_REWARDS if reward.category == "pet_accessory"]
+    assert {reward.item_id for reward in accessories} == {
+        f"newyear_1/pet_accessory.{key}" for key in ("scarf", "bell", "earmuffs", "star")
+    }
+    assert all(
+        reward.asset_key == f"companions/accessories/{reward.key}.png" for reward in accessories
+    )
+
+
 @pytest.mark.parametrize(
     ("status", "prize"),
     [

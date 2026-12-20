@@ -537,6 +537,7 @@ class CosmeticSlot(enum.StrEnum):
     DECOR = "decor"
     PET_ACCESSORY = "pet_accessory"
     POSTCARD = "postcard"
+    TROPHY = "trophy"
     MASCOT_COSTUME = "mascot_costume"  # 🎭 Halloween: how Nani Pix looks on game pictures
 
 
