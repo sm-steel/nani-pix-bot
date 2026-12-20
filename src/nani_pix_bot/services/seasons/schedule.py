@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.enums import OutboxKind, SeasonStatus
+from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import SeasonRun
@@ -54,9 +55,14 @@ def active(session: Session) -> SeasonSchedule | None:
     return row if row is not None and row.status == SeasonStatus.ACTIVE else None
 
 
-def active_id(session: Session) -> int | None:
+def activation_id(session: Session, game: Game, now: datetime) -> int | None:
+    """Keep the boss's reserved tag or lock the season for a new in-window tag."""
+    if game.boss_game:
+        return game.season_id
     row = current(session, for_update=True)
-    return row.id if row is not None and row.status == SeasonStatus.ACTIVE else None
+    if row is None or row.status != SeasonStatus.ACTIVE:
+        return None
+    return row.id if as_utc(row.start_at) <= now < as_utc(row.end_at) else None
 
 
 def held_run_ids(session: Session) -> set[str]:

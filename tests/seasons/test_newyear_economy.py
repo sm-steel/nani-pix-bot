@@ -167,7 +167,8 @@ def test_historical_album_transition_uses_the_registered_renderer(session, marat
         assert job.effect.name == "FILM_STRIP"
 
 
-def test_first_walk_reads_the_activation_snapshot(session, marathon):
+def test_first_walk_reads_the_activation_snapshot(session, marathon, freeze_game_clock):
+    freeze_game_clock(MIDNIGHT - timedelta(days=1))
     season, host = marathon
     pid = host.telegram_user_id
     progress.save_progress(session, pid, "equipment", "companion", {"item_id": "newyear_1/mochi"})

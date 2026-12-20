@@ -12,12 +12,10 @@ import re
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
-from itertools import groupby
 from typing import Any
 
 from loguru import logger
 from sqlalchemy.orm import Session, sessionmaker
-from telegram import InputMediaPhoto
 from telegram.error import Forbidden, TelegramError
 from telegram.ext import ContextTypes, JobQueue
 
@@ -27,10 +25,14 @@ from nani_pix_bot.jobs import (
     hex_posts,
     newyear_achievement_posts,
     season_posts,
+    social_posts,
     story_posts,
 )
 from nani_pix_bot.jobs.avatars import fetch_avatar
-from nani_pix_bot.jobs.post import Post, send_one, where
+from nani_pix_bot.jobs.post import Post, send_one
+from nani_pix_bot.jobs.post import batches as _batches
+from nani_pix_bot.jobs.post import row_ids as _row_ids
+from nani_pix_bot.jobs.post import send_album as _send_album
 from nani_pix_bot.jobs.timers._shared import job_log_scope
 from nani_pix_bot.models.achievement import AchievementGrant
 from nani_pix_bot.models.announcement import AnnouncementOutbox
@@ -51,14 +53,10 @@ from nani_pix_bot.services.cards import (
     unlock_slot,
 )
 from nani_pix_bot.services.cosmetics import flair
-from nani_pix_bot.services.ny27_social import art as companion_art
-from nani_pix_bot.services.ny27_social import display as companion_display
 
 OUTBOX_JOB_NAME = "announcement_outbox"
 OUTBOX_POLL_SECONDS = 20
 OUTBOX_BATCH = 20
-ALBUM_MIN = 3
-ALBUM_MAX = 10  # Telegram's album size limit
 
 
 def _card_text(text: str) -> str:
@@ -125,24 +123,11 @@ def _period_post(session: Session, row: AnnouncementOutbox, lang: str) -> Post |
     )
 
 
-def _social_post(session: Session, row: AnnouncementOutbox, lang: str) -> Post:
-    counts = {
-        key: sum(len(change[key]) for change in row.payload.values()) for key in ("items", "levels")
-    }
-    looks = (
-        companion_display.active(session, player, companion_art.Pose.HAPPY)
-        for player in sorted(map(int, row.payload))
-    )
-    visible = next((look for look in looks if look is not None), None)
-    image = companion_art.gallery_art(visible) if visible is not None else None
-    return Post((row.id,), i18n.t("social.summary", lang, **counts), photo=image)
-
-
 RENDERERS: dict[OutboxKind, Callable[[Session, AnnouncementOutbox, str], Post | None]] = {
     OutboxKind.UNLOCK: _unlock_post,
     OutboxKind.NY27_UNLOCKS: newyear_achievement_posts.render,
     OutboxKind.PERIOD_SUMMARY: _period_post,
-    OutboxKind.SOCIAL_SUMMARY: _social_post,
+    OutboxKind.SOCIAL_SUMMARY: social_posts.render,
     OutboxKind.MARATHON_STORY: story_posts.render,
     **season_posts.RENDERERS,
     **hex_posts.RENDERERS,
@@ -189,28 +174,6 @@ def _collect(session_factory: sessionmaker[Session]) -> list[Post]:
                 posts.append(post)
                 collected.update(post.row_ids)
         return posts
-
-
-def _event_key(post: Post) -> object:
-    """Posts of one event share a key; one without an event is its own."""
-    return post.batch_id if post.batch_id is not None else ("row", post.row_ids)
-
-
-def _albums(group: list[Post]) -> list[list[Post]]:
-    """One event's posts in chunks of at most ALBUM_MAX; a chunk under
-    ALBUM_MIN is not an album, so its posts go out one by one."""
-    chunks = [group[i : i + ALBUM_MAX] for i in range(0, len(group), ALBUM_MAX)]
-    return [
-        piece
-        for chunk in chunks
-        for piece in ([chunk] if len(chunk) >= ALBUM_MIN else [[post] for post in chunk])
-    ]
-
-
-def _batches(posts: list[Post]) -> list[list[Post]]:
-    """Consecutive posts from the same event, as one album when there are
-    ALBUM_MIN or more of them; everything else one by one, in id order."""
-    return [piece for _, group in groupby(posts, _event_key) for piece in _albums(list(group))]
 
 
 # Cards drawn from the card alone (the banner also gets its background).
@@ -271,28 +234,19 @@ async def _image(
         return None
 
 
-def _row_ids(group: list[Post]) -> list[int]:
-    return [i for post in group for i in post.row_ids]
-
-
-async def _send_album(
-    context: ContextTypes.DEFAULT_TYPE, group: list[Post], images: list[bytes]
-) -> None:
-    media = [
-        InputMediaPhoto(image, caption=post.text) for image, post in zip(images, group, strict=True)
-    ]
-    await context.bot.send_media_group(media=media, **where(context, group[0]))
-
-
 async def _send_each(
     context: ContextTypes.DEFAULT_TYPE, group: list[Post], images: list[bytes | None]
 ) -> tuple[list[int], list[int], set[int]]:
     """One message per post, reusing the bytes already rendered (a card that
     failed to draw goes out as text). A failure stops here: the posts before
-    it stay posted, it and the rest are reported failed. The third value is the
-    rows of DMs given up on: settled like posted, but not actually sent."""
+    it stay posted, it and the rest are reported failed. The third value is
+    undeliverable or expired rows, which are settled without sending."""
     given_up: set[int] = set()
     for done, (post, image) in enumerate(zip(group, images, strict=True)):
+        if post.expires_at is not None and datetime.now(UTC) >= post.expires_at:
+            logger.info("expired announcement {outbox_ids} was dropped", outbox_ids=post.row_ids)
+            given_up.update(post.row_ids)
+            continue
         try:
             await send_one(context, post, image)
         except Forbidden as exc:

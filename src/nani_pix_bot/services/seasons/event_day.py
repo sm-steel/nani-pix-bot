@@ -27,8 +27,7 @@ def _local_midnight(day: date, tz: ZoneInfo) -> datetime:
 
 
 def window(run: SeasonRun, season: SeasonSchedule, tz: ZoneInfo) -> Window | None:
-    """The event day's UTC window that overlaps the season, or None when the
-    run has no event day or its month-day doesn't exist in those years."""
+    """The overlap of the local event day and season schedule as a UTC interval."""
     if run.event_day is None:
         return None
     start_at, end_at = as_utc(season.start_at), as_utc(season.end_at)
@@ -37,9 +36,9 @@ def window(run: SeasonRun, season: SeasonSchedule, tz: ZoneInfo) -> Window | Non
             day = date(year, run.event_day.month, run.event_day.day)
         except ValueError:
             continue
-        start = _local_midnight(day, tz)
-        end = _local_midnight(day + timedelta(days=1), tz)
-        if start < end_at and end > start_at:
+        start = max(start_at, _local_midnight(day, tz))
+        end = min(end_at, _local_midnight(day + timedelta(days=1), tz))
+        if start < end:
             return start, end
     return None
 
@@ -95,7 +94,7 @@ def due_posts(
     due: list[OutboxKind] = []
     if (
         row.status == SeasonStatus.ACTIVE
-        and start <= now < min(end, as_utc(row.end_at))
+        and start <= now < end
         and not start_queued
         and not finalizing
     ):

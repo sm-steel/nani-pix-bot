@@ -3,6 +3,7 @@ player's tier and objective notices (DMs) and the pass-complete line
 (seasons spec §2, §5, §6)."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -24,6 +25,7 @@ from nani_pix_bot.services.cosmetics import flair
 from nani_pix_bot.services.events import as_utc
 from nani_pix_bot.services.seasons import (
     conversion,
+    event_day,
     objectives,
     podium_text,
     season_guide,
@@ -138,6 +140,13 @@ def _event_day_lines(
     return lines
 
 
+def _with_event_expiry(
+    post: Post, season: SeasonSchedule, run: SeasonRun, tz: ZoneInfo
+) -> Post | None:
+    window = event_day.window(run, season, tz)
+    return replace(post, expires_at=window[1]) if window else None
+
+
 def _event_day_post(
     kind: OutboxKind,
 ) -> Callable[[Session, AnnouncementOutbox, str], Post | None]:
@@ -145,19 +154,24 @@ def _event_day_post(
         found = open_season(session, row, kind)
         if found is None:
             return None
-        _, run = found
+        season, run = found
         event = run.event_day
         if event is None:
             logger.warning(
                 "skipped {kind}: run {run_id} has no event day",
                 kind=kind.value,
-                run_id=found[1].run_id,
-                season_id=found[0].id,
+                run_id=run.run_id,
+                season_id=season.id,
             )
             return None
         if run.run_id == RUN_ID:
-            tz = settings.get_group_timezone(session).key
-            return all_nighter_post.render(row, run, event, lang, tz)
+            tz = settings.get_group_timezone(session)
+            post = all_nighter_post.render(row, run, event, lang, tz.key)
+            return (
+                post
+                if kind is OutboxKind.EVENT_DAY_END
+                else _with_event_expiry(post, season, run, tz)
+            )
         lines = _event_day_lines(session, kind, event, run, lang)
         return Post((row.id,), "\n".join(lines))
 

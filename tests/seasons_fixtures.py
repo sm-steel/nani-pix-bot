@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 import pytest
 
@@ -10,9 +11,20 @@ from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.services import events, settings
+from nani_pix_bot.services.game import state
 
 STARTER, WINNER = 2, 1
 NOW = datetime(2026, 11, 1, tzinfo=UTC)
+
+
+@pytest.fixture
+def freeze_game_clock(monkeypatch):
+    """Keep game timestamps inside the test's historical season."""
+
+    def freeze(at: datetime = NOW) -> None:
+        monkeypatch.setattr(state, "datetime", Mock(now=Mock(return_value=at)))
+
+    return freeze
 
 
 @pytest.fixture

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
+import pytest
 from sqlalchemy import select
 
 from nani_pix_bot.jobs import all_nighter_post, season_posts
@@ -13,9 +14,47 @@ from nani_pix_bot.seasons.newyear_glitches import RUN_ID, WINTER_STYLE, GlitchKe
 from nani_pix_bot.services import game as game_service
 from nani_pix_bot.services.cards import SeasonBanner, render_season_banner
 from nani_pix_bot.services.game import state
-from nani_pix_bot.services.seasons import gate, glitch_games, lifecycle, sleepy_glitch, styles
+from nani_pix_bot.services.seasons import (
+    event_day,
+    gate,
+    glitch_games,
+    lifecycle,
+    sleepy_glitch,
+    styles,
+)
 
 MIDNIGHT = datetime(2026, 12, 31, 21, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_activation_respects_a_shortened_all_nighter_before_the_boundary_job(
+    session, untagged_game, monkeypatch, set_group_tz, offset
+) -> None:
+    set_group_tz("Europe/Moscow")
+    cutoff = MIDNIGHT + timedelta(hours=12)
+    season = SeasonSchedule(
+        run_id=RUN_ID,
+        start_at=MIDNIGHT - timedelta(days=6),
+        end_at=cutoff,
+        status=SeasonStatus.ACTIVE,
+        created_by=untagged_game.starter_id,
+    )
+    session.add(season)
+    at = cutoff + timedelta(seconds=offset)
+    monkeypatch.setattr(state, "datetime", Mock(now=Mock(return_value=at)))
+    pick = sleepy_glitch.Glitch(GlitchKey.MICROSLEEP, 41)
+    roll = Mock(return_value=pick)
+    monkeypatch.setattr(sleepy_glitch, "roll", roll)
+    untagged_game.status = GameStatus.SETUP
+    game_service.activate_game(session, untagged_game)
+
+    before_end = offset < 0
+    assert season.status == SeasonStatus.ACTIVE
+    assert event_day.is_event_day(session, at) is before_end
+    assert untagged_game.season_id == (season.id if before_end else None)
+    assert untagged_game.event_day is before_end
+    assert glitch_games.stored(untagged_game) == (pick if before_end else None)
+    assert roll.call_count == int(before_end)
 
 
 def test_registered_new_year_applies_the_all_nighter(

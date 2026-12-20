@@ -1086,11 +1086,12 @@ async def test_confirm_random_mode_unchanged(
 
 
 def test_first_post_caption_carries_the_haunt_line(
-    session, fake_runs, haunted_season, monkeypatch: pytest.MonkeyPatch
+    session, fake_runs, haunted_season, freeze_game_clock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from nani_pix_bot.services.seasons import haunting
     from tests.seasons_fixtures import FixedRng
 
+    freeze_game_clock()
     monkeypatch.setattr(haunting, "_rng", lambda: FixedRng(randrange=0, choice=0))
     monkeypatch.setattr(stage_cosmetics, "stage_png", lambda *_a, **_k: b"x")
     session.add(Player(telegram_user_id=1))

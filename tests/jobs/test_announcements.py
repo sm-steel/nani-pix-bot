@@ -1,5 +1,7 @@
+from datetime import UTC, datetime, time, timedelta
 from typing import cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, Mock
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy.orm import Session, sessionmaker
@@ -10,11 +12,13 @@ from nani_pix_bot.db import session_scope
 from nani_pix_bot.jobs import announcements
 from nani_pix_bot.jobs.post import Post, send_one
 from nani_pix_bot.models.achievement import AchievementGrant
-from nani_pix_bot.models.enums import OutboxKind, Rarity
+from nani_pix_bot.models.enums import OutboxKind, Rarity, SeasonStatus
 from nani_pix_bot.models.player import Player
+from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.services import settings
 from nani_pix_bot.services.achievements import engine, outbox
 from nani_pix_bot.services.quiet_hours import QuietHours
+from nani_pix_bot.services.seasons import lifecycle, schedule
 from tests.conftest import LogLine
 
 pytestmark = pytest.mark.achievements
@@ -125,6 +129,78 @@ async def test_newyear_game_digest_waits_and_retries_as_one_post(
         in context.bot.send_message.await_args.kwargs["text"]
     )
     assert context.bot.send_message.await_args.kwargs["message_thread_id"] == 7
+
+
+ALL_NIGHTER_START = datetime(2026, 12, 31, 21, tzinfo=UTC)
+ALL_NIGHTER_END = ALL_NIGHTER_START + timedelta(days=1)
+
+
+def _queue_all_nighter(session) -> None:
+    settings.set_quiet_hours(
+        session, QuietHours(start=time(23), end=time(8), tz=ZoneInfo("Europe/Moscow"))
+    )
+    session.add(
+        SeasonSchedule(
+            run_id="newyear_1",
+            start_at=ALL_NIGHTER_START - timedelta(days=6),
+            end_at=ALL_NIGHTER_END + timedelta(days=9),
+            status=SeasonStatus.ACTIVE,
+            created_by=9,
+        )
+    )
+    lifecycle.advance(session, ALL_NIGHTER_START - timedelta(days=6))
+    outbox.mark_posted(session, [post.id for post in outbox.pending(session, 10)])
+    lifecycle.advance(session, ALL_NIGHTER_START)
+
+
+async def test_quiet_hours_delayed_greeting_expires_before_the_end_post(
+    session_factory, monkeypatch
+) -> None:
+    with session_scope(session_factory) as session:
+        _queue_all_nighter(session)
+    clock = Mock(now=Mock(return_value=ALL_NIGHTER_END - timedelta(minutes=1)))
+    monkeypatch.setattr(announcements, "datetime", clock)
+    context = _context(session_factory)
+    await _drain(context)
+    context.bot.send_photo.assert_not_awaited()
+    with session_scope(session_factory) as session:
+        assert [row.kind for row in outbox.pending(session, 10)] == [OutboxKind.EVENT_DAY_START]
+        lifecycle.advance(session, ALL_NIGHTER_END)
+
+    clock.now.return_value = ALL_NIGHTER_END + timedelta(hours=8)
+    await _drain(context)
+    await _drain(context)
+
+    context.bot.send_photo.assert_not_awaited()
+    context.bot.send_message.assert_awaited_once()
+    assert "is over" in context.bot.send_message.await_args.kwargs["text"]
+    with session_scope(session_factory) as session:
+        assert outbox.pending(session, 10) == []
+
+
+@pytest.mark.parametrize("seconds_to_cutoff", [0, 1])
+async def test_greeting_checks_the_shortened_season_end_after_rendering(
+    session_factory, monkeypatch, seconds_to_cutoff
+) -> None:
+    cutoff = ALL_NIGHTER_START + timedelta(hours=12)
+    with session_scope(session_factory) as session:
+        _queue_all_nighter(session)
+        schedule.set_end(session, cutoff, cutoff - timedelta(hours=1))
+    clock = Mock(now=Mock(return_value=cutoff - timedelta(seconds=1)))
+    monkeypatch.setattr(announcements, "datetime", clock)
+
+    async def render_until_cutoff(*_args):
+        clock.now.return_value = cutoff - timedelta(seconds=seconds_to_cutoff)
+        return b"rendered card"
+
+    monkeypatch.setattr(announcements, "_image", render_until_cutoff)
+    context = _context(session_factory)
+    await _drain(context)
+
+    assert context.bot.send_photo.await_count == int(seconds_to_cutoff > 0)
+    context.bot.send_message.assert_not_awaited()
+    with session_scope(session_factory) as session:
+        assert outbox.pending(session, 10) == []
 
 
 async def test_a_failing_post_gives_up_after_three_attempts(session_factory, records) -> None:

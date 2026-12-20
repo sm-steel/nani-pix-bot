@@ -455,9 +455,9 @@ def activate_game(session: Session, game: Game) -> None:
     """Finalize game setup once a result has been staged (see
     stage_result): move to the first stage and open the turn (the
     designated starter's turn is now consumed)."""
-    game.season_id = season_schedule.active_id(session)
-    game.status = GameStatus.ACTIVE
     now = datetime.now(UTC)
+    game.season_id = season_schedule.activation_id(session, game, now)
+    game.status = GameStatus.ACTIVE
     game.activated_at = now
     haunting.on_activation(session, game, now)
     glitch_games.on_activation(session, game)

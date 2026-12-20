@@ -17,7 +17,8 @@ from nani_pix_bot.services.seasons import dispatch, lifecycle, participation, pr
 
 
 @pytest.fixture
-def handled_events(fake_runs, monkeypatch):
+def handled_events(fake_runs, monkeypatch, freeze_game_clock):
+    freeze_game_clock()
     run = fake_runs["demo_1"]
     fake_runs[run.run_id] = replace(run, content=RunContent(()))
     monkeypatch.setattr(dispatch, "_handlers", {})
