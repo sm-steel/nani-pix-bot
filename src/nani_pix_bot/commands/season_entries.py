@@ -5,11 +5,8 @@ from dataclasses import dataclass
 from importlib import import_module
 from types import ModuleType
 
-from sqlalchemy.orm import Session
 from telegram import Message, Update
 from telegram.ext import CallbackQueryHandler, ContextTypes
-
-from nani_pix_bot.services import i18n
 
 DESTINATIONS = (
     "marathon",
@@ -26,7 +23,7 @@ DESTINATIONS = (
 
 @dataclass(frozen=True)
 class SeasonEntry:
-    """A feature opener, its callback handlers and optional profile showcase label.
+    """A feature opener and its callback handlers.
 
     The opener receives a checked member and a resolved player ID. Use
     update.effective_message for commands, deep links and navigation taps.
@@ -36,7 +33,6 @@ class SeasonEntry:
 
     open: Callable[[Update, ContextTypes.DEFAULT_TYPE, int], Awaitable[None]]
     callbacks: tuple[CallbackQueryHandler, ...] = ()
-    profile_label: Callable[[Session, int, str], str | None] | None = None
 
 
 def optional_module(name: str) -> ModuleType | None:
@@ -49,30 +45,15 @@ def optional_module(name: str) -> ModuleType | None:
         return None
 
 
-def _trophy_label(session: Session, player_id: int, lang: str) -> str | None:
-    cabinet = optional_module("nani_pix_bot.services.ny27_cabinet")
-    if cabinet is None:
-        return None
-    key = cabinet.displayed(session, player_id, cabinet.TrophySlot.PROFILE)
-    return i18n.t(f"trophies.name.{key}", lang) if key else None
-
-
 def _reward_entry(name: str, module: ModuleType) -> SeasonEntry:
     async def open_rewards(update: Update, context: ContextTypes.DEFAULT_TYPE, target: int) -> None:
         message = update.effective_message
         if isinstance(message, Message):
             await module.open_menu(message, context, target)
 
-    callback = getattr(module, f"{name}_callback")
+    callback = module.gifts_callback if name == "gifts" else module.trophies_callback
     handler = CallbackQueryHandler(callback, pattern=rf"^{module.PREFIX}")
-    return SeasonEntry(open_rewards, (handler,), _trophy_label if name == "trophies" else None)
-
-
-def _companion_label(session: Session, player_id: int, lang: str) -> str | None:
-    display = optional_module("nani_pix_bot.services.ny27_social.display")
-    if display is None or (companion := display.active(session, player_id)) is None:
-        return None
-    return i18n.t(f"social.pet.{companion.key}.name", lang)
+    return SeasonEntry(open_rewards, (handler,))
 
 
 def _social_entry(name: str, module: ModuleType) -> SeasonEntry:
@@ -84,7 +65,7 @@ def _social_entry(name: str, module: ModuleType) -> SeasonEntry:
     if name == "friends":
         return SeasonEntry(open_social)
     handler = CallbackQueryHandler(module.callback, pattern=rf"^{module.PREFIX}")
-    return SeasonEntry(open_social, (handler,), _companion_label)
+    return SeasonEntry(open_social, (handler,))
 
 
 def _entry(name: str, module: ModuleType) -> SeasonEntry | None:

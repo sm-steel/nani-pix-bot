@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from loguru import logger
 from sqlalchemy.orm import Session
 
+from nani_pix_bot.jobs import all_nighter_post
 from nani_pix_bot.jobs.post import Post
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.enums import OutboxKind, SeasonStatus
@@ -16,6 +17,7 @@ from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import SeasonRun
 from nani_pix_bot.seasons.mechanics import EventDay
+from nani_pix_bot.seasons.newyear_glitches import RUN_ID
 from nani_pix_bot.services import i18n, players, settings
 from nani_pix_bot.services.cards import SeasonBanner, season_background, season_stamp
 from nani_pix_bot.services.cosmetics import flair
@@ -143,7 +145,8 @@ def _event_day_post(
         found = open_season(session, row, kind)
         if found is None:
             return None
-        event = found[1].event_day
+        _, run = found
+        event = run.event_day
         if event is None:
             logger.warning(
                 "skipped {kind}: run {run_id} has no event day",
@@ -152,7 +155,10 @@ def _event_day_post(
                 season_id=found[0].id,
             )
             return None
-        lines = _event_day_lines(session, kind, event, found[1], lang)
+        if run.run_id == RUN_ID:
+            tz = settings.get_group_timezone(session).key
+            return all_nighter_post.render(row, run, event, lang, tz)
+        lines = _event_day_lines(session, kind, event, run, lang)
         return Post((row.id,), "\n".join(lines))
 
     return render

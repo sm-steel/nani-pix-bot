@@ -1,0 +1,28 @@
+{
+  "style": "Original anime character reference art for One More Episode, an overnight winter anime club marathon. Clean expressive linework, clear silhouettes, restrained cel shading and natural hands. Use subtle amber warmth, indigo shadows, cool CRT accents and peach highlights while preserving local colors. Use a true transparent background with no floor, lettering, logos or borders.",
+  "characters": {
+    "hina": {
+      "name": "Hina Tachibana",
+      "appearance": "Tangerine twin braids laid over her shoulders, amber eyes, two gold star clips over her right temple, cream cardigan over a navy skirt, dark tights and rust loafers. Compact instant camera on a cinnamon wrist strap at her left hand. Shorter than Rei and Souta. Open, energetic gestures.",
+      "voice": "Bright, quick and inclusive. She organizes the marathon and photographs everyone while quietly worrying that nobody will come. Her reassurance turns into overenthusiastic plans.",
+      "comedy": "a rigid, excessively cheerful camera-ready grin as her plans fall apart"
+    },
+    "rei": {
+      "name": "Rei Kurosawa",
+      "appearance": "Jaw-length plum bob, pale green eyes, oversized charcoal hoodie, slate trousers and muted plum sneakers. Rectangular graphite over-ear headphones with muted lilac pads. Middle height, relaxed shoulders, economical gestures.",
+      "voice": "Quiet and independent with short, dry observations. She shows care through small practical gestures and lets a pause carry the punch line.",
+      "comedy": "a perfectly deadpan denial of sleep with eyes almost closed"
+    },
+    "souta": {
+      "name": "Souta Amamiya",
+      "appearance": "Messy chestnut hair with a lifted forelock, rectangular teal glasses, moss-green crew-neck sweater over a pale shirt, brown trousers and dark shoes. Canvas equipment bag at his left hip with a diagonal strap over his right shoulder. Tallest of the three friends; practical, slightly hunched stance.",
+      "voice": "Dependable and practical, with precise answers and mild, self-directed humor. He tries to repair the broken projector before asking for help.",
+      "comedy": "an increasingly strained everything-is-fine smile after a projector mishap"
+    }
+  },
+  "master": "One full-body near-frontal three-quarter neutral standing pose. Keep face and both hands readable, garment layers distinct, all signature props visible, and clear margins around the complete figure. This image will be the canonical identity reference.",
+  "turnaround": "Three full-body orthographic views in one row, left to right front, character's left side, back. Use a shared baseline and identical height and proportions. Show clipped and unclipped sides accurately, plus the same prop placement and straps. Leave visible space between silhouettes.",
+  "expressions": "Exactly eight separated head-and-shoulder crops in two rows of four. In reading order: joy, confusion, frustration, affection, fatigue, surprise, sadness, and {comedy}. Keep identity, head shape, hair, eye color and signature head accessories consistent even when expressions change. No captions.",
+  "palette": "The canonical three-quarter portrait beside separated flat swatches sampled from the canonical reference for skin, hair, eyes, top, lower clothing and signature accessory. Arrange swatches in one neat column, with no words, codes, gradients or new colors.",
+  "lineup": "Full-body cast lineup in left-to-right order Nani Pix, Hina Tachibana, Rei Kurosawa, Souta Amamiya. Exactly four distinct figures, same camera plane and shared baseline, with hands and props clear and visible gaps. Nani's hat does not count toward human height. Nani matches both supplied mascot masters including her electric-blue-to-cyan pixel hair, diamond wand and navy witch outfit. Hina is the shortest friend, next Rei, then Souta. Preserve each friend's approved proportions and place their props as shown. No additional subjects."
+}

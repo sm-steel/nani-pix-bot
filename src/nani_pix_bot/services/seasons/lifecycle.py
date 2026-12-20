@@ -14,7 +14,7 @@ from nani_pix_bot.models.enums import EventType, GameStatus, OutboxKind, SeasonS
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonResult, SeasonSchedule
 from nani_pix_bot.seasons import registry
-from nani_pix_bot.services import events, players
+from nani_pix_bot.services import events, ny27_reward_events, players
 from nani_pix_bot.services.achievements import outbox
 from nani_pix_bot.services.events import LoggedEvent, as_utc
 from nani_pix_bot.services.seasons import (
@@ -24,6 +24,7 @@ from nani_pix_bot.services.seasons import (
     finale,
     hexes,
     schedule,
+    story_store,
     xp,
 )
 
@@ -133,6 +134,7 @@ def _finalize(session: Session, row: SeasonSchedule, now: datetime) -> Transitio
     row.ended_at = now
     hexes.cancel_open(session, row.id, now)
     session.flush()
+    ny27_reward_events.on_close(session, row, {p.player_id: p.rank for p in standings}, now)
     _log_frozen(session, row, standings)
     # A season ending mid-parade closes it before its own end post.
     event_day.enqueue_due(session, row, now, finalizing=True)
@@ -158,6 +160,7 @@ def advance(session: Session, now: datetime) -> list[Transition]:
         done.append(_move(row, SeasonStatus.CLOSING))
     if row.status in (SeasonStatus.ACTIVE, SeasonStatus.CLOSING):
         event_day.enqueue_due(session, row, now)
+        story_store.advance(session, row, now)
     if row.status == SeasonStatus.CLOSING:
         running = _running_games(session, row)
         if running:
@@ -182,9 +185,12 @@ def next_boundary(session: Session, now: datetime | None = None) -> datetime | N
     if row.status == SeasonStatus.SCHEDULED:
         return as_utc(row.start_at)
     if row.status == SeasonStatus.ACTIVE:
-        edge = event_day.next_boundary(session, row, now or datetime.now(UTC))
-        end = as_utc(row.end_at)
-        return end if edge is None else min(end, edge)
+        current = now or datetime.now(UTC)
+        event_edge = event_day.next_boundary(session, row, current)
+        story_edge = story_store.next_boundary(session, row, current)
+        return min(
+            edge for edge in (as_utc(row.end_at), event_edge, story_edge) if edge is not None
+        )
     return None
 
 

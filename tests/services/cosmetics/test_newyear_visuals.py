@@ -2,7 +2,7 @@ from dataclasses import replace
 from io import BytesIO
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageChops
 
 from nani_pix_bot.models.enums import CosmeticSlot, PreviewKind
 from nani_pix_bot.seasons import newyear_visuals, registry
@@ -18,17 +18,8 @@ def _resolved(item):
 
 
 @pytest.mark.parametrize("item", newyear_visuals.ITEMS, ids=lambda item: item.key)
-def test_visual_item_uses_its_normal_preview(item, monkeypatch, tmp_path) -> None:
-    monkeypatch.setattr(looks, "SEASON_ART_DIR", tmp_path)
-    monkeypatch.setattr(newyear_frames, "ART_DIR", tmp_path)
+def test_visual_item_uses_its_normal_preview(item) -> None:
     resolved = _resolved(item)
-    if item.slot is CosmeticSlot.PROFILE_BANNER:
-        path = looks.banner_path(resolved.run.run_id, item.look)
-        path.parent.mkdir(parents=True)
-        Image.new("RGB", (160, 90), "blue").save(path)
-    elif item.slot is CosmeticSlot.HOST_FRAME:
-        Image.new("RGBA", (160, 90), "red").save(tmp_path / f"{item.look}.png")
-    monkeypatch.setattr(previews.pipeline, "preview_clip", lambda *_args: b"video")
 
     assert looks.problems(resolved) == []
     assert item.names["EN"]
@@ -39,7 +30,20 @@ def test_visual_item_uses_its_normal_preview(item, monkeypatch, tmp_path) -> Non
         assert result.image
     else:
         assert result.kind is PreviewKind.VIDEO
-        assert result.video == b"video"
+        assert result.video is not None
+        assert result.video[4:8] == b"ftyp"
+
+
+@pytest.mark.parametrize("key", newyear_visuals.FRAME_KEYS)
+def test_packaged_frame_keeps_a_narrow_puzzle_legible(key):
+    source = Image.new("RGB", (48, 260), (48, 75, 110))
+    out = BytesIO()
+    source.save(out, "PNG")
+    framed = Image.open(BytesIO(frames.apply_frame(out.getvalue(), key))).convert("RGB")
+    assert framed.size == source.size
+    change = ImageChops.difference(source, framed)
+    assert change.getbbox() is not None
+    assert change.crop((6, 32, 42, 228)).getbbox() is None
 
 
 @pytest.mark.parametrize("size", [(320, 180), (40, 260), (260, 40)])
@@ -71,10 +75,8 @@ def test_missing_frame_does_not_produce_a_cacheable_preview(monkeypatch, tmp_pat
 def test_equipped_banner_loads_on_profile_and_falls_back(session, monkeypatch, tmp_path, item):
     resolved = _resolved(item)
     monkeypatch.setattr(profile.inventory, "equipped", lambda *_args: resolved)
-    monkeypatch.setattr(looks, "SEASON_ART_DIR", tmp_path)
     monkeypatch.setattr(profile, "season_background", lambda _run: b"season")
-    assert profile._banner(session, VIEWER.player_id, ["sakura_1"]) == b"season"
     path = looks.banner_path(resolved.run.run_id, item.look)
-    path.parent.mkdir(parents=True)
-    path.write_bytes(b"equipped banner")
-    assert profile._banner(session, VIEWER.player_id, ["sakura_1"]) == b"equipped banner"
+    assert profile._banner(session, VIEWER.player_id, ["sakura_1"]) == path.read_bytes()
+    monkeypatch.setattr(looks, "SEASON_ART_DIR", tmp_path)
+    assert profile._banner(session, VIEWER.player_id, ["sakura_1"]) == b"season"

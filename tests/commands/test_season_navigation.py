@@ -26,6 +26,7 @@ from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.services import i18n, settings
 from nani_pix_bot.services.cards import StampEntry
 from nani_pix_bot.services.cosmetics.profile import Stamp
+from nani_pix_bot.services.ny27_social.art import CompanionArt, Pose
 
 
 @pytest.fixture
@@ -330,25 +331,27 @@ async def test_inventory_lists_only_wired_destinations_after_close(
     opener.assert_awaited_once_with(tap, context, 1)
 
 
-async def test_profile_showcase_leaves_existing_card_render_data_intact(
-    context, session_factory, monkeypatch
+@pytest.mark.parametrize("lang", ["EN", "RU"])
+async def test_profile_showcase_leaves_existing_stamps_intact(
+    context, session_factory, monkeypatch, lang
 ) -> None:
-    companion = MagicMock(return_value="Mochi")
-    trophy = MagicMock(return_value="All-Nighter")
-    context.bot_data["season_entries"] = {
-        "companions": SeasonEntry(AsyncMock(), profile_label=companion),
-        "trophies": SeasonEntry(AsyncMock(), profile_label=trophy),
-    }
+    companion = CompanionArt("mochi", Pose.IDLE)
+    trophy = "midnight_champion"
     monkeypatch.setattr(card, "fetch_avatar", AsyncMock(return_value=None))
     render = MagicMock(return_value=b"profile")
     monkeypatch.setattr(card, "render_profile_card", render)
     with session_factory() as session:
-        view, headline = card.load(session, 1, "EN")
-    view = replace(view, stamps=(Stamp("sakura_1", "Sakura", gold=True),))
-    _, caption = await card.photo(context, view, headline, "EN")
-    assert render.call_args.args[0].stamps == (StampEntry("Sakura", True, None),)
-    assert caption.splitlines()[-2:] == [
-        i18n.t("season_nav.profile.companions", "EN", label="Mochi"),
-        i18n.t("season_nav.profile.trophies", "EN", label="All-Nighter"),
+        view, headline = card.load(session, 1, lang)
+    view = replace(
+        view, stamps=(Stamp("sakura_1", "Sakura", gold=True),), companion=companion, trophy=trophy
+    )
+    _, caption = await card.photo(context, view, headline, lang)
+    rendered = render.call_args.args[0]
+    assert rendered.stamps == (StampEntry("Sakura", True, None),)
+    assert rendered.companion == companion
+    showcase = [
+        i18n.t("social.profile_pet", lang, name=i18n.t("social.pet.mochi.name", lang)),
+        i18n.t("trophies.pin", lang, trophy=i18n.t(f"trophies.name.{trophy}", lang)),
     ]
-    assert companion.call_args.args[1:] == trophy.call_args.args[1:] == (1, "EN")
+    assert caption.splitlines()[-2:] == showcase
+    assert all(caption.splitlines().count(line) == 1 for line in showcase)
