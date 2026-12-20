@@ -75,8 +75,11 @@ async def fetch_pack(
     token: str, proxy: str | None, previews: dict[int, Image.Image]
 ) -> list[ExistingSticker]:
     """Fetch pack metadata and static sticker pixels without changing Telegram state."""
+    original_levels = {}
     for namespace in ("httpx", "httpcore", "telegram"):
-        logging.getLogger(namespace).setLevel(logging.CRITICAL)
+        noisy = logging.getLogger(namespace)
+        original_levels[noisy] = noisy.level
+        noisy.setLevel(logging.CRITICAL)
     try:
         async with HTTPXRequest(proxy=proxy) as request:
             return await _fetch(Bot(token, request=request), previews)
@@ -87,6 +90,9 @@ async def fetch_pack(
         raise ValueError(f"{PACK} read-only telegram lookup was unsuccessful ({reason})") from None
     except (ImportError, ValueError):
         raise ValueError(f"{PACK} telegram configuration or pack response is invalid") from None
+    finally:
+        for noisy, level in original_levels.items():
+            noisy.setLevel(level)
 
 
 def _matches(
