@@ -1,7 +1,7 @@
 """Moscow-local pacing inputs and a seeded synthetic participant policy."""
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from itertools import pairwise
 from random import Random
 
@@ -16,9 +16,13 @@ from .ny27_balance_actions import (
 from .ny27_balance_game import Game
 from .ny27_balance_replay import Replay
 from .ny27_balance_rules import (
+    END,
+    END_AT,
     GLITCHES,
+    MOSCOW,
     NEW_YEAR,
     START,
+    START_AT,
     WRONG_GUESSES_BEFORE_WIN,
     SimulationRandom,
 )
@@ -47,11 +51,22 @@ class Scenario:
         )
 
 
+def _paced_total(total: int) -> Scenario:
+    midnight = datetime.combine(START, time.min, tzinfo=MOSCOW)
+    duration = END_AT - START_AT
+    return Scenario(
+        tuple(
+            total * (midnight + timedelta(days=day) - START_AT) // duration
+            for day in range(1, (END - START).days + 1)
+        )
+    )
+
+
 SCENARIOS = {
     "sakura": Scenario((1, 5, 10, 16, 22, 32, 55, 60, 62, 73, 79, 80), observed=True),
     "yokai": Scenario((12, 16, 36, 45, 57, 70, 74, 76, 77, 78, 82, 85, 88, 89, 90), observed=True),
-    "quiet": Scenario(tuple(range(1, 17))),
-    "stretch": Scenario(tuple(day * 150 // 16 for day in range(1, 17))),
+    "quiet": _paced_total(16),
+    "stretch": _paced_total(150),
 }
 
 

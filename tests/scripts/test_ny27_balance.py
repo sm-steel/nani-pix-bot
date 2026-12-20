@@ -37,6 +37,25 @@ def test_scenario_replays_supplied_daily_counts(case, total, observed):
     assert generate_games(scenario, 539) == generate_games(scenario, 539)
 
 
+def test_opening_half_day_and_exclusive_close_for_synthetic_pacing():
+    quiet = SCENARIOS["quiet"]
+    stretch = SCENARIOS["stretch"]
+    assert len(quiet.cumulative) == len(stretch.cumulative) == 21
+    assert (quiet.cumulative[0], quiet.cumulative[-1]) == (0, 16)
+    assert (stretch.cumulative[0], stretch.cumulative[-1]) == (3, 150)
+    assert quiet.dates()[-1] == stretch.dates()[-1] == END - timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("case", "count"), [("sakura", 1), ("yokai", 3), ("quiet", 0), ("stretch", 8)]
+)
+def test_projected_all_nighter_games_follow_new_calendar(case, count):
+    games = generate_games(SCENARIOS[case], 539)
+    all_nighter = [game for game in games if game.activated == NEW_YEAR]
+    assert len(all_nighter) == count
+    assert all(game.glitch and game.multiplier == 3 for game in all_nighter)
+
+
 def test_yokai_and_sakura_inputs_are_separate_from_participants():
     assert SCENARIOS["sakura"].cumulative == (1, 5, 10, 16, 22, 32, 55, 60, 62, 73, 79, 80)
     assert SCENARIOS["yokai"].cumulative == (
@@ -165,6 +184,11 @@ def test_same_seed_report_and_cli(tmp_path, monkeypatch, capsys):
     main()
     output = json.loads(capsys.readouterr().out)
     assert output == json.loads(json.dumps(report(("quiet",), 539, 2)))
+    assert output["model"]["window"] == {
+        "starts_at": "2026-12-21T12:00:00+03:00",
+        "ends_at_exclusive": "2027-01-11T00:00:00+03:00",
+    }
+    assert output["cases"]["quiet"]["input"]["all_nighter_games"] == 0
     stats = output["cases"]["quiet"]["normal"]
     assert stats["trophy_recipient_counts"]["marathon_medal"] == 0
     assert stats["percentiles"]["personal_cards"]["max"] <= 18

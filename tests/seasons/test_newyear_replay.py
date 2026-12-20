@@ -4,7 +4,6 @@ from collections import Counter
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -51,11 +50,20 @@ from nani_pix_bot.services.seasons import (
 from scripts.ny27_balance_actions import equip
 from scripts.ny27_balance_game import Game as ReplayGame
 from scripts.ny27_balance_replay import Replay
-from scripts.ny27_balance_rules import CATCH_UP, END, GLITCHES, NEW_YEAR, START, SimulationRandom
+from scripts.ny27_balance_rules import (
+    CATCH_UP,
+    END,
+    END_AT,
+    GLITCHES,
+    MOSCOW,
+    NEW_YEAR,
+    START,
+    START_AT,
+    SimulationRandom,
+)
 from scripts.ny27_balance_scenarios import SCENARIOS, generate_games
 from tests.test_app import _config
 
-MOSCOW = ZoneInfo("Europe/Moscow")
 SEED = 539
 BOT_ID = 99
 
@@ -115,19 +123,21 @@ def newyear(
     monkeypatch.setattr(state, "datetime", _Clock)
     monkeypatch.setattr(event_log, "datetime", _Clock)
     monkeypatch.setattr(cosmetics, "datetime", _Clock)
-    _Clock.current = _at(START)
+    _Clock.current = START_AT
     session.add(BotSettings(quiet_timezone=MOSCOW.key))
     session.add_all(Player(telegram_user_id=pid) for pid in (*range(1, 13), BOT_ID))
     request = schedule.ScheduleRequest(
-        run.run_id, _at(START).astimezone(UTC), _at(END).astimezone(UTC), BOT_ID
+        run.run_id, START_AT.astimezone(UTC), END_AT.astimezone(UTC), BOT_ID
     )
     before_start = request.start_at - timedelta(seconds=1)
     season = schedule.schedule(session, request, before_start)
     assert lifecycle.advance(session, before_start) == []
     assert season.status == SeasonStatus.SCHEDULED
+    assert schedule.active(session) is None
     assert lifecycle.next_boundary(session, before_start) == request.start_at
     lifecycle.advance(session, _Clock.current)
     assert season.status == SeasonStatus.ACTIVE
+    assert schedule.active(session) == season
     return season
 
 
@@ -135,7 +145,7 @@ def test_scheduled_new_year_crosses_the_moscow_boundaries(session, newyear) -> N
     event_start = _at(NEW_YEAR)
     event_end = _at(NEW_YEAR + timedelta(days=1))
     catch_up = _at(CATCH_UP)
-    season_end = _at(END)
+    season_end = END_AT
     before_new_year = event_start - timedelta(seconds=1)
     assert lifecycle.next_boundary(session, before_new_year) == event_start
     lifecycle.advance(session, before_new_year)
