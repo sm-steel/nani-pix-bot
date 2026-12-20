@@ -832,5 +832,6 @@ async def _handle_screenshot_pick(
         # session above has closed, not while it was open.
         await _notify_setup_gone(fresh, game.starter_id)
         return None
-    await _post_preview_album(context, album, tap.lang)
-    return i18n.t("dm_start.preview_sent", tap.lang)
+    delivered = await _post_preview_album(context, album, tap.lang)
+    prompt = "dm_start.preview_sent" if delivered else "dm_start.preview_controls_below"
+    return i18n.t(prompt, tap.lang)

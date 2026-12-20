@@ -1,3 +1,8 @@
+## v1.23.0 · 2026-12-20
+
+### 🛠 Fixed
+- I keep your round setup and buttons ready if Telegram takes too long to confirm the preview album, so tap **Retry preview** if the album is missing or send `/newgame` to bring back the buttons.
+
 ## v1.22.2 · 2026-12-20
 
 ### 🛠 Fixed
@@ -12,8 +17,3 @@
 
 ### ✨ New
 - 🎃 Yōkai Night now also accepts action, adventure and fantasy anime, so spooky-but-untagged picks like undead heroes and demon kings get through. The Night Parade stays strictly mythology and supernatural.
-
-## v1.21.1 · 2026-10-28
-
-### 🛠 Fixed
-- 📖 The season guide under the Yōkai Night banners shows its tables and paragraphs properly instead of running them together.
