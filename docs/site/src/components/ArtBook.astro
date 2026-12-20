@@ -7,6 +7,7 @@ const { lang } = Astro.props;
 const ru = lang === 'ru';
 const root = import.meta.env.BASE_URL.replace(/\/$/, '') + '/';
 const media = root + 'artbook/';
+const seasonGuide = root + (ru ? 'ru/' : '') + 'seasons/one-more-episode/';
 const groups = [...new Set(works.map(work => work.section))];
 const videos = works.filter(work => work.file.endsWith('.mp4')).length;
 const hero = works.find(work => work.file.endsWith('-key-visual.webp'))!;
@@ -28,6 +29,8 @@ const tiles = ['Companions','Achievements','Trophies','Gifts','Stickers','Costum
         <small>✦ &nbsp; Nani Pix &nbsp; / &nbsp; {ru ? 'Новый год 2027' : 'New Year 2027'}</small>
         <h1>One More Episode!</h1>
         <p>{works.length - videos} {ru ? 'изображений' : 'images'} • {videos} {ru ? 'роликов' : 'playable clips'} • {groups.length} {ru ? 'коллекции' : 'collections'}</p>
+        <p>{ru ? 'В галерее есть спойлеры к сюжету и финалу.' : 'This gallery contains spoilers for the story and its ending.'}</p>
+        <p><a href={seasonGuide} style="color: inherit; text-decoration: underline;">{ru ? 'Гайд по сезону' : 'Season guide'}</a></p>
       </div>
     </header>
     <nav>
