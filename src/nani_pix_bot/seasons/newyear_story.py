@@ -4,7 +4,7 @@ from nani_pix_bot.models.enums import CosmeticSlot as Slot
 from nani_pix_bot.models.enums import ItemSource
 from nani_pix_bot.seasons.content import ContentEntry, ContentMilestone, RunContent, WeightedContent
 from nani_pix_bot.seasons.definition import Item
-from nani_pix_bot.seasons.newyear_catalogue import names
+from nani_pix_bot.seasons.newyear_catalogue import ALBUM_VISUALS, names
 from nani_pix_bot.services.seasons.ending_album import ALBUM, ALBUM_ITEMS, CARDS
 from nani_pix_bot.services.seasons.marathon import THRESHOLDS
 from nani_pix_bot.services.seasons.story_content import scene
@@ -49,28 +49,10 @@ _ALBUM_REWARDS = {
     6: Item(
         "name_flair.popcorn", Slot.NAME_FLAIR, "🍿", names("Popcorn", "Попкорн"), _ALBUM_SOURCES
     ),
-    12: Item(
-        "profile_banner.clubroom",
-        Slot.PROFILE_BANNER,
-        "clubroom.jpg",
-        names("Clubroom", "Клубная комната"),
-        _ALBUM_SOURCES,
-    ),
-    18: Item(
-        "host_frame.end_credits",
-        Slot.HOST_FRAME,
-        "end_credits",
-        names("End Credits", "Финальные титры"),
-        _ALBUM_SOURCES,
-    ),
+    12: ALBUM_VISUALS[12],
+    18: ALBUM_VISUALS[18],
     24: Item("title.collector", Slot.TITLE, "", names("Collector", "Коллекционер"), _ALBUM_SOURCES),
-    30: Item(
-        "host_transition.film_strip",
-        Slot.HOST_TRANSITION,
-        "FILM_STRIP",
-        names("Film Strip", "Киноплёнка"),
-        _ALBUM_SOURCES,
-    ),
+    30: ALBUM_VISUALS[30],
     36: Item(
         "mascot_costume.first_sunrise",
         Slot.MASCOT_COSTUME,

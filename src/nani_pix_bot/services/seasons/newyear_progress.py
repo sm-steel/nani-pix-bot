@@ -42,6 +42,21 @@ def players_in(session: Session, game: Game) -> set[int]:
     return ids
 
 
+def _won_games(session: Session, season_id: int, player_id: int) -> dict[int, str | None]:
+    stmt = (
+        select(Game.id, Game.glitch_key)
+        .join(SeasonGameCompletion, SeasonGameCompletion.game_id == Game.id)
+        .where(
+            SeasonGameCompletion.season_id == season_id,
+            SeasonGameCompletion.first_win_at.is_not(None),
+            Game.winner_id == player_id,
+        )
+    )
+    if events.in_transactional_delivery(session):
+        stmt = stmt.with_for_update()
+    return dict(session.execute(stmt).tuples().all())
+
+
 def game_counts(
     session: Session, season: SeasonSchedule, player_id: int
 ) -> dict[SnapshotGoalKind, int]:
@@ -70,17 +85,17 @@ def game_counts(
     timezone = settings.get_group_timezone(session)
     days = {events.as_utc(at).astimezone(timezone).date() for at, _, _ in games}
     history = season_history.for_player(session, season, player_id)
+    wins = _won_games(session, season.id, player_id)
     early = {
         e.game_id
         for e in history.mine(EventType.GAME_WON)
-        if e.data.get("stage") in (1, 2) and not e.data.get("hard_mode")
+        if e.game_id in wins and e.data.get("stage") in (1, 2) and not e.data.get("hard_mode")
     }
-    glitch_wins = {e.game_id for e in history.mine(EventType.GAME_WON) if e.data.get("glitch_key")}
     return {
         SnapshotGoalKind.COMPLETED_PARTICIPATIONS: len(games),
         SnapshotGoalKind.COMPLETED_HOSTS: sum(hosted for _, hosted, _ in games),
         SnapshotGoalKind.EARLY_WINS: len(early),
-        SnapshotGoalKind.GLITCH_WINS: len(glitch_wins),
+        SnapshotGoalKind.GLITCH_WINS: sum(glitch is not None for glitch in wins.values()),
         SnapshotGoalKind.COMPLETED_DAYS: len(days),
         SnapshotGoalKind.PET_GAMES: sum(companion is not None for _, _, companion in games),
         SnapshotGoalKind.ALBUM_CARDS: len(owned_cards(session, season.id, player_id)),

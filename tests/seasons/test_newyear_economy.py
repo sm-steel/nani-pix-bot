@@ -12,6 +12,7 @@ from nani_pix_bot.models.enums import (
     CurrencyReason,
     EventType,
     GameStatus,
+    ItemSource,
     PixelStage,
     SeasonStatus,
     XpSource,
@@ -23,10 +24,11 @@ from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import Reward, RewardKind, SnapshotGoalKind, run_problems
 from nani_pix_bot.seasons.mechanics import OmikujiKind
+from nani_pix_bot.seasons.newyear_visuals import ITEMS as VISUAL_ITEMS
 from nani_pix_bot.seasons.runs.newyear_1 import RUN
 from nani_pix_bot.services import events
 from nani_pix_bot.services.achievements import season_progress
-from nani_pix_bot.services.cosmetics import consumables, inventory
+from nani_pix_bot.services.cosmetics import consumables, inventory, previews
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.game import refinish, state, vote
 from nani_pix_bot.services.seasons import (
@@ -34,6 +36,7 @@ from nani_pix_bot.services.seasons import (
     objectives,
     omikuji,
     participation,
+    progress,
     schedule,
     season_pass,
     season_shop,
@@ -115,10 +118,64 @@ def _participation_receipt(session, season, player, *, hard_mode=False):
 
 def test_draft_loads_but_is_unavailable_for_scheduling(session):
     assert registry.get("newyear_1") is RUN
+    assert RUN.name("EN") == "One More Episode!"
+    assert RUN.name("RU") == "Ещё одну серию!"
     assert {run.run_id for run in schedule.available_runs(session)} == {"sakura_1", "yokai_1"}
     request = schedule.ScheduleRequest(RUN.run_id, MIDNIGHT, MIDNIGHT + timedelta(days=1), 1)
     with pytest.raises(schedule.ScheduleRefusedError):
         schedule.schedule(session, request, MIDNIGHT)
+
+
+def test_run_uses_renderer_items_and_album_reward_sources():
+    for visual in VISUAL_ITEMS:
+        resolved = registry.item(f"newyear_1/{visual.key}")
+        assert resolved is not None
+        assert resolved.item.look == visual.look
+        assert resolved.item.names == visual.names
+    assert RUN.content is not None
+    album_rewards = {
+        key: items for key, items in RUN.content.rewards.items() if key.startswith("album_cards_")
+    }
+    assert album_rewards == {
+        "album_cards_6": ("name_flair.popcorn",),
+        "album_cards_12": ("profile_banner.clubroom",),
+        "album_cards_18": ("host_frame.end_credits",),
+        "album_cards_24": ("title.collector",),
+        "album_cards_30": ("host_transition.film_strip",),
+        "album_cards_36": ("mascot_costume.first_sunrise",),
+    }
+    for (key,) in album_rewards.values():
+        resolved = registry.item(f"newyear_1/{key}")
+        assert resolved is not None
+        assert resolved.item.grant_sources == {ItemSource.ALBUM, ItemSource.ADMIN}
+
+
+def test_historical_album_transition_uses_the_registered_renderer(session, marathon):
+    season, player = marathon
+    pid = player.telegram_user_id
+    key = "newyear_1/host_transition.film_strip"
+    with pytest.raises(inventory.EquipRefusedError):
+        inventory.equip(session, pid, key)
+    request = inventory.ItemGrant(key, ItemSource.ALBUM, season.id)
+    assert inventory.grant(session, pid, request)
+    assert not inventory.grant(session, pid, request)
+    season.status = SeasonStatus.ENDED
+    resolved = inventory.equip(session, pid, key)
+    for lang in ("EN", "RU"):
+        job = previews.clip_job(resolved, previews.Viewer(pid, lang, "Player"))
+        assert job is not None
+        assert job.effect.name == "FILM_STRIP"
+
+
+def test_first_walk_reads_the_activation_snapshot(session, marathon):
+    season, host = marathon
+    pid = host.telegram_user_id
+    progress.save_progress(session, pid, "equipment", "companion", {"item_id": "newyear_1/mochi"})
+    game = _game(session, season, host, status=GameStatus.SETUP)
+    state.activate_game(session, game)
+    progress.save_progress(session, pid, "equipment", "companion", {})
+    state.force_unsolved(game, cause="timeout")
+    assert objectives.done_keys(session, season.id, pid) == {"roll_call", "first_walk"}
 
 
 def test_repeated_pass_item_is_rejected():
