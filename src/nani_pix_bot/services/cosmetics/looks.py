@@ -19,6 +19,7 @@ _COSTUME_KEY = re.compile(rf"^[a-z][a-z_]{{0,{MAX_COSTUME_KEY - 1}}}$")
 # at 64 bytes) and in Player.title_key ("item:" + id, String(96)); the callback is
 # the tighter bound.
 MAX_TITLE_ID_BYTES = 56
+_LAYER_PATH = re.compile(r"[a-z_]+(?:/[a-z_]+)+\.png")
 
 # Telegram's allowed reaction emoji (Bot API ReactionTypeEmoji).
 ALLOWED_REACTIONS = frozenset(
@@ -155,6 +156,22 @@ def _costume_problem(resolved: ResolvedItem) -> str | None:
     return next(iter(costume_problems(resolved.item.look)), None)
 
 
+def layer_path(resolved: ResolvedItem) -> Path:
+    """Resolve the relative PNG key for a room or companion layer."""
+    look = resolved.item.look
+    if not _LAYER_PATH.fullmatch(look):
+        raise ValueError(f"invalid layer asset {look!r}")
+    return SEASON_ART_DIR / resolved.run.run_id / look
+
+
+def _layer_problem(resolved: ResolvedItem) -> str | None:
+    try:
+        path = layer_path(resolved)
+    except ValueError as error:
+        return str(error)
+    return None if path.is_file() else f"missing layer file {path}"
+
+
 # A slot with no entry has no look to check.
 _LOOK_CHECKS: Mapping[CosmeticSlot, Callable[[ResolvedItem], str | None]] = MappingProxyType(
     {
@@ -166,6 +183,8 @@ _LOOK_CHECKS: Mapping[CosmeticSlot, Callable[[ResolvedItem], str | None]] = Mapp
         CosmeticSlot.PROFILE_BANNER: _banner_problem,
         CosmeticSlot.TITLE: _title_problem,
         CosmeticSlot.MASCOT_COSTUME: _costume_problem,
+        CosmeticSlot.ROOM_FURNITURE: _layer_problem,
+        CosmeticSlot.PET_ACCESSORY: _layer_problem,
     }
 )
 
