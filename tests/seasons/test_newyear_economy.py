@@ -133,12 +133,13 @@ def test_run_uses_renderer_items_and_album_reward_sources():
         assert resolved.item.look == visual.look
         assert resolved.item.names == visual.names
     assert RUN.content is not None
-    assert dict(RUN.content.rewards) == {
+    visual_rewards = {
         "album_cards_12": ("profile_banner.clubroom",),
         "album_cards_18": ("host_frame.end_credits",),
         "album_cards_30": ("host_transition.film_strip",),
     }
-    for (key,) in RUN.content.rewards.values():
+    assert {key: RUN.content.rewards[key] for key in visual_rewards} == visual_rewards
+    for (key,) in visual_rewards.values():
         resolved = registry.item(f"newyear_1/{key}")
         assert resolved is not None
         assert resolved.item.grant_sources == {ItemSource.ALBUM, ItemSource.ADMIN}

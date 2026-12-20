@@ -1,7 +1,6 @@
 """One More Episode!, the New Year anime club marathon."""
 
 from nani_pix_bot.models.enums import ConsumableKind
-from nani_pix_bot.seasons.content import ContentEntry, RunContent
 from nani_pix_bot.seasons.definition import (
     CoinTable,
     Goal,
@@ -14,13 +13,8 @@ from nani_pix_bot.seasons.definition import (
     XpTable,
 )
 from nani_pix_bot.seasons.mechanics import EventDay, OmikujiKind, OmikujiOutcome, Palette
-from nani_pix_bot.seasons.newyear_catalogue import (
-    ALBUM_VISUALS,
-    PASS_ITEMS,
-    SHOP,
-    SHOP_ITEMS,
-    names,
-)
+from nani_pix_bot.seasons.newyear_catalogue import PASS_ITEMS, SHOP, SHOP_ITEMS, names
+from nani_pix_bot.seasons.newyear_story import STORY_CONTENT, STORY_ITEMS
 
 TIERS = (
     Tier(15, Reward.item("name_flair.mandarin"), Reward.item("mascot_costume.magical_girl")),
@@ -108,19 +102,12 @@ OBJECTIVES = (
     ),
 )
 
-CONTENT = RunContent(
-    entries=tuple(
-        ContentEntry(f"album_cards_{count}", item.names) for count, item in ALBUM_VISUALS.items()
-    ),
-    rewards={f"album_cards_{count}": (item.key,) for count, item in ALBUM_VISUALS.items()},
-)
-
 RUN = SeasonRun(
     run_id="newyear_1",
     names=names("One More Episode!", "Ещё одну серию!"),
     xp=XpTable((50, 40, 30, 20, 10), host_solved=15, host_unsolved=5, first_guess=5),
     coins=CoinTable(win=40, host_solved=25, host_unsolved=15, first_guess=15),
-    items=(*PASS_ITEMS, *SHOP_ITEMS, *ALBUM_VISUALS.values()),
+    items=PASS_ITEMS + SHOP_ITEMS + STORY_ITEMS,
     tiers=TIERS,
     premium_price=300,
     shop=SHOP,
@@ -142,6 +129,6 @@ RUN = SeasonRun(
         OmikujiOutcome(OmikujiKind.KYO, 20),
     ),
     participant_fortunes=True,
-    content=CONTENT,
+    content=STORY_CONTENT,
     draft=True,
 )
