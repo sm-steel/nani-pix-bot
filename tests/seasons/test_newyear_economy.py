@@ -130,14 +130,15 @@ def _participation_receipt(session, season, player, *, hard_mode=False):
     participation.settle(session, game, season.id, event)
 
 
-def test_draft_loads_but_is_unavailable_for_scheduling(session):
+def test_new_year_is_available_for_scheduling_with_the_prior_runs(session):
     assert registry.get("newyear_1") is RUN
     assert RUN.name("EN") == "One More Episode!"
     assert RUN.name("RU") == "Ещё одну серию!"
-    assert {run.run_id for run in schedule.available_runs(session)} == {"sakura_1", "yokai_1"}
-    request = schedule.ScheduleRequest(RUN.run_id, MIDNIGHT, MIDNIGHT + timedelta(days=1), 1)
-    with pytest.raises(schedule.ScheduleRefusedError):
-        schedule.schedule(session, request, MIDNIGHT)
+    assert {run.run_id for run in schedule.available_runs(session)} == {
+        "newyear_1",
+        "sakura_1",
+        "yokai_1",
+    }
 
 
 def test_run_uses_renderer_items_and_album_reward_sources():

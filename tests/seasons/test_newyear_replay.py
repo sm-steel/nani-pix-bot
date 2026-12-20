@@ -42,6 +42,7 @@ from nani_pix_bot.services.seasons import (
     lifecycle,
     objectives,
     participation,
+    schedule,
     season_pass,
     story_store,
 )
@@ -99,20 +100,51 @@ def newyear(session: Session, monkeypatch: pytest.MonkeyPatch) -> SeasonSchedule
     monkeypatch.setattr(state, "datetime", _Clock)
     monkeypatch.setattr(event_log, "datetime", _Clock)
     _Clock.current = _at(START)
-    # Seed the draft lifecycle row so the public scheduler still rejects draft runs.
-    season = SeasonSchedule(
-        run_id=run.run_id,
-        start_at=_at(START).astimezone(UTC),
-        end_at=_at(END).astimezone(UTC),
-        created_by=BOT_ID,
-        status=SeasonStatus.SCHEDULED,
-    )
-    session.add_all((season, BotSettings(quiet_timezone=MOSCOW.key)))
+    session.add(BotSettings(quiet_timezone=MOSCOW.key))
     session.add_all(Player(telegram_user_id=pid) for pid in (*range(1, 13), BOT_ID))
-    session.flush()
+    request = schedule.ScheduleRequest(
+        run.run_id, _at(START).astimezone(UTC), _at(END).astimezone(UTC), BOT_ID
+    )
+    before_start = request.start_at - timedelta(seconds=1)
+    season = schedule.schedule(session, request, before_start)
+    assert lifecycle.advance(session, before_start) == []
+    assert season.status == SeasonStatus.SCHEDULED
+    assert lifecycle.next_boundary(session, before_start) == request.start_at
     lifecycle.advance(session, _Clock.current)
     assert season.status == SeasonStatus.ACTIVE
     return season
+
+
+def test_scheduled_new_year_crosses_the_moscow_boundaries(session, newyear) -> None:
+    event_start = _at(NEW_YEAR)
+    event_end = _at(NEW_YEAR + timedelta(days=1))
+    catch_up = _at(CATCH_UP)
+    season_end = _at(END)
+    before_new_year = event_start - timedelta(seconds=1)
+    assert lifecycle.next_boundary(session, before_new_year) == event_start
+    lifecycle.advance(session, before_new_year)
+    lifecycle.advance(session, event_start)
+    assert lifecycle.next_boundary(session, event_start) == event_end
+    lifecycle.advance(session, event_end)
+    assert lifecycle.next_boundary(session, event_end) == catch_up
+    lifecycle.advance(session, catch_up)
+    assert lifecycle.next_boundary(session, catch_up) == season_end
+    lifecycle.advance(session, season_end)
+
+    assert newyear.status == SeasonStatus.ENDED
+    expected = [
+        OutboxKind.SEASON_TEASER,
+        OutboxKind.SEASON_START,
+        OutboxKind.EVENT_DAY_START,
+        OutboxKind.EVENT_DAY_END,
+        OutboxKind.SEASON_END,
+    ]
+    stmt = (
+        select(AnnouncementOutbox.kind)
+        .where(AnnouncementOutbox.kind.in_(expected))
+        .order_by(AnnouncementOutbox.id)
+    )
+    assert list(session.scalars(stmt)) == expected
 
 
 def _start(

@@ -98,6 +98,30 @@ async def test_schedule_creates_the_season_and_rearms_the_job(session_factory) -
     assert "2030-01-10 18:00" in _reply_text(update)
 
 
+async def test_admin_can_schedule_the_shipped_new_year_run_across_years(
+    session_factory, monkeypatch
+) -> None:
+    runs = registry.discover(registry.RUNS_PACKAGE)
+    monkeypatch.setattr(registry, "all_runs", lambda: runs)
+    now = datetime(2026, 12, 20, tzinfo=UTC)
+    monkeypatch.setattr(season_module, "datetime", MagicMock(now=lambda _tz: now))
+    _set_timezone(session_factory)
+    update = _update()
+    args = ["schedule", "newyear_1", "2026-12-26", "00:00", "2027-01-11", "00:00"]
+    context = _context(session_factory, args=args)
+    await _run(update, context)
+
+    (row,) = _rows(session_factory)
+    assert row.run_id == "newyear_1"
+    assert row.status == SeasonStatus.SCHEDULED
+    assert row.start_at.replace(tzinfo=UTC) == datetime(2026, 12, 25, 21, tzinfo=UTC)
+    assert row.end_at.replace(tzinfo=UTC) == datetime(2027, 1, 10, 21, tzinfo=UTC)
+    context.job_queue.run_once.assert_called_once()
+    assert context.job_queue.run_once.call_args.kwargs["name"] == SEASON_JOB_NAME
+    assert "2026-12-26 00:00" in _reply_text(update)
+    assert "2027-01-11 00:00" in _reply_text(update)
+
+
 async def test_refusals_are_explained(session_factory) -> None:
     _set_timezone(session_factory)
     update = _update()
