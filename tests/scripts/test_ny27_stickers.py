@@ -1,6 +1,7 @@
 """Verify the offline NY27 production and read-only inventory interfaces."""
 
 import json
+import logging
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -149,7 +150,12 @@ def test_inventory_flags_capacity_and_compares_pixels():
     assert capacity_ready
 
 
+def _pack_log_levels() -> tuple[int, ...]:
+    return tuple(logging.getLogger(name).level for name in ("httpx", "httpcore", "telegram"))
+
+
 async def test_pack_fetch_uses_only_read_methods(monkeypatch: pytest.MonkeyPatch):
+    previous_levels = _pack_log_levels()
     static = SimpleNamespace(
         is_animated=False, is_video=False, file_id="download", file_unique_id="static", emoji="🥱"
     )
@@ -165,6 +171,7 @@ async def test_pack_fetch_uses_only_read_methods(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(inventory, "Bot", Mock(return_value=bot))
     previews: dict[int, Image.Image] = {}
     entries = await inventory.fetch_pack("unused", None, previews)
+    assert _pack_log_levels() == previous_levels
     assert [entry.format for entry in entries] == ["static", "video"]
     assert entries[0].pixels == art.pixel_digest(_shape())
     assert entries[1].pixels is None
@@ -172,6 +179,19 @@ async def test_pack_fetch_uses_only_read_methods(monkeypatch: pytest.MonkeyPatch
     assert list(previews) == [1]
     bot.get_sticker_set.assert_awaited_once_with("nani_pix_by_nani_pix_bot")
     bot.get_file.assert_awaited_once_with("download")
+
+
+async def test_pack_fetch_restores_log_levels_on_failure(monkeypatch: pytest.MonkeyPatch):
+    previous_levels = _pack_log_levels()
+
+    def unavailable(**_kwargs: object) -> None:
+        assert _pack_log_levels() == (logging.CRITICAL,) * 3
+        raise OSError("connection failed")
+
+    monkeypatch.setattr(inventory, "HTTPXRequest", unavailable)
+    with pytest.raises(ValueError, match="read-only telegram lookup was unsuccessful"):
+        await inventory.fetch_pack("unused", None, {})
+    assert _pack_log_levels() == previous_levels
 
 
 def test_generation_uses_both_nani_references_and_keeps_existing_candidate(
