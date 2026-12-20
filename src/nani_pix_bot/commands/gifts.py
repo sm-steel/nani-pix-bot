@@ -145,7 +145,7 @@ def _prize(key: str, serial: int | None, lang: str) -> tuple[str, str | None]:
     reward = next((reward for reward in GIFT_REWARDS if reward.item_id == key), None)
     if reward is None:
         return key, None
-    return t(f"gifts.prize.{reward.key}", lang), reward.asset_key
+    return t(f"gifts.prize.{reward.key}", lang), reward.preview_key
 
 
 def _open(session: Session, player_id: int, gift_id: int, lang: str, detail: bool) -> ui.Reply:
@@ -160,7 +160,7 @@ def _open(session: Session, player_id: int, gift_id: int, lang: str, detail: boo
     prize, art = _prize(reward.prize.key, reward.prize.serial, lang)
     text = t("gifts.reveal", lang, sender=sender, prize=prize)
     if detail:
-        return ui.Reply(text, (_back(lang),), art)
+        return ui.Reply(text, (_back(lang),), art, ornament_serial=reward.prize.serial)
     view = ui.button(t("gifts.view_prize", lang), f"{PREFIX}prize:{gift_id}")
     return ui.Reply(text, ((view,), _back(lang)), "gifts/opened.png")
 
