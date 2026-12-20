@@ -7,7 +7,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
-from nani_pix_bot.models.cosmetics import OwnedItem
 from nani_pix_bot.models.enums import CurrencyReason, ItemSource, OutboxKind, SeasonStatus
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
@@ -16,27 +15,20 @@ from nani_pix_bot.models.season_progress import (
     SeasonGameParticipant,
     SeasonSnapshot,
 )
+from nani_pix_bot.seasons.definition import SnapshotGoalKind
+from nani_pix_bot.seasons.newyear_story import REWARD_ITEMS
 from nani_pix_bot.services import settings
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.events import as_utc
-from nani_pix_bot.services.seasons import dispatch, marathon, progress, story_awards
+from nani_pix_bot.services.seasons import dispatch, marathon, objectives, progress, story_awards
 from nani_pix_bot.services.seasons import ending_album as album
+from nani_pix_bot.services.seasons.album_ownership import card_id as card_id
+from nani_pix_bot.services.seasons.album_ownership import holdings
+from nani_pix_bot.services.seasons.album_ownership import owned_cards as owned_cards
 from nani_pix_bot.services.seasons.dispatch import SeasonEvent
 from nani_pix_bot.services.seasons.story_content import RUN_ID
 
-_REWARD_ITEMS = {
-    "all_nighter": "title.all_nighter",
-    "marathon_medal": "trophy.marathon_medal",
-    "true_ending_crystal": "trophy.true_ending_crystal",
-    "framed_group_picture": "room_furniture.poster.framed_group_picture",
-    "popcorn": "name_flair.popcorn",
-    "clubroom": "profile_banner.clubroom",
-    "end_credits": "host_frame.end_credits",
-    "collector": "title.collector",
-    "film_strip": "host_transition.film_strip",
-    "first_sunrise": "mascot_costume.first_sunrise",
-}
 _CHAPTER = "marathon_chapter"
 _NATURAL = "marathon_natural"
 
@@ -66,35 +58,6 @@ def read_progress(session: Session, season_id: int, *, lock: bool = False) -> ma
     return marathon.Progress(
         session.scalar(count) or 0, frozenset(int(key) for key in session.scalars(chapters))
     )
-
-
-def card_id(number: int) -> str:
-    """Resolve the permanent inventory key for an album card."""
-    return f"{RUN_ID}/{album.ALBUM_ITEMS[number - 1].key}"
-
-
-_CARD_IDS = {card_id(card.number): card.number for card in album.CARDS}
-
-
-def owned_cards(session: Session, season_id: int, player_id: int) -> frozenset[int]:
-    """Read one player's gallery for the selected schedule."""
-    return frozenset(_holdings(session, season_id, (player_id,)).get(player_id, ()))
-
-
-def _holdings(
-    session: Session, season_id: int, players: tuple[int, ...], *, lock: bool = False
-) -> dict[int, set[int]]:
-    owned: dict[int, set[int]] = {player_id: set() for player_id in players}
-    if not owned:
-        return owned
-    statement = select(OwnedItem.player_id, OwnedItem.item_id).where(
-        OwnedItem.season_id == season_id,
-        OwnedItem.player_id.in_(players),
-        OwnedItem.item_id.in_(_CARD_IDS.keys()),
-    )
-    for player_id, item_id in session.execute(statement.with_for_update() if lock else statement):
-        owned[player_id].add(_CARD_IDS[item_id])
-    return owned
 
 
 def _contributors(session: Session, season_id: int, through: int) -> tuple[int, ...]:
@@ -133,7 +96,7 @@ def _natural(session: Session, season: SeasonSchedule, result: SeasonGameComplet
             wallet.credit(session, player, award.coins, entry)
         for item in award.items:
             source = "trophy" if item in ("marathon_medal", "true_ending_crystal") else "story"
-            _grant(session, season, player_id, f"{RUN_ID}/{_REWARD_ITEMS[item]}", source)
+            _grant(session, season, player_id, f"{RUN_ID}/{REWARD_ITEMS[item].key}", source)
 
 
 def _release(
@@ -181,14 +144,16 @@ def advance(
         _contributors(session, season.id, status.games) if album.shared_cards(new_chapters) else ()
     )
     updated = marathon.Progress(status.games, status.chapters | new_chapters)
-    holdings = _holdings(session, season.id, tuple(sorted(set(players) | newcomers)), lock=True)
-    for player_id, award in story_awards.card_awards(
-        updated, released, holdings, completion
-    ).items():
+    owned = holdings(session, season.id, tuple(sorted(set(players) | newcomers)), lock=True)
+    for player_id, award in story_awards.card_awards(updated, released, owned, completion).items():
         for number in award.shared + award.personal:
             _grant(session, season, player_id, card_id(number), "album")
         for item in award.rewards:
-            _grant(session, season, player_id, f"{RUN_ID}/{_REWARD_ITEMS[item]}", "album")
+            _grant(session, season, player_id, f"{RUN_ID}/{REWARD_ITEMS[item].key}", "album")
+        player = session.get_one(Player, player_id)
+        game_id = completion.game_id if completion is not None else None
+        counts = {SnapshotGoalKind.ALBUM_CARDS: len(owned_cards(session, season.id, player_id))}
+        objectives.sync_progress(session, season, player, objectives.Progress(counts, game_id))
 
 
 def on_event(session: Session, event: SeasonEvent) -> None:

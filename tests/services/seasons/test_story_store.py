@@ -1,4 +1,3 @@
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -11,10 +10,12 @@ from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonBalance, SeasonSchedule
 from nani_pix_bot.models.season_progress import PlayerProgress, SeasonSnapshot
+from nani_pix_bot.seasons.newyear_story import REWARD_ITEMS
+from nani_pix_bot.seasons.runs.newyear_1 import RUN
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.events import LoggedEvent
-from nani_pix_bot.services.seasons import dispatch, lifecycle, story_room, story_store
-from nani_pix_bot.services.seasons import ending_album as album
+from nani_pix_bot.services.seasons import dispatch, lifecycle, objectives, story_room, story_store
+from nani_pix_bot.services.seasons.story_content import RUN_ID
 
 START = datetime(2026, 12, 25, 21, tzinfo=UTC)
 END = datetime(2027, 1, 10, 21, tzinfo=UTC)
@@ -39,10 +40,7 @@ def season(session, set_group_tz):
 
 @pytest.fixture
 def story_dispatch(fake_runs, monkeypatch):
-    base = fake_runs["demo_1"]
-    rewards = tuple(replace(base.items[0], key=key) for key in story_store._REWARD_ITEMS.values())
-    items = album.ALBUM_ITEMS + rewards
-    fake_runs["newyear_1"] = replace(base, run_id="newyear_1", items=items)
+    fake_runs[RUN_ID] = RUN
     monkeypatch.setattr(dispatch, "_handlers", {})
     story_store.register()
 
@@ -74,7 +72,10 @@ def test_catch_up_then_natural_crossing_and_late_final_game(session, season, sto
         _game(session, season, START, host=None)
     lifecycle.advance(session, JAN_9)
     assert story_store.read_progress(session, season.id).games == 9
-    assert session.get(SeasonBalance, (season.id, 1)) is None
+    before_milestone = session.get_one(SeasonBalance, (season.id, 1))
+    assert before_milestone.coins == 25
+    assert objectives.done_keys(session, season.id, 1) == {"animation_collector"}
+    assert not inventory.owns(session, 1, f"{RUN_ID}/trophy.marathon_medal")
     assert len(story_store.owned_cards(session, season.id, 1)) == 19
     posts = session.scalars(
         select(AnnouncementOutbox)
@@ -89,7 +90,9 @@ def test_catch_up_then_natural_crossing_and_late_final_game(session, season, sto
     assert dispatch.on_event(session, crossing) is dispatch.DispatchResult.DUPLICATE
     balance = session.get(SeasonBalance, (season.id, 1))
     assert balance is not None
-    assert balance.coins == 80
+    assert balance.coins == 105
+    assert inventory.owns(session, 1, f"{RUN_ID}/trophy.marathon_medal")
+    assert inventory.owns(session, 1, f"{RUN_ID}/title.all_nighter")
 
     season.status = SeasonStatus.CLOSING
     late = _game(session, season, END + timedelta(minutes=10), host=2)
@@ -98,7 +101,7 @@ def test_catch_up_then_natural_crossing_and_late_final_game(session, season, sto
     assert story_store.archives(session) == (season,)
     assert story_store.read_progress(session, season.id).games == 81
     assert len(story_store.owned_cards(session, season.id, 2)) == 19
-    assert session.get(SeasonBalance, (season.id, 2)) is None
+    assert not inventory.owns(session, 2, f"{RUN_ID}/trophy.marathon_medal")
     frozen = session.get_one(SeasonSnapshot, (season.id, "marathon_natural", "80"))
     assert frozen.data["contributors"] == [1]
 
@@ -110,6 +113,10 @@ def test_dispatch_awards_the_host_and_distinct_guesser_once(session, season, sto
         owned = story_store.owned_cards(session, season.id, player)
         assert len(owned) == 4
         assert {1, 2, 3} <= owned
+        rows = objectives.status(session, season, RUN, player)
+        album_goal = next(row for row in rows if row.objective.key == "animation_collector")
+        assert album_goal.progress == 4
+        assert not album_goal.done
 
 
 def test_banked_bonus_chapters_with_no_contributors(session, season, story_dispatch):
@@ -123,6 +130,43 @@ def test_banked_bonus_chapters_with_no_contributors(session, season, story_dispa
     assert not inventory.owned(session, 1)
     lifecycle.advance(session, datetime(2026, 12, 31, 21, tzinfo=UTC))
     assert story_store.read_progress(session, season.id).chapters == frozenset(range(1, 10))
+
+
+def test_real_run_grants_every_album_reward_in_eighteen_games(session, season, story_dispatch):
+    day_before_catch_up = JAN_9 - timedelta(days=1)
+    for _ in range(18):
+        _game(session, season, day_before_catch_up)
+    lifecycle.advance(session, JAN_9)
+    assert story_store.owned_cards(session, season.id, 1) == set(range(1, 37))
+    for name in ("popcorn", "clubroom", "end_credits", "collector", "film_strip", "first_sunrise"):
+        assert inventory.owns(session, 1, f"{RUN_ID}/{REWARD_ITEMS[name].key}")
+    assert objectives.done_keys(session, season.id, 1) == {"animation_collector"}
+
+
+def test_run_catalogue_separates_story_cards_from_natural_rewards():
+    content = RUN.content
+    assert content is not None
+    assert [milestone.games for milestone in content.milestones] == [
+        0,
+        10,
+        25,
+        40,
+        60,
+        80,
+        100,
+        125,
+        150,
+    ]
+    assert content.rewards["marathon_chapter_6"] == (
+        "album_card.31",
+        "album_card.32",
+        "album_card.33",
+    )
+    assert content.rewards["marathon_natural_80"] == ("title.all_nighter", "trophy.marathon_medal")
+    assert content.rewards["marathon_natural_150"] == (
+        "trophy.true_ending_crystal",
+        "room_furniture.poster.framed_group_picture",
+    )
 
 
 def test_only_the_owner_can_display_an_earned_card(session, season, story_dispatch):

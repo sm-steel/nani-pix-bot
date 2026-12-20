@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from secrets import randbelow
 
-from nani_pix_bot.models.enums import CosmeticSlot
+from nani_pix_bot.models.enums import CosmeticSlot, ItemSource
 from nani_pix_bot.seasons.definition import Item
 from nani_pix_bot.services.i18n import t
 from nani_pix_bot.services.seasons.marathon import CATCH_UP
@@ -64,6 +64,7 @@ ALBUM_ITEMS = tuple(
         CosmeticSlot.ALBUM_CARD,
         card.asset,
         {lang: t(f"album.card.{card.number}", lang) for lang in ("EN", "RU")},
+        frozenset({ItemSource.ALBUM}),
     )
     for card in CARDS
 )

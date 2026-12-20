@@ -106,6 +106,11 @@ def catalogue_limit(content: RunContent | None, legacy: int, extended: int) -> i
     return legacy if content is None else extended
 
 
+def objective_limit(run: "SeasonRun", legacy: int, extended: int) -> int:
+    """Use the larger capacity for content catalogues and snapshot objectives."""
+    return extended if run.uses_snapshot_goals else catalogue_limit(run.content, legacy, extended)
+
+
 def run_content_problems(run: "SeasonRun", pass_keys: set[str]) -> list[str]:
     """Check feature content and the item's declared acquisition paths."""
     from nani_pix_bot.seasons.definition import RewardKind
