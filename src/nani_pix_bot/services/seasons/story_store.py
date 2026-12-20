@@ -7,7 +7,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.announcement import AnnouncementOutbox
-from nani_pix_bot.models.enums import CurrencyReason, ItemSource, OutboxKind, SeasonStatus
+from nani_pix_bot.models.enums import (
+    CurrencyReason,
+    EventType,
+    ItemSource,
+    OutboxKind,
+    SeasonStatus,
+)
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import (
@@ -21,7 +27,14 @@ from nani_pix_bot.services import settings
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.events import as_utc
-from nani_pix_bot.services.seasons import dispatch, marathon, objectives, progress, story_awards
+from nani_pix_bot.services.seasons import (
+    dispatch,
+    event_day,
+    marathon,
+    objectives,
+    progress,
+    story_awards,
+)
 from nani_pix_bot.services.seasons import ending_album as album
 from nani_pix_bot.services.seasons.album_ownership import card_id as card_id
 from nani_pix_bot.services.seasons.album_ownership import holdings
@@ -159,6 +172,10 @@ def advance(
 def on_event(session: Session, event: SeasonEvent) -> None:
     """Apply Core's new completion and participation entitlements."""
     result = event.completion
+    if result is None and event.event.event_type is not EventType.GAME_ACTIVATED:
+        return
+    now = event.event.occurred_at
+    event_day.enqueue_due(session, event.season, now)
     if result is None:
         return
     tz = settings.get_group_timezone(session)
@@ -169,7 +186,7 @@ def on_event(session: Session, event: SeasonEvent) -> None:
     )
     if event.first_completion:
         _natural(session, event.season, result)
-    advance(session, event.season, event.event.occurred_at, completion)
+    advance(session, event.season, now, completion)
 
 
 def register() -> None:
