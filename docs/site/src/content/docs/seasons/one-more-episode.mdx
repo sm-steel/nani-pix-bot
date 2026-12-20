@@ -11,9 +11,15 @@ See [Club life][club-life] for gifts, room visits, and what other players see.
 
 [club-life]: /nani-pix-bot/players/club-life/
 
+*Example start announcement*
+
+![The club gathers around a table beside the season stamp and planned dates](../../../assets/generated/season-newyear-en.webp)
+
 ## When it runs
 
 The planned window is **December 26, 2026 at 00:00 through January 11, 2027 at 00:00**, Moscow time. January 10 is the last full day. Group admins set the actual dates with [`/season`](/nani-pix-bot/admins/seasons/). Daily rules follow the group timezone, and announcements respect its quiet hours.
+
+Admins can schedule the marathon once `newyear_1` appears in `/season`.
 
 | Group-local date | What changes |
 | --- | --- |
@@ -42,7 +48,7 @@ Use the personal menus in a private chat with Nani Pix. When a personal command 
 | `/seasonshop` | Previews and purchases with Season Coins |
 | `/omikuji` | Your daily New Year fortune |
 
-Use `/cosmetics` and `/title` for the items you wear, `/inventory` for your holdings, `/profile` for your showcase, and `/achievements` for the seasonal gallery. The other [player commands](/nani-pix-bot/players/commands/) work as usual.
+Use `/cosmetics` and `/title` for what you wear and `/achievements` for the seasonal gallery. In private, `/profile` links to your room, companions, trophies, marathon progress and the shared clubroom. `/inventory` shows consumables and links to your album, friends, gifts and Wrapped. See the [player commands](/nani-pix-bot/players/commands/) for more.
 
 ## Rounds and Sleepy Glitches
 
@@ -57,7 +63,20 @@ The seasonal picture has a warm winter tint and light snow at the edges. Nani Pi
 | Dream Sequence | The colors shift. |
 | Wrong Channel | Tiles of the picture swap places. |
 
-The effect fades over stages 1–5 and clears at stage 5. On January 1 every season round that starts gets a glitch. Both the effect and the game's coin multiplier are set when the round starts.
+The effect fades as the round progresses and clears at stage 5 or on the final HARD MODE turn, whichever comes first. On January 1 every season round that starts gets a glitch. Both the effect and the game's coin multiplier are set when the round starts.
+
+<details>
+<summary>Sleepy Glitch illustrations</summary>
+
+![Microsleep illustration](../../../assets/generated/glitch-microsleep.webp)
+
+![Broken Projector illustration](../../../assets/generated/glitch-broken-projector.webp)
+
+![Dream Sequence illustration](../../../assets/generated/glitch-dream-sequence.webp)
+
+![Wrong Channel illustration](../../../assets/generated/glitch-wrong-channel.webp)
+
+</details>
 
 ## Marathon milestones and album
 
@@ -128,6 +147,10 @@ The free track unlocks as you earn XP. Premium costs **300 💠** while the seas
 ## Season Shop
 
 Open `/seasonshop` while the season is active. Pick an offer to preview it, then confirm the purchase with 🪙. Collectibles can be bought once each. You can buy a companion accessory before unlocking its companion. Use clue tickets in the regular [clue shop](/nani-pix-bot/players/pixels-and-shop/).
+
+See the [New Year cosmetic previews][visual-previews] for examples.
+
+[visual-previews]: /nani-pix-bot/seasons/cosmetics/#new-year-previews
 
 | Category | Items | 🪙 each |
 | --- | --- | ---: |
@@ -212,7 +235,7 @@ Opening a gift randomly picks one unowned reward from its collection of room dec
 
 Open `/wrapped` privately for your **2026** recap. It covers the games you played, hosted, and won, your most-played anime, earliest winning stage, busiest month, achievements, Pixels activity, and season highlights. The recap indicates partial or in-progress data. Nani Pix sends it privately, and you choose whether to share it.
 
-Once the season finalizes, the archive keeps unlocked scenes, collected cards, friends, trophies, and the final shared room available to revisit. Your private finale postcard captures your companion, equipped cosmetics, friendship highlights, and season memories at closing. Find it alongside Wrapped.
+After finalization, the **New Year archive** button in `/wrapped` opens unlocked scenes, collected cards, friends, trophies, and the final shared room. The same private menu offers your finale postcard if you participated. It captures your companion, equipped cosmetics, friendship highlights, and season memories at closing.
 
 ## New Year watchlist
 
@@ -221,7 +244,7 @@ These are optional club picks. The official episode pages may include plot summa
 | Anime | Episode or program | Holiday |
 | --- | --- | --- |
 | The Disastrous Life of Saiki K. | Season 2, episode 20, segments 4 and 5. [Official episode guide](https://www.saikikusuo.com/story/backnumber5.html) | A sleepy New Year's Eve countdown and a New Year's Day segment |
-| Fruits Basket (2019) | Season 1, episode 8, “See You When You Get Back”. [Crunchyroll episode listing](https://www.crunchyroll.com/watch/GRVDQ33WR/see-you-when-you-get-back) | A quiet New Year holiday |
+| Fruits Basket (2019) | Season 1, episode 8, “See You When You Get Back”. [TV Tokyo episode listing](https://www.tv-tokyo.co.jp/broad_bstvtokyo/program/detail/201909/25396_201909022430.html) | A quiet New Year holiday |
 | Laid-Back Camp | Season 2, episode 2. [Official episode guide](https://yurucamp.jp/second/episodes/02.php) | New Year's Eve camping and the first sunrise |
 | Love Live! Sunshine!! | Season 2, episode 10. [Official episode guide](https://www.lovelive-anime.jp/uranohoshi/story.php) | Friends make time for each other in the new year |
 | K-On! | Season 1, episode 7, “Christmas!”. [TBS episode guide](https://www.tbs.co.jp/tbs-ch/item/a0081/) | Christmas and the club's gift exchange |
