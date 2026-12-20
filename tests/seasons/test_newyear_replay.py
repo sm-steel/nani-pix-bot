@@ -27,10 +27,18 @@ from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons import registry
+from nani_pix_bot.seasons.newyear_glitches import GlitchKey
 from nani_pix_bot.services import achievements, events
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.game import guesses, refinish, state
-from nani_pix_bot.services.seasons import conversion, dispatch, lifecycle, season_pass
+from nani_pix_bot.services.seasons import (
+    conversion,
+    dispatch,
+    glitch_games,
+    lifecycle,
+    objectives,
+    season_pass,
+)
 from scripts.ny27_balance_game import Game as ReplayGame
 from scripts.ny27_balance_replay import Replay
 from scripts.ny27_balance_rules import END, NEW_YEAR, START, SimulationRandom
@@ -47,6 +55,30 @@ class _Clock(datetime):
     @classmethod
     def now(cls, tz=None):
         return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
+
+
+class _GlitchDraw:
+    key: str | None = None
+    event_day: bool = False
+
+    def randrange(self, stop: int) -> int:
+        if stop == 100:
+            return 99 if self.event_day or self.key is None else 0
+        assert stop == len(GlitchKey)
+        assert self.key is not None
+        return tuple(GlitchKey).index(GlitchKey(self.key))
+
+    def getrandbits(self, bits: int) -> int:
+        assert bits == 63
+        return SEED
+
+
+@pytest.fixture
+def draw(monkeypatch: pytest.MonkeyPatch) -> _GlitchDraw:
+    roll = _GlitchDraw()
+    monkeypatch.setattr(glitch_games._RNG, "randrange", roll.randrange)
+    monkeypatch.setattr(glitch_games._RNG, "getrandbits", roll.getrandbits)
+    return roll
 
 
 def _at(day: date, hour: int = 0) -> datetime:
@@ -76,8 +108,16 @@ def newyear(session: Session, monkeypatch: pytest.MonkeyPatch) -> SeasonSchedule
     return season
 
 
-def _start(session: Session, spec: ReplayGame) -> Game:
-    _Clock.current = _at(spec.activated, 12)
+def _start(
+    session: Session,
+    spec: ReplayGame,
+    draw: _GlitchDraw,
+    *,
+    at: datetime | None = None,
+) -> Game:
+    _Clock.current = at if at is not None else _at(spec.activated, 12)
+    draw.key = spec.glitch
+    draw.event_day = spec.activated == NEW_YEAR
     game = Game(
         starter_id=spec.host if spec.host is not None else BOT_ID,
         hard_mode=spec.host is None,
@@ -86,11 +126,13 @@ def _start(session: Session, spec: ReplayGame) -> Game:
     session.add(game)
     session.flush()
     state.activate_game(session, game)
+    assert game.glitch_key == spec.glitch
+    assert game.glitch_seed == (SEED if spec.glitch else None)
     return game
 
 
-def _finish(session: Session, game: Game, spec: ReplayGame) -> None:
-    _Clock.current = _at(spec.completed, 13)
+def _finish(session: Session, game: Game, spec: ReplayGame, *, at: datetime | None = None) -> None:
+    _Clock.current = at if at is not None else _at(spec.completed, 13)
     for pid in sorted(spec.guessers):
         guesses.log_guess(
             session,
@@ -109,11 +151,9 @@ def _finish(session: Session, game: Game, spec: ReplayGame) -> None:
 
 
 def _economy_trace(case: str) -> tuple[ReplayGame, ...]:
-    # Exercise ordinary rounds and the All-Nighter. Other glitch effects have separate coverage.
     return tuple(
         replace(
             game,
-            glitch="microsleep" if game.activated == NEW_YEAR else None,
             stage=min(game.stage, 2) if game.host is None else game.stage,
             clue_sharers=frozenset(),
         )
@@ -157,14 +197,14 @@ def _assert_game_payments(session: Session, games: dict[int, ReplayGame]) -> Non
 
 
 @pytest.mark.parametrize("case", tuple(SCENARIOS))
-def test_seeded_replay_matches_participation_and_game_awards(session, newyear, case, monkeypatch):
+def test_replay_matches_participation_and_game_awards(session, newyear, case, monkeypatch, draw):
     # Keep unrelated achievement evaluations out of the long economy replay.
     monkeypatch.setattr(achievements, "on_event", lambda _session, _event: None)
     replay = Replay(SimulationRandom(SEED))
     games = {}
     for spec in _economy_trace(case):
         replay.complete(spec)
-        game = _start(session, spec)
+        game = _start(session, spec, draw)
         assert game.season_id == newyear.id
         assert bool(game.event_day) == (spec.activated == NEW_YEAR)
         _finish(session, game, spec)
@@ -189,10 +229,10 @@ def test_seeded_replay_matches_participation_and_game_awards(session, newyear, c
     _assert_game_payments(session, games)
 
 
-def test_late_timeout_after_restart_freezes_standings_and_converts(session, newyear):
+def test_late_timeout_after_restart_freezes_standings_and_converts(session, newyear, draw):
     final_day = END - timedelta(days=1)
     spec = ReplayGame(final_day, END, 1, frozenset())
-    game_id = _start(session, spec).id
+    game_id = _start(session, spec, draw).id
     season_id = newyear.id
     lifecycle.advance(session, _at(END))
     assert newyear.status is SeasonStatus.CLOSING
@@ -214,10 +254,10 @@ def test_late_timeout_after_restart_freezes_standings_and_converts(session, newy
     assert conversion.summary(session, season_id) == expected_conversion
 
 
-def test_all_nighter_correction_after_moscow_midnight_keeps_one_completion(session, newyear):
+def test_all_nighter_correction_after_moscow_midnight_keeps_one_completion(session, newyear, draw):
     next_day = NEW_YEAR + timedelta(days=1)
     spec = ReplayGame(NEW_YEAR, next_day, 1, frozenset({2}), glitch="microsleep")
-    game = _start(session, spec)
+    game = _start(session, spec, draw)
     assert game.event_day
     _finish(session, game, spec)
     refinish(session, game, winner_id=2)
@@ -241,7 +281,7 @@ def test_all_nighter_correction_after_moscow_midnight_keeps_one_completion(sessi
 
 
 @pytest.mark.parametrize("premium", [False, True])
-def test_replay_claims_pass_tiers_and_renders_queued_rewards(session, newyear, premium):
+def test_replay_claims_pass_tiers_and_renders_queued_rewards(session, newyear, premium, draw):
     run = registry.get(newyear.run_id)
     player = session.get(Player, 2)
     assert run is not None
@@ -254,7 +294,7 @@ def test_replay_claims_pass_tiers_and_renders_queued_rewards(session, newyear, p
     spec = ReplayGame(START, START, 1, frozenset({2}), 2, 1)
     for _ in range(3):
         replay.complete(spec)
-        _finish(session, _start(session, spec), spec)
+        _finish(session, _start(session, spec, draw), spec)
 
     expected = replay.players[2]
     actual = season_pass.row(session, newyear.id, 2)
@@ -282,3 +322,32 @@ def test_replay_claims_pass_tiers_and_renders_queued_rewards(session, newyear, p
     ]
     assert "Mandarin" in season_pass.notice_text(run, grants, "EN")
     assert "Мандарин" in season_pass.notice_text(run, grants, "RU")
+
+
+@pytest.mark.parametrize(("offset", "multiplier"), [(-1, 2), (0, 3), (86399, 3), (86400, 2)])
+def test_sleepy_glitch_payout_at_moscow_all_nighter_edges(
+    session,
+    newyear,
+    draw,
+    offset,
+    multiplier,
+):
+    activated = _at(NEW_YEAR) + timedelta(seconds=offset)
+    completed = activated + timedelta(seconds=1)
+    spec = ReplayGame(activated.date(), completed.date(), 1, frozenset({2}), 2, 1, "dream_sequence")
+    assert spec.multiplier == multiplier
+    game = _start(session, spec, draw, at=activated)
+    assert bool(game.event_day) == (multiplier == 3)
+    _finish(session, game, spec, at=completed)
+
+    receipt = session.get(SeasonGameCompletion, (newyear.id, game.id))
+    assert receipt is not None
+    assert events.as_utc(receipt.completed_at) == completed.astimezone(UTC)
+    _assert_game_payments(session, {game.id: spec})
+
+    replay = Replay(SimulationRandom(SEED))
+    replay.complete(spec)
+    expected = replay.players[2]
+    assert objectives.done_keys(session, newyear.id, 2) == expected.objectives
+    assert season_pass.xp_total(session, newyear.id, 2) == expected.xp
+    assert wallet.balance(session, 2, season_id=newyear.id) == expected.coins
