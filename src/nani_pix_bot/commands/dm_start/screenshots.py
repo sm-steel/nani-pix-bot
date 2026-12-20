@@ -559,12 +559,16 @@ def _numbered(target: GalleryTarget, index: int) -> str:
 async def _deliver_album(
     context: ContextTypes.DEFAULT_TYPE, target: GalleryTarget, shown: list[str]
 ) -> bool:
-    """Sends the page as an album of URLs for Telegram to fetch (issue #283).
+    """Deliver the page, uploading bytes when Shikimori uses a dedicated proxy.
+
+    Other galleries send URLs for Telegram to fetch.
     A timeout is not a refusal: Telegram fetches every URL before it
     answers, so the album most likely arrived. A refused fetch
     (webpage_curl_failed and the like: hotlink blocking, a slow or dead
     CDN path) gets one retry with bytes downloaded ourselves. False only
     when the page couldn't be shown at all."""
+    if target.provider is Provider.SHIKIMORI and "shikimori_client" in context.bot_data:
+        return await _upload_page(context, target, shown)
     media = [
         InputMediaPhoto(media=url, caption=_numbered(target, i)) for i, url in enumerate(shown)
     ]
@@ -580,7 +584,7 @@ async def _deliver_album(
             **fields,
         )
     except BadRequest as exc:
-        if not await _resend_as_uploads(context, target, shown, str(exc)):
+        if not await _upload_page(context, target, shown, fetch_error=str(exc)):
             return False
     except TelegramError:
         logger.exception(
@@ -613,8 +617,12 @@ async def _download_page(
     return media
 
 
-async def _resend_as_uploads(
-    context: ContextTypes.DEFAULT_TYPE, target: GalleryTarget, shown: list[str], error: str
+async def _upload_page(
+    context: ContextTypes.DEFAULT_TYPE,
+    target: GalleryTarget,
+    shown: list[str],
+    *,
+    fetch_error: str | None = None,
 ) -> bool:
     fields = {"provider": target.provider, "offset": target.offset, "count": len(shown)}
     media = await _download_page(context, target, shown)
@@ -628,25 +636,24 @@ async def _resend_as_uploads(
             await context.bot.send_media_group(chat_id=target.chat_id, media=media)
     except TelegramError:
         logger.exception(
-            "Telegram couldn't fetch the {provider} gallery page at offset {offset}"
-            " ({count} screenshot(s)): {error}; re-sending them as uploads failed too",
-            error=error,
+            "couldn't upload the {provider} gallery page at offset {offset}"
+            " ({count} screenshot(s))",
             **fields,
         )
         return False
     if not media:
         logger.error(
-            "Telegram couldn't fetch the {provider} gallery page at offset {offset}"
-            " ({count} screenshot(s)): {error}; downloading them ourselves failed too",
-            error=error,
+            "couldn't download any {provider} screenshots for the gallery page at offset {offset}"
+            " ({count} screenshot(s))",
             **fields,
         )
         return False
-    logger.warning(
-        "Telegram couldn't fetch the {provider} gallery page at offset {offset}: {error}"
-        " — re-sent {sent} of {count} screenshot(s) as uploads",
-        error=error,
-        sent=len(media),
-        **fields,
-    )
+    if fetch_error is not None:
+        logger.warning(
+            "Telegram couldn't fetch the {provider} gallery page at offset {offset}: {error}"
+            " — re-sent {sent} of {count} screenshot(s) as uploads",
+            error=fetch_error,
+            sent=len(media),
+            **fields,
+        )
     return True

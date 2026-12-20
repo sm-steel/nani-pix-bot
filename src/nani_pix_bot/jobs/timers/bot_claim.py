@@ -238,12 +238,14 @@ async def gather(
     context: ContextTypes.DEFAULT_TYPE, session_factory, trigger: AutostartTrigger
 ) -> _Gathered | None:
     """A random pick from the running season's gate, or None (logged)."""
-    search_client = context.bot_data["search_client"]
+    shikimori_client = context.bot_data.get("shikimori_client", context.bot_data["search_client"])
     tmdb_client = context.bot_data["tmdb_client"]
     tenrai_client = context.bot_data["tenrai_client"]
     with session_scope(session_factory) as session:
         gate = gate_service.active_gate(session)
-    pick = await autostart_service.gather_pick(search_client, tmdb_client, tenrai_client, gate=gate)
+    pick = await autostart_service.gather_pick(
+        shikimori_client, tmdb_client, tenrai_client, gate=gate
+    )
     if pick is None:
         logger.warning(
             "bot autostart ({trigger}) found no usable pick after {attempts} attempt(s) — "
