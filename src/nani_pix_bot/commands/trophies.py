@@ -100,13 +100,6 @@ async def open_menu(message: Message, context: ContextTypes.DEFAULT_TYPE, player
     await ui.deliver(message, reply)
 
 
-async def trophies_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Enter the trophy cabinet or offer its private-chat link."""
-    message = update.effective_message
-    if isinstance(message, Message) and await ui.open_privately(update, context, "trophies"):
-        await open_menu(message, context, message.chat_id)
-
-
 async def trophies_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Handle a trophy tap in the owner's private chat."""
     query = update.callback_query

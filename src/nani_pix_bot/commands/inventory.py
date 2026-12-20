@@ -3,10 +3,11 @@
 from loguru import logger
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import ContextTypes
-from telegram.helpers import create_deep_linked_url
 
 from nani_pix_bot.commands import cosmetics
+from nani_pix_bot.commands.achievements.common import dm_link
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
+from nani_pix_bot.commands.season_links import INVENTORY_DESTINATIONS, Navigation
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.models.enums import ConsumableKind, GameStatus
 from nani_pix_bot.services import i18n, settings
@@ -65,14 +66,16 @@ async def inventory_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         "checked /inventory: {holdings}",
         holdings={kind.value: count for kind, count in held.items()},
     )
-    text = inventory_text(held, ofuda_armed=armed, lang=lang)
-    if not has_cosmetics:
-        await message.reply_text(text)
-        return
-    if not any(held.values()):
-        text = i18n.t("inventory.no_consumables", lang)
-    button = InlineKeyboardButton(
-        i18n.t("inventory.cosmetics", lang),
-        url=create_deep_linked_url(context.bot.username, cosmetics.DEEPLINK),
+    navigation = Navigation(user.id, private=not in_topic).rows(
+        context, INVENTORY_DESTINATIONS, lang
     )
-    await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[button]]))
+    if has_cosmetics and (url := dm_link(context, cosmetics.DEEPLINK)):
+        navigation.insert(0, [InlineKeyboardButton(i18n.t("inventory.cosmetics", lang), url=url)])
+    text = (
+        i18n.t("inventory.no_consumables", lang)
+        if has_cosmetics and not any(held.values())
+        else inventory_text(held, ofuda_armed=armed, lang=lang)
+    )
+    await message.reply_text(
+        text, reply_markup=InlineKeyboardMarkup(navigation) if navigation else None
+    )

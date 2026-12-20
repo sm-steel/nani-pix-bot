@@ -20,7 +20,7 @@ _COSTUME_KEY = re.compile(rf"^[a-z][a-z_]{{0,{MAX_COSTUME_KEY - 1}}}$")
 # at 64 bytes) and in Player.title_key ("item:" + id, String(96)); the callback is
 # the tighter bound.
 MAX_TITLE_ID_BYTES = 56
-_LAYER_PATH = re.compile(r"[a-z_]+(?:/[a-z_]+)+\.png")
+_LAYER_PATH = re.compile(r"[a-z_]+(?:/[a-z_]+)+\.(?:png|webp)")
 
 # Telegram's allowed reaction emoji (Bot API ReactionTypeEmoji).
 ALLOWED_REACTIONS = frozenset(
@@ -191,6 +191,7 @@ _LOOK_CHECKS: Mapping[CosmeticSlot, Callable[[ResolvedItem], str | None]] = Mapp
         CosmeticSlot.MASCOT_COSTUME: _costume_problem,
         CosmeticSlot.ROOM_FURNITURE: _layer_problem,
         CosmeticSlot.PET_ACCESSORY: _layer_problem,
+        CosmeticSlot.TROPHY: _layer_problem,
     }
 )
 

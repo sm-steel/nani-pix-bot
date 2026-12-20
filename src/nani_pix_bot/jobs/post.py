@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TypedDict
 
 from loguru import logger
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.achievements.common import dm_link
@@ -25,12 +26,18 @@ class Post:
     # Rich-message markdown sent right after (the season guide). Only a post
     # with a batch_id joins an album, so a post with `rich` is always sent alone.
     rich: str | None = None
+    photo: bytes | None = None
+    deep_links: tuple[tuple[str, str], ...] = ()
     dm_payload: str | None = None
 
 
 class Where(TypedDict, total=False):
     chat_id: int
     message_thread_id: int
+
+
+class _Delivery(Where, total=False):
+    reply_markup: InlineKeyboardMarkup
 
 
 def where(context: ContextTypes.DEFAULT_TYPE, post: Post) -> Where:
@@ -49,10 +56,18 @@ async def send_one(context: ContextTypes.DEFAULT_TYPE, post: Post, image: bytes 
         return
     link = dm_link(context, post.dm_payload) if post.dm_payload else None
     text = f"{post.text}\n\n{link}" if link else post.text
+    options: _Delivery = {**where(context, post)}
+    links = [
+        [InlineKeyboardButton(label, url=url)]
+        for label, payload in post.deep_links
+        if (url := dm_link(context, payload)) is not None
+    ]
+    if links:
+        options["reply_markup"] = InlineKeyboardMarkup(links)
     if image is None:
-        await context.bot.send_message(text=text, **where(context, post))
+        await context.bot.send_message(text=text, **options)
     else:
-        await context.bot.send_photo(photo=image, caption=text, **where(context, post))
+        await context.bot.send_photo(photo=image, caption=text, **options)
     if post.rich is not None:
         target = where(context, post)
         rich_target = RichTarget(target["chat_id"], target.get("message_thread_id"))

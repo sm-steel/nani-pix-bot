@@ -1,0 +1,24 @@
+{
+  "model": "gpt-image-2.6-sunburst",
+  "size": "1536x1024",
+  "references": ["assets/mascot/main_reference.png", "assets/mascot/reference_sheet.png"],
+  "banner_prompt": "Scenery-only widescreen anime background for a New Year overnight anime-club marathon profile card. Use both Nani Pix references as visual style guides for the world. Exclude characters, faces, silhouettes, mascots, lettering, signage, logos and watermarks. Hand-painted anime location art with restrained pixel-inspired accents, edge-to-edge and fully opaque. Keep the left side moderately calm and dark for a separately rendered avatar and text. Keep the primary scenery readable on the right and within a centered widescreen crop.",
+  "frame_prompt": "Transparent RGBA overlay for an anime screenshot puzzle at a New Year overnight anime-club marathon. Use both Nani Pix references as visual style guides only. Draw four image-edge borders, with most motifs in the corners. Confine painted detail to the outer 10 percent on its corresponding edge. The entire middle must be genuinely transparent so the puzzle image stays legible. The border should reach the image edges. No background, filler, figures, mascots, letters, digits, logos or watermarks.",
+  "banners": {
+    "winter_clubroom": "Winter Clubroom. Amber kotatsu lamps in a cozy anime clubroom, frost and blue snow through the right-hand window, softly glowing CRT and a tan blanket. Quiet indigo shadows to the left.",
+    "rooftop": "Rooftop. Peach first sunrise through a fenced snowy school rooftop. The sun appears beyond the city on the right, with untouched snow on the rail and a cool indigo door shadow on the left.",
+    "clubroom": "Clubroom. A lively but empty indoor anime club at late evening, with amber lamps, collected chairs and a CRT projector set up on a side table. A warm, year-round club atmosphere with no frost, kotatsu or winter decorations.",
+    "snowy_station": "Snowy Station. Unoccupied small train platform under falling snow, warm waiting-room windows and perspective tracks leading into the night on the right, quiet indigo behind the left foreground.",
+    "midnight_city": "Midnight City. Empty anime-city intersection at blue midnight, understated indigo and violet CRT-like reflections on wet streets, peach window lights and a receding right-hand skyline. Blank architectural panels.",
+    "snack_table": "Snack Table. Warm still life of mandarins, a dish of mochi, tea steam and cups on a wooden club table at midnight. Small bright shapes grouped at the right, dim softly blurred clubroom to the left.",
+    "winter_shrine": "Winter Shrine. Snowy hillside shrine approached through an empty stone path with low amber lanterns. Indigo night, peach-glowing paper lanterns and a snow-dusted torii on the right. Omit inscriptions."
+  },
+  "frames": {
+    "midnight_snack": "Golden narrow trim with tiny illustrated mandarin wedges, mochi and teacups tucked into the corners. Midnight indigo outlines and soft amber light.",
+    "vhs": "Muted charcoal cassette trim and compact corner-guides, using pale amber spool marks and reserved cyan-magenta tape noise at the extreme edges. A physical late-night cassette aesthetic.",
+    "end_credits": "A peach-dawn commemorative film border with small rounded film sprocket holes, warm backlit celluloid edges and understated indigo accent lines.",
+    "frosted_window": "Fine hoarfrost veins and tiny translucent icy crystals in indigo and blue-white at the four corners, trailing very briefly along the edges. Soft crystalline sparkle.",
+    "tv_static": "Chunky CRT chassis edge in deep violet, tiny snowy pixels and sparse offset teal and violet tracking lines flush against the visible outer rim. The central screen opening is entirely clear.",
+    "festive_lights": "Warm strings of tiny peach and gold winter fairy lights following all four edges, fitted tightly to the rim, with star-like amber glows around the corners."
+  }
+}

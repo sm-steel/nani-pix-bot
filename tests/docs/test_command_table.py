@@ -4,6 +4,8 @@ import ast
 import re
 from pathlib import Path
 
+from nani_pix_bot.commands.season_entries import DESTINATIONS
+
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "src" / "nani_pix_bot" / "app.py"
 TABLE = ROOT / "docs" / "site" / "src" / "components" / "CommandTable.astro"
@@ -48,13 +50,13 @@ app.add_handler(CommandHandler(["start", "help"], onboarding.start_command))
 
 
 def test_every_registered_command_is_in_the_command_table() -> None:
-    registered = _registered(APP.read_text(encoding="utf-8"))
+    registered = _registered(APP.read_text(encoding="utf-8")) | set(DESTINATIONS)
     assert registered, "no CommandHandler registrations found — has app.py moved?"
     assert sorted(registered - _documented()) == []
 
 
 def test_every_documented_command_is_still_registered() -> None:
-    registered = _registered(APP.read_text(encoding="utf-8"))
+    registered = _registered(APP.read_text(encoding="utf-8")) | set(DESTINATIONS)
     assert sorted(_documented() - registered) == []
 
 
@@ -78,7 +80,7 @@ def _table_groups() -> dict[str, set[str]]:
 
 def test_each_command_is_listed_where_telegrams_menu_offers_it() -> None:
     private, group = _menu("private_commands"), _menu("group_commands")
-    where = {"both": private & group, "topic": group - private}
+    where = {"both": (private & group) | set(DESTINATIONS), "topic": group - private}
     where["dm"] = where["admin"] = private - group
     groups = _table_groups()
     assert set(groups) == {"topic", "dm", "both", "admin"}

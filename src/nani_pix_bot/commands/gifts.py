@@ -181,13 +181,6 @@ async def open_menu(message: Message, context: ContextTypes.DEFAULT_TYPE, player
     await ui.deliver(message, reply)
 
 
-async def gifts_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Enter the gifts inventory or offer its private-chat link."""
-    message = update.effective_message
-    if isinstance(message, Message) and await ui.open_privately(update, context, "gifts"):
-        await open_menu(message, context, message.chat_id)
-
-
 def _route(
     session: Session,
     player_id: int,

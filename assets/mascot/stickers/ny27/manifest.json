@@ -1,0 +1,267 @@
+{
+  "pack": "nani_pix_by_nani_pix_bot",
+  "model": "gpt-image-2.6-sunburst",
+  "stickers": [
+    {
+      "file": "stickers/01.webp",
+      "category": "seasonal",
+      "title": "Happy New Year!",
+      "emoji": "🎉",
+      "cast": [
+        "nani"
+      ],
+      "scene": "Nani Pix leans toward the viewer, popping a tiny party cracker. An arc of amber and cyan pixel confetti frames her delighted face."
+    },
+    {
+      "file": "stickers/02.webp",
+      "category": "seasonal",
+      "title": "Midnight Fireworks",
+      "emoji": "🎆",
+      "cast": [
+        "nani",
+        "hina",
+        "rei",
+        "souta"
+      ],
+      "pet": "hoshi",
+      "scene": "Show five distinct faces around two small fireworks bursts. Cluster the four human club members above Hoshi, the living indigo stardust rabbit from the pet reference. Place Hoshi in the lower foreground facing the viewer with both tall violet ears fully visible, golden eyes and a clear glowing crescent chest. Reserve a gap between the human arms for the rabbit silhouette. Use upward gazes, indigo rim light on the characters and two crisp sparklines surrounded by clean negative space."
+    },
+    {
+      "file": "stickers/03.webp",
+      "category": "seasonal",
+      "title": "Blanket Burrito",
+      "emoji": "🥱",
+      "cast": [
+        "nani"
+      ],
+      "pet": "kotatsu",
+      "scene": "Nani Pix is rolled in a quilt with just her face, ahoge and one yawning hand visible. Kotatsu peeks from the fold, echoing the sleepy pose."
+    },
+    {
+      "file": "stickers/04.webp",
+      "category": "seasonal",
+      "title": "One More Episode",
+      "emoji": "📺",
+      "cast": [
+        "hina"
+      ],
+      "scene": "Hina hugs a tiny glowing CRT and raises one finger with an imploring grin. Her star clips and twin braids frame the screen glow."
+    },
+    {
+      "file": "stickers/05.webp",
+      "category": "seasonal",
+      "title": "Definitely Awake",
+      "emoji": "😴",
+      "cast": [
+        "rei"
+      ],
+      "pet": "mochi",
+      "scene": "Rei tries to prop her cheek on one hand while her heavy eyelids close. Mochi is already curled asleep beside her elbow."
+    },
+    {
+      "file": "stickers/06.webp",
+      "category": "seasonal",
+      "title": "Projector Disaster",
+      "emoji": "💥",
+      "cast": [
+        "souta"
+      ],
+      "scene": "Souta recoils from a tiny projector emitting one bold burst of broken pixels. He still grips a screwdriver in one hand."
+    },
+    {
+      "file": "stickers/07.webp",
+      "category": "seasonal",
+      "title": "Mandarin Mountain",
+      "emoji": "🍊",
+      "cast": [
+        "nani"
+      ],
+      "pet": "mikan",
+      "scene": "Nani Pix peers triumphantly over a tottering pyramid of mandarins. Mikan braces the bottom fruit with one paw."
+    },
+    {
+      "file": "stickers/08.webp",
+      "category": "seasonal",
+      "title": "Hot Noodles",
+      "emoji": "🍜",
+      "cast": [
+        "nani",
+        "hina",
+        "rei",
+        "souta"
+      ],
+      "scene": "The club crowds around one huge steaming bowl. Nani Pix lifts a curl of noodles, Hina cheers, Rei leans back from the steam and Souta steadies the bowl."
+    },
+    {
+      "file": "stickers/09.webp",
+      "category": "seasonal",
+      "title": "Snowball Ambush",
+      "emoji": "❄️",
+      "cast": [
+        "hina"
+      ],
+      "pet": "yuki",
+      "scene": "Hina winds up with one oversized snowball and a mischievous grin. Yuki peeks around the snowball's far edge."
+    },
+    {
+      "file": "stickers/10.webp",
+      "category": "seasonal",
+      "title": "Lucky Fortune",
+      "emoji": "🍀",
+      "cast": [
+        "nani"
+      ],
+      "scene": "Nani Pix holds up a blank fortune slip caught in a loop of warm gold sparks and small clovers. Give her a wide-eyed lucky grin."
+    },
+    {
+      "file": "stickers/11.webp",
+      "category": "seasonal",
+      "title": "First Sunrise",
+      "emoji": "🌅",
+      "cast": [
+        "nani",
+        "hina",
+        "rei",
+        "souta"
+      ],
+      "scene": "Arrange the club in a shallow arc, their faces turned three-quarter toward a small peach sunrise. Keep the four faces readable in a compact silhouette."
+    },
+    {
+      "file": "stickers/12.webp",
+      "category": "seasonal",
+      "title": "New Year’s Hug",
+      "emoji": "🫂",
+      "cast": [
+        "nani",
+        "hina",
+        "rei",
+        "souta"
+      ],
+      "scene": "A compact group hug with Nani Pix in the middle, Hina squeezing in from the left, and Rei and Souta tucked into a shared winter scarf."
+    },
+    {
+      "file": "stickers/13.webp",
+      "category": "evergreen",
+      "title": "NANI?!",
+      "emoji": "😱",
+      "cast": [
+        "nani"
+      ],
+      "scene": "A startled close-up of Nani Pix in a backward recoil. Her eyes and the upward tilt of her hat carry the reaction, with three abrupt square sparks."
+    },
+    {
+      "file": "stickers/14.webp",
+      "category": "evergreen",
+      "title": "Smug Victory",
+      "emoji": "😏",
+      "cast": [
+        "nani"
+      ],
+      "scene": "Nani Pix displays a floating pixel crown above her upturned palm with half-lidded eyes and a lopsided grin."
+    },
+    {
+      "file": "stickers/15.webp",
+      "category": "evergreen",
+      "title": "Absolutely Cinema",
+      "emoji": "🙌",
+      "cast": [
+        "nani"
+      ],
+      "scene": "Nani Pix raises both open palms in awestruck applause for a tiny strip of film curling above her hat. Use clean finger silhouettes."
+    },
+    {
+      "file": "stickers/16.webp",
+      "category": "evergreen",
+      "title": "Pixel Brain",
+      "emoji": "🫠",
+      "cast": [
+        "nani"
+      ],
+      "pet": "glitch",
+      "scene": "Nani Pix slumps forward, one cheek melting into loose cyan pixels. Glitch floats beside her with a matching dazed expression."
+    },
+    {
+      "file": "stickers/17.webp",
+      "category": "evergreen",
+      "title": "Let Me Cook",
+      "emoji": "🔥",
+      "cast": [
+        "nani"
+      ],
+      "scene": "Nani Pix points her wand into a small hovering skillet. A single bold blue-orange pixel flame and her determined grin sell the idea."
+    },
+    {
+      "file": "stickers/18.webp",
+      "category": "evergreen",
+      "title": "Skill Issue",
+      "emoji": "🤭",
+      "cast": [
+        "nani"
+      ],
+      "scene": "Nani Pix suppresses a giggle behind one hand and casually nudges a tiny pixel cross aside with her wand. Keep the tease playful."
+    },
+    {
+      "file": "stickers/19.webp",
+      "category": "evergreen",
+      "title": "Cheering Intensely",
+      "emoji": "🥳",
+      "cast": [
+        "hina"
+      ],
+      "scene": "Hina leans into the frame shaking two compact star-shaped pom-poms. Her hair swings up from the enthusiasm."
+    },
+    {
+      "file": "stickers/20.webp",
+      "category": "evergreen",
+      "title": "Taking Notes",
+      "emoji": "📝",
+      "cast": [
+        "hina"
+      ],
+      "scene": "Hina hunches over a blank pocket notebook with a pencil held decisively above it, star clips glinting and eyes focused."
+    },
+    {
+      "file": "stickers/21.webp",
+      "category": "evergreen",
+      "title": "Deadpan Stare",
+      "emoji": "😐",
+      "cast": [
+        "rei"
+      ],
+      "scene": "Face-on bust of Rei with level brows, flat mouth and a barely lifted mug. The quiet, symmetrical silhouette carries the deadpan."
+    },
+    {
+      "file": "stickers/22.webp",
+      "category": "evergreen",
+      "title": "Emotional Damage",
+      "emoji": "💔",
+      "cast": [
+        "rei"
+      ],
+      "scene": "Rei turns away a little as a single oversized split pixel heart sinks in front of her. One crestfallen glance contrasts with restrained posture."
+    },
+    {
+      "file": "stickers/23.webp",
+      "category": "evergreen",
+      "title": "Everything Is Fine",
+      "emoji": "😅",
+      "cast": [
+        "souta"
+      ],
+      "scene": "Souta offers a stiff thumbs-up and anxious smile while a neatly looped cable gives off a small wisp of smoke."
+    },
+    {
+      "file": "stickers/24.webp",
+      "category": "evergreen",
+      "title": "Group Facepalm",
+      "emoji": "🤦",
+      "cast": [
+        "nani",
+        "hina",
+        "rei",
+        "souta"
+      ],
+      "scene": "The four club members facepalm in a tight diagonal cluster. Vary their hand heights and expressions so all faces and gestures remain readable."
+    }
+  ]
+}

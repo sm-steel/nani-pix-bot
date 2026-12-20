@@ -5,25 +5,53 @@ from io import BytesIO
 from PIL import Image
 
 from .manifest import ImageJob
-from .review import prepare_png
+from .review import validated_png
+
+
+def clean_alpha(data: bytes) -> bytes:
+    """Remove faint alpha noise from the outermost pixels before sprite validation."""
+    with Image.open(BytesIO(data), formats=["PNG"]) as source:
+        if getattr(source, "is_animated", False) or "A" not in source.getbands():
+            return data
+        image = source.convert("RGBA")
+    alpha = image.getchannel("A")
+    bounds = alpha.getbbox()
+    if bounds is None or min(
+        bounds[0], bounds[1], image.width - bounds[2], image.height - bounds[3]
+    ):
+        return data
+    width, height = image.size
+    edges = (
+        (0, 0, width, 1),
+        (0, height - 1, width, height),
+        (0, 0, 1, height),
+        (width - 1, 0, width, height),
+    )
+    for edge in edges:
+        strip = alpha.crop(edge)
+        if any(strip.histogram()[6:]):
+            return data
+        alpha.paste(0, edge)
+    image.putalpha(alpha)
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    return stream.getvalue()
 
 
 def export_png(
     job: ImageJob, data: bytes, anchor: tuple[int, int] | None, scale: float = 1.0
 ) -> bytes:
     """Preserve masters and resize derivatives after safe pixel registration."""
-    image, cleaned = prepare_png(job, data)
+    image = validated_png(job, data)
     if job.accessory_pivot is not None:
         image = _register(job, image, anchor, scale)
     elif anchor is not None or scale != 1.0:
         raise ValueError(f"{job.key} does not use a registration anchor")
-    if job.runtime_size is None and not cleaned:
+    if job.runtime_size is None:
         return data
-    if job.runtime_size is not None:
-        size = (job.runtime_size, job.runtime_size)
-        image = image.resize(size, Image.Resampling.LANCZOS)
+    size = (job.runtime_size, job.runtime_size)
     stream = BytesIO()
-    image.save(stream, format="PNG", optimize=True)
+    image.resize(size, Image.Resampling.LANCZOS).save(stream, format="PNG", optimize=True)
     return stream.getvalue()
 
 

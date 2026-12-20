@@ -27,7 +27,7 @@ from nani_pix_bot.services.game.autostart import GatheredPick
 from nani_pix_bot.services.reveal import store as reveal_store
 from nani_pix_bot.services.search import tags as anime_tags
 from nani_pix_bot.services.seasons import gate as gate_service
-from nani_pix_bot.services.seasons import group_goal, haunting, modifiers, multipliers
+from nani_pix_bot.services.seasons import group_goal, modifiers, multipliers
 from nani_pix_bot.services.settings import stage_config
 
 IDLE_AUTOSTART_JOB_NAME = "idle-autostart"
@@ -148,7 +148,7 @@ def _build_first_turn_post(
         caption += "\n" + i18n.t(
             "hard_mode.discount_line", lang, percent=game.hard_mode_clue_discount
         )
-    caption += haunting.caption_suffix(
+    caption += stage_cosmetics.caption_suffix(
         session, game, lang, number=progress.number, total=progress.total
     )
     caption += game_service.game_id_line(game.id, lang)
@@ -192,7 +192,7 @@ def _build_boss_post(
             "dm_start.boss_took_winner_turn", lang, winner=_dethroned_label(session, claim)
         )
         caption = took + "\n" + caption
-    caption += haunting.caption_suffix(session, game, lang, number=1, total=total)
+    caption += stage_cosmetics.caption_suffix(session, game, lang, number=1, total=total)
     caption += game_service.game_id_line(game.id, lang)
     schedule_timeout(context.job_queue, game)
     schedule_inactivity_timers(context.job_queue, game)
