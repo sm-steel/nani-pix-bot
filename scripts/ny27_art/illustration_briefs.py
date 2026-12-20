@@ -75,7 +75,8 @@ ALBUM = (
             ),
             (
                 CLUB_CAST,
-                "Rei leads the club through a book-shaped portal in original traveler cloaks.",
+                "Rei leads the way through a book-shaped portal. Put her in the front plane "
+                "with her travel cloak spread out and the others a full step behind her.",
             ),
             (
                 (H,),
@@ -87,7 +88,9 @@ ALBUM = (
             ),
             (
                 CLUB_CAST,
-                "Souta takes a playful battle stance, club poses staggered amid speed lines.",
+                "Playful battle poses amid speed lines. Souta wears a moss sparring jacket "
+                "and teal wraps, Nani a navy dojo coat, Hina a cream star-striped track jacket "
+                "and Rei a charcoal warmup vest. Use these original costumes in this scene.",
             ),
         ),
     ),
