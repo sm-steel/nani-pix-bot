@@ -14,7 +14,7 @@ from nani_pix_bot.models.enums import EventType, GameStatus, OutboxKind, SeasonS
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonResult, SeasonSchedule
 from nani_pix_bot.seasons import registry
-from nani_pix_bot.services import events, players
+from nani_pix_bot.services import events, ny27_reward_events, players
 from nani_pix_bot.services.achievements import outbox
 from nani_pix_bot.services.events import LoggedEvent, as_utc
 from nani_pix_bot.services.seasons import conversion, dispatch, event_day, hexes, schedule, xp
@@ -125,6 +125,7 @@ def _finalize(session: Session, row: SeasonSchedule, now: datetime) -> Transitio
     row.ended_at = now
     hexes.cancel_open(session, row.id, now)
     session.flush()
+    ny27_reward_events.on_close(session, row, {p.player_id: p.rank for p in standings}, now)
     _log_frozen(session, row, standings)
     # A season ending mid-parade closes it before its own end post.
     event_day.enqueue_due(session, row, now, finalizing=True)
