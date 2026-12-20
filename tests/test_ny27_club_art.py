@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 from scripts.ny27_art import __main__ as workflow
 from scripts.ny27_art import platform
 from scripts.ny27_art.manifest import CLUB, MODEL, NANI, ImageJob, club_jobs
-from scripts.ny27_art.review import candidate_path, contact_sheet, validated_png
+from scripts.ny27_art.review import candidate_path, contact_sheet, prepare_png, validated_png
 
 
 def _png(size: tuple[int, int], opaque: bool = False) -> bytes:
@@ -121,7 +121,8 @@ def test_review_removes_faint_canvas_edge_noise(tmp_path):
         original.putpixel((0, 0), (128, 128, 128, 6))
         candidate = tmp_path / "candidate.png"
         original.save(candidate)
-    cleaned, changed = validated_png(job, candidate.read_bytes())
+    cleaned, changed = prepare_png(job, candidate.read_bytes())
     assert changed
     assert cleaned.getchannel("A").getpixel((0, 0)) == 0
     assert cleaned.getpixel((50, 50)) == (255, 0, 136, 255)
+    assert validated_png(job, candidate.read_bytes()).tobytes() == cleaned.tobytes()

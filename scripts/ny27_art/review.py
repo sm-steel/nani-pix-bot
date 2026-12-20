@@ -15,7 +15,13 @@ def candidate_path(job: ImageJob) -> Path:
     return CANDIDATES / f"{job.key}.png"
 
 
-def validated_png(job: ImageJob, data: bytes) -> tuple[Image.Image, bool]:
+def validated_png(job: ImageJob, data: bytes) -> Image.Image:
+    """Validate a source PNG and return its reviewable RGBA image."""
+    image, _ = prepare_png(job, data)
+    return image
+
+
+def prepare_png(job: ImageJob, data: bytes) -> tuple[Image.Image, bool]:
     """Validate the PNG and remove faint alpha noise if it reaches an edge."""
     expected = tuple(map(int, job.size.split("x")))
     with Image.open(BytesIO(data), formats=["PNG"]) as source:

@@ -5,14 +5,14 @@ from io import BytesIO
 from PIL import Image
 
 from .manifest import ImageJob
-from .review import validated_png
+from .review import prepare_png
 
 
 def export_png(
     job: ImageJob, data: bytes, anchor: tuple[int, int] | None, scale: float = 1.0
 ) -> bytes:
     """Preserve masters and resize derivatives after safe pixel registration."""
-    image, cleaned = validated_png(job, data)
+    image, cleaned = prepare_png(job, data)
     if job.accessory_pivot is not None:
         image = _register(job, image, anchor, scale)
     elif anchor is not None or scale != 1.0:
