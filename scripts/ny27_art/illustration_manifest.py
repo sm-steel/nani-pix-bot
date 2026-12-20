@@ -15,6 +15,10 @@ _STYLE = (
     "hands, and faithful local colors from the supplied masters. No lettering, numbers, logos, "
     "signatures or UI. Preserve expressions and props at phone size."
 )
+_GRAPHIC_STYLE = (
+    "Isolated graphic asset with true alpha. No people, faces, portraits, figures, lettering, "
+    "numbers, logos, mockup or display surface."
+)
 _WIDE = (
     "Paint the whole canvas as an opaque scene. Compose for a centered 16:9 crop. "
     "Keep faces, fingers and essential props inside the central 80 percent of the canvas."
@@ -23,7 +27,7 @@ _BANNER = (
     "Keep the top-center ribbon area, left-center stamp and title area, and bottom-center date "
     "area quiet for EN/RU overlays. Keep faces above the midline on the right."
 )
-_CUTOUT = "Isolate the entire design on true transparent alpha with a clear margin on all sides."
+_CUTOUT = "Keep the whole design at least 10 percent from every edge on true transparent alpha."
 _ALBUM_LIGHT = (
     "Early evening, golden ceiling lights and indigo window reflections.",
     "Late evening, intimate amber table light against blue window glass.",
@@ -84,14 +88,15 @@ def _request(
     cast = tuple(name for name in roster if name not in PETS)
     pets = tuple(name for name in roster if name in PETS)
     cast_names = ", ".join(FRIENDSHIP[name][0] for name in cast)
-    subjects = f"Show exactly these club members: {cast_names}." if cast else "No club members."
+    subjects = f"Show exactly these club members: {cast_names}." if cast else "No people."
     animals = f"Show exactly these companions: {', '.join(pets)}." if pets else "No companions."
     square, alpha = layout.value
     composition = _CUTOUT if square else _WIDE if layout is _Layout.SCENE else ""
+    style = _GRAPHIC_STYLE if alpha and not roster else _STYLE
     job = ImageJob(
         key=f"illustrations/{path.with_suffix('').as_posix()}",
         output=RUN_ASSETS / path,
-        prompt=" ".join(part for part in (_STYLE, subjects, animals, composition, prompt) if part),
+        prompt=" ".join(part for part in (style, subjects, animals, composition, prompt) if part),
         size="1024x1024" if square else "1536x1024",
         references=_references(cast, pets),
         runtime_size=square,
@@ -125,14 +130,16 @@ def _season() -> tuple[Illustration, ...]:
             "stamp.png",
             "season",
             "Round indigo enamel club seal, single amber film reel with a small star-clip pin. "
-            "Use bold shapes readable at 64 pixels and a restrained pewter rim.",
+            "Use bold shapes readable at 64 pixels and a restrained pewter rim. "
+            "Leave 15 percent of the canvas transparent on all edges. No outer glow or shadow.",
             layout=_Layout.STAMP,
         ),
         _request(
             "stamp_plus.png",
             "season",
             "Round premium seal using the same single film reel and star-clip pin silhouette. "
-            "Use a thick faceted gold rim and peach enamel readable at 64 pixels.",
+            "Use a thick faceted gold rim and peach enamel readable at 64 pixels. "
+            "Leave 15 percent of the canvas transparent on all edges. No outer glow or shadow.",
             layout=_Layout.STAMP,
         ),
         *_glitches(),
@@ -146,12 +153,14 @@ def _glitches() -> tuple[Illustration, ...]:
         (
             "microsleep",
             (R,),
-            "Rei jolts awake over folded arms, CRT eyelid bands fading at the corners.",
+            "Inside the amber winter clubroom, Rei jolts awake over folded arms at the kotatsu. "
+            "A compact CRT is visible beside her, with eyelid bands fading at the corners.",
         ),
         (
             "broken_projector",
             (S,),
-            "Souta catches a loose cable as a skewed frame rattles behind him.",
+            "Inside the amber winter clubroom, Souta catches the loose cable of a visible "
+            "projector. The crooked picture washes over the wall behind him.",
         ),
         (
             "dream_sequence",
@@ -171,9 +180,9 @@ def _glitches() -> tuple[Illustration, ...]:
 
 def _fortunes() -> tuple[Illustration, ...]:
     shots = (
-        ("daikichi", (), "Peach sunrise on snow-capped Fuji, with two amber clouds."),
+        ("daikichi", (), "A compact landscape emblem of snow-capped Fuji under two amber clouds."),
         ("kichi", (), "A russet hawk banking over indigo winter ridges with outstretched wings."),
-        ("shokichi", (), "Three glossy purple eggplants arranged with paper stars and evergreen."),
+        ("shokichi", (), "A still life of three purple eggplants, paper stars and evergreen."),
         ("kyo", (N,), "Nani snoozes on a cushion with her hat tipped and wand cradled safely."),
     )
     return tuple(
@@ -190,20 +199,21 @@ def _fortunes() -> tuple[Illustration, ...]:
 
 def _grade() -> tuple[Illustration, ...]:
     border = (
-        "Transparent 16:9 stage overlay. Keep the middle half of the width and middle 60 percent "
-        "of the height fully transparent where they intersect. Restrict detail to the perimeter."
+        "Abstract transparent 16:9 post-processing texture. No landscape, architecture, sky, "
+        "props, solid border, frame or pictorial elements. Keep the middle half of the width "
+        "and middle 60 percent of the height fully transparent where they intersect."
     )
     return (
         _request(
             "grade/warm_edges.png",
             "season",
-            f"{border} Soft amber practical lights in the upper corners and a subtle indigo rim.",
+            f"{border} Only two soft amber blooms at the upper corners and a faint indigo rim.",
             layout=_Layout.GRADE,
         ),
         _request(
             "grade/snow.png",
             "season",
-            f"{border} Only a few tiny soft snow flecks along the upper corners and outer sides.",
+            f"{border} Only twelve isolated tiny soft white flakes scattered at the upper corners.",
             layout=_Layout.GRADE,
         ),
     )
