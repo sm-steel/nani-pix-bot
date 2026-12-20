@@ -1,0 +1,284 @@
+"""Compare synthetic Moscow-day traces with the registered New Year run."""
+
+from collections import Counter
+from dataclasses import replace
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from nani_pix_bot.models import event_log
+from nani_pix_bot.models.announcement import AnnouncementOutbox
+from nani_pix_bot.models.bot_settings import BotSettings
+from nani_pix_bot.models.currency_transfer import CurrencyTransfer
+from nani_pix_bot.models.enums import (
+    Currency,
+    CurrencyReason,
+    EventType,
+    GameStatus,
+    OutboxKind,
+    SeasonStatus,
+    XpSource,
+)
+from nani_pix_bot.models.game import Game
+from nani_pix_bot.models.player import Player
+from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
+from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
+from nani_pix_bot.seasons import registry
+from nani_pix_bot.services import achievements, events
+from nani_pix_bot.services.economy import wallet
+from nani_pix_bot.services.game import guesses, refinish, state
+from nani_pix_bot.services.seasons import conversion, dispatch, lifecycle, season_pass
+from scripts.ny27_balance_game import Game as ReplayGame
+from scripts.ny27_balance_replay import Replay
+from scripts.ny27_balance_rules import END, NEW_YEAR, START, SimulationRandom
+from scripts.ny27_balance_scenarios import SCENARIOS, generate_games
+
+MOSCOW = ZoneInfo("Europe/Moscow")
+SEED = 539
+BOT_ID = 99
+
+
+class _Clock(datetime):
+    current: datetime
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
+
+
+def _at(day: date, hour: int = 0) -> datetime:
+    return datetime.combine(day, time(hour), MOSCOW)
+
+
+@pytest.fixture
+def newyear(session: Session, monkeypatch: pytest.MonkeyPatch) -> SeasonSchedule:
+    run = registry.get("newyear_1")
+    assert run is not None
+    monkeypatch.setattr(state, "datetime", _Clock)
+    monkeypatch.setattr(event_log, "datetime", _Clock)
+    _Clock.current = _at(START)
+    # Seed the draft lifecycle row so the public scheduler still rejects draft runs.
+    season = SeasonSchedule(
+        run_id=run.run_id,
+        start_at=_at(START).astimezone(UTC),
+        end_at=_at(END).astimezone(UTC),
+        created_by=BOT_ID,
+        status=SeasonStatus.SCHEDULED,
+    )
+    session.add_all((season, BotSettings(quiet_timezone=MOSCOW.key)))
+    session.add_all(Player(telegram_user_id=pid) for pid in (*range(1, 13), BOT_ID))
+    session.flush()
+    lifecycle.advance(session, _Clock.current)
+    assert season.status is SeasonStatus.ACTIVE
+    return season
+
+
+def _start(session: Session, spec: ReplayGame) -> Game:
+    _Clock.current = _at(spec.activated, 12)
+    game = Game(
+        starter_id=spec.host if spec.host is not None else BOT_ID,
+        hard_mode=spec.host is None,
+        status=GameStatus.SETUP,
+    )
+    session.add(game)
+    session.flush()
+    state.activate_game(session, game)
+    return game
+
+
+def _finish(session: Session, game: Game, spec: ReplayGame) -> None:
+    _Clock.current = _at(spec.completed, 13)
+    for pid in sorted(spec.guessers):
+        guesses.log_guess(
+            session,
+            game,
+            guesses.GuessRecord(pid, "synthetic guess", 1, pid == spec.winner),
+        )
+    if spec.winner is None:
+        state.force_unsolved(game, cause="timeout")
+        return
+    if game.hard_mode:
+        game.hard_mode_turn = spec.stage
+    else:
+        game.current_stage = state.STAGE_ORDER[spec.stage - 1]
+    session.flush()
+    state.force_win(session, game, winner_id=spec.winner)
+
+
+def _economy_trace(case: str) -> tuple[ReplayGame, ...]:
+    # Exercise ordinary rounds and the All-Nighter. Other glitch effects have separate coverage.
+    return tuple(
+        replace(
+            game,
+            glitch="microsleep" if game.activated == NEW_YEAR else None,
+            stage=min(game.stage, 2) if game.host is None else game.stage,
+            clue_sharers=frozenset(),
+        )
+        for game in generate_games(SCENARIOS[case], SEED)
+    )
+
+
+def _assert_game_payments(session: Session, games: dict[int, ReplayGame]) -> None:
+    expected_xp = {}
+    expected_coins = {}
+    for game_id, spec in games.items():
+        for pid in spec.participants:
+            reward = spec.reward(pid)
+            expected_xp[game_id, pid] = reward.xp
+            expected_coins[game_id, pid] = reward.coins
+    xp: Counter[tuple[int | None, int]] = Counter()
+    for game_id, pid, amount in session.execute(
+        select(SeasonXp.game_id, SeasonXp.player_id, SeasonXp.amount).where(
+            SeasonXp.source.in_((XpSource.WIN, XpSource.HOST, XpSource.FIRST_GUESS))
+        )
+    ):
+        xp[game_id, pid] += amount
+    coins: Counter[tuple[int | None, int | None]] = Counter()
+    for game_id, pid, amount in session.execute(
+        select(
+            CurrencyTransfer.game_id, CurrencyTransfer.to_player_id, CurrencyTransfer.amount
+        ).where(
+            CurrencyTransfer.currency == Currency.SEASON,
+            CurrencyTransfer.reason.in_(
+                (
+                    CurrencyReason.SEASON_WIN,
+                    CurrencyReason.SEASON_HOST,
+                    CurrencyReason.SEASON_FIRST_GUESS,
+                )
+            ),
+        )
+    ):
+        coins[game_id, pid] += amount
+    assert xp == expected_xp
+    assert coins == expected_coins
+
+
+@pytest.mark.parametrize("case", tuple(SCENARIOS))
+def test_seeded_replay_matches_participation_and_game_awards(session, newyear, case, monkeypatch):
+    # Keep unrelated achievement evaluations out of the long economy replay.
+    monkeypatch.setattr(achievements, "on_event", lambda _session, _event: None)
+    replay = Replay(SimulationRandom(SEED))
+    games = {}
+    for spec in _economy_trace(case):
+        replay.complete(spec)
+        game = _start(session, spec)
+        assert game.season_id == newyear.id
+        assert bool(game.event_day) == (spec.activated == NEW_YEAR)
+        _finish(session, game, spec)
+        games[game.id] = spec
+    session.commit()
+    completions = list(
+        session.scalars(select(SeasonGameCompletion).order_by(SeasonGameCompletion.ordinal))
+    )
+    assert [row.ordinal for row in completions] == list(range(1, replay.ordinal + 1))
+    assert [events.as_utc(row.completed_at).astimezone(MOSCOW).date() for row in completions] == [
+        spec.completed for spec in games.values()
+    ]
+    participant_rows = set(
+        session.execute(select(SeasonGameParticipant.game_id, SeasonGameParticipant.player_id))
+    )
+    assert participant_rows == {
+        (game_id, pid) for game_id, spec in games.items() for pid in spec.participants
+    }
+    assert Counter(pid for _, pid in participant_rows) == {
+        pid: len(player.games) for pid, player in replay.players.items()
+    }
+    _assert_game_payments(session, games)
+
+
+def test_late_timeout_after_restart_freezes_standings_and_converts(session, newyear):
+    final_day = END - timedelta(days=1)
+    spec = ReplayGame(final_day, END, 1, frozenset())
+    game_id = _start(session, spec).id
+    season_id = newyear.id
+    lifecycle.advance(session, _at(END))
+    assert newyear.status is SeasonStatus.CLOSING
+    session.commit()
+    session.expunge_all()
+
+    game = session.get(Game, game_id)
+    season = session.get(SeasonSchedule, season_id)
+    assert game is not None
+    assert season is not None
+    _finish(session, game, spec)
+    assert season.status is SeasonStatus.ENDED
+    assert [(row.player_id, row.xp) for row in lifecycle.podium(session, season_id)] == [(1, 20)]
+    assert wallet.balance(session, 1, season_id=season_id) == 0
+    expected_conversion = conversion.Converted(1, 30, 15)
+    assert conversion.summary(session, season_id) == expected_conversion
+    assert season_pass.xp_total(session, season_id, 1) == 20
+    assert lifecycle.advance(session, _at(END, 14)) == []
+    assert conversion.summary(session, season_id) == expected_conversion
+
+
+def test_all_nighter_correction_after_moscow_midnight_keeps_one_completion(session, newyear):
+    next_day = NEW_YEAR + timedelta(days=1)
+    spec = ReplayGame(NEW_YEAR, next_day, 1, frozenset({2}), glitch="microsleep")
+    game = _start(session, spec)
+    assert game.event_day
+    _finish(session, game, spec)
+    refinish(session, game, winner_id=2)
+
+    completion = session.scalar(select(SeasonGameCompletion))
+    assert completion is not None
+    assert (completion.season_id, completion.ordinal) == (newyear.id, 1)
+    assert events.as_utc(completion.completed_at).astimezone(MOSCOW).date() == next_day
+    won = session.scalar(
+        select(event_log.EventLog).where(
+            event_log.EventLog.game_id == game.id,
+            event_log.EventLog.event_type == EventType.GAME_WON,
+        )
+    )
+    assert won is not None
+    assert dispatch.on_event(session, events.to_event(won)) is dispatch.DispatchResult.DUPLICATE
+    assert list(session.scalars(select(SeasonGameCompletion.ordinal))) == [1]
+    credited = Counter(session.scalars(select(SeasonGameParticipant.player_id)))
+    assert credited == {1: 1, 2: 1}
+    _assert_game_payments(session, {game.id: replace(spec, winner=2, stage=1)})
+
+
+@pytest.mark.parametrize("premium", [False, True])
+def test_replay_claims_pass_tiers_and_renders_queued_rewards(session, newyear, premium):
+    run = registry.get(newyear.run_id)
+    player = session.get(Player, 2)
+    assert run is not None
+    assert player is not None
+    player.currency = 300
+    if premium:
+        assert season_pass.buy_premium(session, newyear, run, player) == []
+
+    replay = Replay(SimulationRandom(SEED), premium=premium)
+    spec = ReplayGame(START, START, 1, frozenset({2}), 2, 1)
+    for _ in range(3):
+        replay.complete(spec)
+        _finish(session, _start(session, spec), spec)
+
+    expected = replay.players[2]
+    actual = season_pass.row(session, newyear.id, 2)
+    assert season_pass.xp_total(session, newyear.id, 2) == expected.xp
+    assert actual.free_claimed == expected.tier
+    assert actual.premium_claimed == (expected.tier if premium else 0)
+    tier_coins = session.scalars(
+        select(CurrencyTransfer.amount).where(
+            CurrencyTransfer.currency == Currency.SEASON,
+            CurrencyTransfer.reason == CurrencyReason.TIER_REWARD,
+            CurrencyTransfer.to_player_id == 2,
+        )
+    )
+    assert sum(tier_coins) == expected.income["normal_pass"] + expected.income["premium_pass"]
+    notices = session.scalars(
+        select(AnnouncementOutbox).where(
+            AnnouncementOutbox.kind == OutboxKind.SEASON_TIER,
+        )
+    )
+    grants = [
+        grant
+        for notice in notices
+        if notice.payload["player_id"] == 2
+        for grant in notice.payload["granted"]
+    ]
+    assert "Mandarin" in season_pass.notice_text(run, grants, "EN")
+    assert "Мандарин" in season_pass.notice_text(run, grants, "RU")
