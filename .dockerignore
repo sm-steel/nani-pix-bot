@@ -13,5 +13,6 @@ __pycache__/
 assets/mascot/
 docs/site/node_modules/
 docs/site/dist/
+docs/site/public/artbook/
 docs/site/.astro/
 docs/site/src/assets/generated/

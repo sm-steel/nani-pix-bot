@@ -7,7 +7,7 @@ hero:
   image:
     html: '<img src="/nani-pix-bot/mascot/hero.webp" width="400" height="600" alt="Nani Pix mid-twirl, firing a burst of glowing pixels from her wand">'
 ---
-import { CardGrid } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 import HomeCard from '../../components/HomeCard.astro';
 import { Image } from 'astro:assets';
 import FeatureBand from '../../components/FeatureBand.astro';
@@ -20,6 +20,14 @@ import PixelHero from '../../components/PixelHero.astro';
 import nani from '../../assets/mascot/main.webp';
 
 <PixelHero />
+
+<div style="background: linear-gradient(110deg, var(--sl-color-accent-low), transparent); border-radius: 0.5rem;">
+  <LinkCard
+    title="One More Episode! Gallery"
+    description="Explore character designs, episode illustrations, and collectible art from the New Year season."
+    href="/nani-pix-bot/gallery/"
+  />
+</div>
 
 <CardGrid>
   <HomeCard icon="play" title="Play" description="How a round works, guessing, pixels and achievements." href="/nani-pix-bot/players/how-to-play/" />
