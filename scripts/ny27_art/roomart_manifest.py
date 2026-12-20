@@ -91,7 +91,7 @@ SHEETS = {
         },
     ),
     "shelf": FurnitureSheet(
-        (1080, 315, 1450, 610),
+        (1080, 279, 1450, 574),
         2,
         {
             "pine": "wide pine shelving unit",
@@ -150,6 +150,11 @@ SHEETS = {
     ),
 }
 
+_PIECE_BOUNDS: dict[tuple[str, str], Box] = {
+    ("seating", "gaming_chair"): (555, 623, 1105, 865),
+    ("bed", "tent"): (1090, 595, 1455, 850),
+}
+
 FURNITURE_ORDER = (
     "wallpaper",
     "floor",
@@ -189,6 +194,11 @@ _PETS = ("mochi", "mikan", "yuki", "glitch", "kotatsu", "hoshi")
 def room_path(slot: str, key: str) -> Path:
     """Return a furniture layer's runtime path."""
     return RUNTIME / "rooms" / slot / f"{key}.png"
+
+
+def furniture_bounds(slot: str, key: str) -> Box:
+    """Return the artwork extent for a furniture layer."""
+    return _PIECE_BOUNDS.get((slot, key), SHEETS[slot].box)
 
 
 def _plate_jobs() -> tuple[ImageJob, ...]:
@@ -292,6 +302,7 @@ def request_manifest(jobs: tuple[ImageJob, ...]) -> dict:
             f"room-sheets/{slot}": {"columns": sheet.columns, "rows": 2, "bounds": sheet.box}
             for slot, sheet in SHEETS.items()
         },
+        "piece_bounds": {f"{slot}/{key}": box for (slot, key), box in _PIECE_BOUNDS.items()},
         "requests": [
             {
                 "key": job.key,

@@ -14,6 +14,7 @@ from .roomart_manifest import (
     STAGES,
     WALL_END,
     club_path,
+    furniture_bounds,
     room_jobs,
     room_path,
     runtime_paths,
@@ -36,7 +37,7 @@ def _check_room_layer(slot: str, layer: Image.Image, key: str) -> None:
             raise ValueError(f"{key} has a gap or overlap at the wall and floor join")
         return
     bounds = alpha.getbbox()
-    left, top, right, bottom = SHEETS[slot].box
+    left, top, right, bottom = furniture_bounds(slot, key)
     if bounds is None or not (
         left <= bounds[0] < bounds[2] <= right and top <= bounds[1] < bounds[3] == bottom
     ):
