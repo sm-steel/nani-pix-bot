@@ -28,20 +28,27 @@ from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.newyear_glitches import GlitchKey
-from nani_pix_bot.services import achievements, events
+from nani_pix_bot.services import achievements, events, ny27_reward_events
+from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.game import guesses, refinish, state
+from nani_pix_bot.services.ny27_cabinet import cabinet
+from nani_pix_bot.services.ny27_social import companions
+from nani_pix_bot.services.ny27_social import progress as social_progress
 from nani_pix_bot.services.seasons import (
     conversion,
     dispatch,
     glitch_games,
     lifecycle,
     objectives,
+    participation,
     season_pass,
+    story_store,
 )
+from scripts.ny27_balance_actions import equip
 from scripts.ny27_balance_game import Game as ReplayGame
 from scripts.ny27_balance_replay import Replay
-from scripts.ny27_balance_rules import END, NEW_YEAR, START, SimulationRandom
+from scripts.ny27_balance_rules import CATCH_UP, END, GLITCHES, NEW_YEAR, START, SimulationRandom
 from scripts.ny27_balance_scenarios import SCENARIOS, generate_games
 
 MOSCOW = ZoneInfo("Europe/Moscow")
@@ -104,7 +111,7 @@ def newyear(session: Session, monkeypatch: pytest.MonkeyPatch) -> SeasonSchedule
     session.add_all(Player(telegram_user_id=pid) for pid in (*range(1, 13), BOT_ID))
     session.flush()
     lifecycle.advance(session, _Clock.current)
-    assert season.status is SeasonStatus.ACTIVE
+    assert season.status == SeasonStatus.ACTIVE
     return season
 
 
@@ -235,7 +242,7 @@ def test_late_timeout_after_restart_freezes_standings_and_converts(session, newy
     game_id = _start(session, spec, draw).id
     season_id = newyear.id
     lifecycle.advance(session, _at(END))
-    assert newyear.status is SeasonStatus.CLOSING
+    assert newyear.status == SeasonStatus.CLOSING
     session.commit()
     session.expunge_all()
 
@@ -244,7 +251,7 @@ def test_late_timeout_after_restart_freezes_standings_and_converts(session, newy
     assert game is not None
     assert season is not None
     _finish(session, game, spec)
-    assert season.status is SeasonStatus.ENDED
+    assert season.status == SeasonStatus.ENDED
     assert [(row.player_id, row.xp) for row in lifecycle.podium(session, season_id)] == [(1, 20)]
     assert wallet.balance(session, 1, season_id=season_id) == 0
     expected_conversion = conversion.Converted(1, 30, 15)
@@ -351,3 +358,126 @@ def test_sleepy_glitch_payout_at_moscow_all_nighter_edges(
     assert objectives.done_keys(session, newyear.id, 2) == expected.objectives
     assert season_pass.xp_total(session, newyear.id, 2) == expected.xp
     assert wallet.balance(session, 2, season_id=newyear.id) == expected.coins
+
+
+@pytest.fixture
+def collectible_replay(monkeypatch: pytest.MonkeyPatch) -> Replay:
+    monkeypatch.setattr(dispatch, "_handlers", {})
+    dispatch.register("newyear_1", social_progress.on_season_event)
+    dispatch.register("newyear_1", ny27_reward_events.on_event)
+    story_store.register()
+    return Replay(SimulationRandom(SEED))
+
+
+def _collection_round(number: int) -> ReplayGame:
+    day = START + timedelta(days=(number - 1) // 3)
+    host, winner = (1, 2) if number <= 5 else (2, 1)
+    glitch = GLITCHES[number - 6] if 6 <= number <= 9 else None
+    if day == NEW_YEAR:
+        glitch = GLITCHES[0]
+    return ReplayGame(day, day, host, frozenset({winner}), winner, 1, glitch)
+
+
+def _play_collection_games(
+    session: Session, replay: Replay, draw: _GlitchDraw, rounds: range
+) -> None:
+    for number in rounds:
+        spec = _collection_round(number)
+        replay.complete(spec)
+        _finish(session, _start(session, spec, draw), spec)
+
+
+def _assert_album(session: Session, season_id: int, replay: Replay, player_id: int) -> None:
+    player = replay.players[player_id]
+    held = story_store.owned_cards(session, season_id, player_id)
+    shared = {card for card in held if (card - 1) % 6 < 3}
+    expected_shared = {
+        offset * 6 + slot for offset in range(player.shared_sets) for slot in (1, 2, 3)
+    }
+    assert shared == expected_shared
+    assert len(held - shared) == len(player.personal)
+
+
+def _equip_both(session: Session, replay: Replay, pet: str) -> None:
+    assert equip(replay.players[1], pet)
+    assert companions.equip(session, 1, pet)
+
+
+def test_album_replay_earns_eighteen_personal_cards_and_catches_up(
+    session,
+    newyear,
+    draw,
+    collectible_replay,
+):
+    replay = collectible_replay
+    _play_collection_games(session, replay, draw, range(1, 18))
+    _assert_album(session, newyear.id, replay, 1)
+    assert len(replay.players[1].personal) == 17
+    timeout = replace(_collection_round(18), winner=None, stage=0)
+    replay.complete(timeout)
+    game = _start(session, timeout, draw)
+    _finish(session, game, timeout)
+    _assert_album(session, newyear.id, replay, 1)
+    assert len(replay.players[1].personal) == 18
+    before_correction = story_store.owned_cards(session, newyear.id, 1)
+    refinish(session, game, winner_id=1)
+    assert story_store.owned_cards(session, newyear.id, 1) == before_correction
+    assert not inventory.owns(session, 1, "newyear_1/companion.hoshi")
+    assert not inventory.owns(session, 1, "newyear_1/trophy.animation_archive")
+
+    replay.advance(CATCH_UP)
+    _Clock.current = _at(CATCH_UP)
+    lifecycle.advance(session, _Clock.current)
+    _assert_album(session, newyear.id, replay, 1)
+    assert companions.album_card_count(session, 1) == 36
+    assert companions.collection(session, 1).owned == replay.players[1].pets
+    assert inventory.owns(session, 1, "newyear_1/companion.hoshi")
+    assert inventory.owns(session, 1, "newyear_1/trophy.animation_archive")
+    assert not inventory.owns(session, 1, "newyear_1/trophy.marathon_medal")
+
+    late = ReplayGame(CATCH_UP, CATCH_UP, 3, frozenset())
+    replay.complete(late)
+    _finish(session, _start(session, late, draw), late)
+    assert len(replay.players[3].personal) == 2
+    _assert_album(session, newyear.id, replay, 3)
+    assert story_store.read_progress(session, newyear.id).games == replay.ordinal == 19
+
+
+def test_companion_replay_uses_activation_snapshot_and_awards_bond_trophy(
+    session,
+    newyear,
+    draw,
+    collectible_replay,
+):
+    replay = collectible_replay
+    assert not companions.equip(session, 1, "mochi")
+    _play_collection_games(session, replay, draw, range(1, 2))
+    assert companions.collection(session, 1).owned == {"mochi"}
+    _equip_both(session, replay, "mochi")
+    _play_collection_games(session, replay, draw, range(2, 6))
+    assert companions.collection(session, 1).owned == {"mochi", "mikan"}
+
+    spec = _collection_round(6)
+    game = _start(session, spec, draw)
+    replay.complete(spec)
+    _equip_both(session, replay, "mikan")
+    _finish(session, game, spec)
+    assert participation.companions_for_game(session, newyear.id, game.id)[1] == (
+        "newyear_1/companion.mochi"
+    )
+    assert companions.collection(session, 1).bonds == {"mochi": 5}
+    _play_collection_games(session, replay, draw, range(7, 8))
+    _equip_both(session, replay, "mochi")
+    _play_collection_games(session, replay, draw, range(8, 32))
+    assert companions.collection(session, 1).bonds == {"mochi": 29, "mikan": 1}
+    assert not inventory.owns(session, 1, "newyear_1/trophy.bond_mochi")
+
+    _play_collection_games(session, replay, draw, range(32, 33))
+    expected = replay.players[1]
+    collection = companions.collection(session, 1)
+    assert collection.bonds == expected.bonds == {"mochi": 30, "mikan": 1}
+    assert collection.owned == expected.pets == {"mochi", "mikan", "yuki", "glitch", "kotatsu"}
+    trophies = {entry.key: entry for entry in cabinet(session, 1)}
+    assert set(trophies) == expected.trophies
+    assert trophies["bond_mochi"].source == "bond"
+    assert trophies["bond_mochi"].season_id == newyear.id
