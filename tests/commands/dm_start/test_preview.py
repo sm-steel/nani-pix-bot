@@ -8,7 +8,7 @@ from telegram.constants import ChatMemberStatus
 from telegram.error import TimedOut
 from telegram.ext import ContextTypes
 
-from nani_pix_bot.commands.dm_start import clue_panel, preview, search
+from nani_pix_bot.commands.dm_start import _shared, clue_panel, preview, search
 from nani_pix_bot.commands.dm_start.keyboards import (
     ANILIST_METHOD_CALLBACK_DATA,
     PREVIEW_ADD_SYNONYM_CALLBACK_DATA,
@@ -23,6 +23,7 @@ from nani_pix_bot.commands.dm_start.keyboards import (
     PREVIEW_PIXEL_ALGORITHM_CALLBACK_DATA,
     PREVIEW_PIXEL_ALGORITHM_PICK_PREFIX,
     PREVIEW_RESEARCH_CALLBACK_DATA,
+    PREVIEW_RETRY_PREFIX,
 )
 from nani_pix_bot.commands.helpers.log_scope import bind_update
 from nani_pix_bot.models import ClueAuthorScreenshot
@@ -40,6 +41,7 @@ from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.reveal_video import RevealVideo
 from nani_pix_bot.services import game as game_service
+from nani_pix_bot.services import i18n, settings
 from nani_pix_bot.services.clues import author_list
 from nani_pix_bot.services.cosmetics import stage as stage_cosmetics
 from nani_pix_bot.services.economy import bounty
@@ -552,29 +554,143 @@ async def test_search_text_handler_appends_a_synonym_and_reshows_the_preview(
         assert fetched.setup_step == SetupStep.CONFIRMING
 
 
+@pytest.mark.parametrize(
+    ("lang", "label"), [("en", "Retry preview"), ("ru", "Повторить предпросмотр")]
+)
 async def test_search_text_handler_keeps_the_appended_synonym_when_the_album_times_out(
-    session_factory, monkeypatch: pytest.MonkeyPatch
+    session_factory, monkeypatch: pytest.MonkeyPatch, lang: str, label: str
 ) -> None:
     monkeypatch.setattr(stage_cosmetics.pixelate_service, "pixelate", lambda *_: b"pixelated")
     _staged_setup_game(session_factory)
     with session_factory() as session:
         game = session.query(Game).filter_by(starter_id=1).one()
         game.setup_step = SetupStep.AWAITING_SYNONYM
+        settings.set_language(session, lang)
         session.commit()
 
     update = _make_text_update(user_id=1, text="Frieren at the Funeral")
     context = _make_callback_context(session_factory)
     context.bot.send_media_group = AsyncMock(side_effect=TimedOut())
 
-    with pytest.raises(TimedOut):
-        await search.search_text_handler(
-            cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context)
-        )
+    await search.search_text_handler(cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context))
+
+    context.bot.send_media_group.assert_awaited_once()
+    assert context.bot.send_media_group.await_args_list[0].kwargs["read_timeout"] == 30
+    context.bot.send_message.assert_awaited_once()
+    sent = context.bot.send_message.await_args.kwargs
+    assert sent["chat_id"] == 1
+    assert sent["text"] == i18n.t("dm_start.preview_album_timeout", lang)
+    buttons = {
+        button.callback_data: button.text
+        for row in sent["reply_markup"].inline_keyboard
+        for button in row
+    }
+    assert buttons[_retry_data(context)] == label
+    assert PREVIEW_CONFIRM_CALLBACK_DATA in buttons
+    assert PREVIEW_ADD_SYNONYM_CALLBACK_DATA in buttons
 
     with session_factory() as session:
         fetched = session.query(Game).filter_by(starter_id=1).one()
         assert fetched.synonyms == ["Frieren", "Frieren at the Funeral"]
         assert fetched.setup_step == SetupStep.CONFIRMING
+
+
+def _retry_data(context: MagicMock) -> str:
+    markup = context.bot.send_message.await_args.kwargs["reply_markup"]
+    return next(
+        button.callback_data
+        for row in markup.inline_keyboard
+        for button in row
+        if button.callback_data.startswith(PREVIEW_RETRY_PREFIX)
+    )
+
+
+async def _tap_retry(context: MagicMock, data: str, *, user_id: int = 1, chat_id: int = 1):
+    update = _make_preview_callback_update(data=data, user_id=user_id)
+    update.callback_query.message.chat.type = "private"
+    update.callback_query.message.chat.id = chat_id
+    await preview.preview_callback_handler(
+        cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context)
+    )
+    return update.callback_query.answer
+
+
+async def test_preview_retry_rerenders_saved_setup_and_issues_a_new_button_after_timeout(
+    session_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pixelate = MagicMock(return_value=b"pixelated")
+    monkeypatch.setattr(stage_cosmetics.pixelate_service, "pixelate", pixelate)
+    game_id = _staged_setup_game(
+        session_factory, pixel_algorithm=PixelAlgorithm.BOX, numbers_matter=True
+    )
+    context = _make_callback_context(session_factory)
+    context.bot.send_media_group.side_effect = [TimedOut(), TimedOut(), []]
+    with session_factory() as session:
+        album = _shared._stage_preview(session, session.get(Game, game_id), "en")
+        session.commit()
+    await _shared._post_preview_album(context, album, "en")
+    first = _retry_data(context)
+    assert context.bot.send_media_group.await_count == 1
+
+    await _tap_retry(context, first)
+    second = _retry_data(context)
+    assert second != first
+    assert context.bot.send_media_group.await_count == 2
+    old_answer = await _tap_retry(context, first)
+    old_answer.assert_awaited_once_with(
+        i18n.t("dm_start.preview_retry_stale", "en"), show_alert=True
+    )
+    assert context.bot.send_media_group.await_count == 2
+
+    await _tap_retry(context, second)
+    await _tap_retry(context, second)
+    assert context.bot.send_media_group.await_count == 3
+    assert context.bot.send_message.await_count == 3
+    sent = context.bot.send_message.await_args.kwargs
+    assert sent["text"] == i18n.t("dm_start.preview_confirm_prompt", "en")
+    assert all(
+        not button.callback_data.startswith(PREVIEW_RETRY_PREFIX)
+        for row in sent["reply_markup"].inline_keyboard
+        for button in row
+    )
+    assert pixelate.call_count == 15
+    assert all(call.args[0] == b"file123" for call in pixelate.call_args_list)
+    assert all(call.args[2] == PixelAlgorithm.BOX for call in pixelate.call_args_list)
+    with session_factory() as session:
+        game = session.get(Game, game_id)
+        assert game.status == GameStatus.SETUP
+        assert game.setup_step == SetupStep.CONFIRMING
+        assert game.original_image == b"file123"
+        assert game.synonyms == ["Frieren"]
+        assert game.pixel_algorithm == PixelAlgorithm.BOX
+        assert game.numbers_matter is True
+
+
+@pytest.mark.parametrize("stale", ["starter", "chat", "step", "game"])
+async def test_preview_retry_checks_private_starter_and_current_confirming_game(
+    session_factory, monkeypatch: pytest.MonkeyPatch, stale: str
+) -> None:
+    monkeypatch.setattr(stage_cosmetics.pixelate_service, "pixelate", lambda *_: b"pixelated")
+    game_id = _staged_setup_game(session_factory)
+    context = _make_callback_context(session_factory)
+    context.bot.send_media_group.side_effect = TimedOut()
+    with session_factory() as session:
+        game = session.get(Game, game_id)
+        album = _shared._stage_preview(session, game, "en")
+        if stale == "step":
+            game.setup_step = SetupStep.AWAITING_SYNONYM
+        if stale == "game":
+            game.id += 1
+        session.commit()
+    await _shared._post_preview_album(context, album, "en")
+
+    user_id = 2 if stale == "starter" else 1
+    chat_id = 2 if stale == "chat" else user_id
+    answer = await _tap_retry(context, _retry_data(context), user_id=user_id, chat_id=chat_id)
+
+    answer.assert_awaited_once()
+    context.bot.send_media_group.assert_awaited_once()
+    context.bot.send_message.assert_awaited_once()
 
 
 async def test_search_text_handler_rejects_a_blank_extra_synonym(session_factory) -> None:

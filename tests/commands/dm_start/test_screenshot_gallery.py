@@ -189,10 +189,14 @@ async def test_screenshot_gallery_callback_handler_pick_keeps_the_image_when_the
     context.bot_data["search_client"].get = AsyncMock(return_value=download_response)
     context.bot.send_media_group = AsyncMock(side_effect=TimedOut())
 
-    with pytest.raises(TimedOut):
-        await screenshot_gallery.screenshot_gallery_callback_handler(
-            cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context)
-        )
+    await screenshot_gallery.screenshot_gallery_callback_handler(
+        cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context)
+    )
+    sent = context.bot.send_message.await_args.kwargs
+    update.callback_query.edit_message_text.assert_awaited_once_with(
+        i18n.t("dm_start.preview_controls_below", "en")
+    )
+    assert sent["text"] == i18n.t("dm_start.preview_album_timeout", "en")
 
     with session_factory() as session:
         fetched = session.get(Game, game_id)

@@ -623,8 +623,7 @@ async def test_pick_callback_handler_keeps_the_staged_result_when_the_preview_al
     await search.pick_callback_handler(
         cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context)
     )
-    with pytest.raises(TimedOut):
-        await run_background(background_tasks)
+    await run_background(background_tasks)
 
     with session_factory() as session:
         fetched = session.query(Game).filter_by(starter_id=1).one()

@@ -200,8 +200,7 @@ async def test_manual_entry_second_message_keeps_the_staged_entry_when_the_album
     context.bot.send_media_group = AsyncMock(side_effect=TimedOut())
 
     await search.search_text_handler(cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context))
-    with pytest.raises(TimedOut):
-        await run_background(background_tasks)
+    await run_background(background_tasks)
 
     with session_factory() as session:
         fetched = session.query(Game).filter_by(starter_id=1).one()
