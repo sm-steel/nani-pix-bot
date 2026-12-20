@@ -29,6 +29,8 @@ diamond-shaped crystal pin; a navy capelet with the same trim and a crystal
 brooch; white blouse, navy pleated skirt, dark tights, navy ankle boots; a
 short wand tipped with a blue diamond crystal.
 
+See the One More Episode [club](club/README.md) and [companion](companions/README.md) references for the seasonal cast.
+
 ## Costumes
 
 Her costumes are the same six poses in other outfits. Each is a 384 px wide

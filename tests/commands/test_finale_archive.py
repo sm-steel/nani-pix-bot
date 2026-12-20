@@ -105,13 +105,10 @@ async def test_finale_button_refuses_inaccessible_forwarded_and_group_messages(
     context.bot.get_chat_member.assert_not_awaited()
 
 
-async def test_archive_has_one_entry_for_each_wired_collection(
-    request_pair, session_factory, monkeypatch
-):
+async def test_archive_has_one_entry_for_each_wired_collection(request_pair, session_factory):
     _archive(session_factory, "en")
     update, context = request_pair
     update.callback_query.data = "nyf:7:1:archive"
-    monkeypatch.setattr(finale_archive, "_available", lambda view: True)
     await finale_archive.archive_callback(update, context)
     message = update.callback_query.message
     markup = message.reply_text.await_args.kwargs["reply_markup"]

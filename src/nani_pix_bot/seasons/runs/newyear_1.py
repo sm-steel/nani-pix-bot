@@ -1,6 +1,6 @@
 """One More Episode!, the New Year anime club marathon."""
 
-from nani_pix_bot.models.enums import ConsumableKind
+from nani_pix_bot.models.enums import ConsumableKind, CosmeticSlot
 from nani_pix_bot.seasons.definition import (
     CoinTable,
     Goal,
@@ -18,9 +18,15 @@ from nani_pix_bot.seasons.newyear_story import STORY_CONTENT, STORY_ITEMS
 from nani_pix_bot.seasons.ny27_social_items import social_items
 from nani_pix_bot.services.ny27_gifts import gift_items
 from nani_pix_bot.services.ny27_trophies import trophy_items
+from nani_pix_bot.services.rooms.catalogue import inventory_items as room_items
 
 _STORY_KEYS = {item.key for item in STORY_ITEMS}
 _CABINET_ONLY = tuple(item for item in trophy_items() if item.key not in _STORY_KEYS)
+_ITEMS = PASS_ITEMS + SHOP_ITEMS + STORY_ITEMS + social_items() + gift_items() + _CABINET_ONLY
+_REGISTERED_KEYS = {item.key for item in _ITEMS}
+_ROOM_ONLY = tuple(
+    item for item in room_items(CosmeticSlot.ROOM_FURNITURE) if item.key not in _REGISTERED_KEYS
+)
 
 TIERS = (
     Tier(15, Reward.item("name_flair.mandarin"), Reward.item("mascot_costume.magical_girl")),
@@ -113,7 +119,7 @@ RUN = SeasonRun(
     names=names("One More Episode!", "Ещё одну серию!"),
     xp=XpTable((50, 40, 30, 20, 10), host_solved=15, host_unsolved=5, first_guess=5),
     coins=CoinTable(win=40, host_solved=25, host_unsolved=15, first_guess=15),
-    items=PASS_ITEMS + SHOP_ITEMS + STORY_ITEMS + social_items() + gift_items() + _CABINET_ONLY,
+    items=_ITEMS + _ROOM_ONLY,
     tiers=TIERS,
     premium_price=300,
     shop=SHOP,

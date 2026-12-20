@@ -27,6 +27,7 @@ from nani_pix_bot.services.seasons import (
     season_guide,
     season_pass,
 )
+from nani_pix_bot.services.seasons.story_content import RUN_ID as NEWYEAR_RUN_ID
 
 
 def _local(at: datetime, tz: ZoneInfo) -> str:
@@ -45,7 +46,8 @@ def _season_lines(
         rule = run.gate.description.get(lang) or run.gate.description["EN"]
         lines.append(i18n.t("season.post.gate", lang, rule=rule))
     if kind is OutboxKind.SEASON_END:
-        lines.extend(podium_text.lines(session, season.id, lang))
+        if run.run_id != NEWYEAR_RUN_ID:
+            lines.extend(podium_text.lines(session, season.id, lang))
         done = conversion.summary(session, season.id)
         if done.players:
             lines.append(
