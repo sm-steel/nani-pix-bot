@@ -30,4 +30,5 @@ def test_every_shipped_item_resolves() -> None:
 def test_every_shipped_item_is_valid() -> None:
     registry.all_runs.cache_clear()
     registry.all_items.cache_clear()
-    assert [p for r in registry.all_items().values() for p in looks.problems(r)] == []
+    shipped = (r for r in registry.all_items().values() if not r.run.draft)
+    assert [p for r in shipped for p in looks.problems(r)] == []

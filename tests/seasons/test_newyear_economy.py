@@ -1,0 +1,328 @@
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from random import Random
+
+import pytest
+from sqlalchemy import select
+
+from nani_pix_bot.commands import omikuji as omikuji_command
+from nani_pix_bot.models.bot_settings import BotSettings
+from nani_pix_bot.models.enums import (
+    ConsumableKind,
+    CurrencyReason,
+    EventType,
+    GameStatus,
+    SeasonStatus,
+    XpSource,
+)
+from nani_pix_bot.models.game import Game
+from nani_pix_bot.models.halloween import Hex, OmikujiDraw
+from nani_pix_bot.models.player import Player
+from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
+from nani_pix_bot.seasons import registry
+from nani_pix_bot.seasons.definition import Reward, RewardKind, SnapshotGoalKind, run_problems
+from nani_pix_bot.seasons.mechanics import OmikujiKind
+from nani_pix_bot.seasons.runs.newyear_1 import RUN
+from nani_pix_bot.services import events
+from nani_pix_bot.services.achievements import season_progress
+from nani_pix_bot.services.cosmetics import consumables, inventory
+from nani_pix_bot.services.economy import wallet
+from nani_pix_bot.services.seasons import (
+    conversion,
+    objectives,
+    omikuji,
+    schedule,
+    season_pass,
+    season_shop,
+)
+from tests.services.achievements.fake_history import ev
+from tests.services.achievements.test_season_progress import FakeSeasonHistory
+
+THRESHOLDS = (15, 35, 60, 90, 120, 155, 195, 235, 280, 330, 390, 450)
+MIDNIGHT = datetime(2026, 12, 31, 21, tzinfo=UTC)
+
+
+@pytest.fixture
+def marathon(session):
+    row = SeasonSchedule(
+        run_id=RUN.run_id,
+        start_at=MIDNIGHT - timedelta(days=6),
+        end_at=MIDNIGHT + timedelta(days=10),
+        status=SeasonStatus.ACTIVE,
+        created_by=99,
+    )
+    player = Player(telegram_user_id=101, currency=450)
+    session.add_all([row, player])
+    session.flush()
+    return row, player
+
+
+@pytest.mark.parametrize(("tier", "threshold"), tuple(enumerate(THRESHOLDS, 1)))
+def test_new_year_pass_thresholds(tier, threshold):
+    run = registry.get("newyear_1")
+    assert run is not None
+    assert [season_pass.reached(run, threshold + offset) for offset in (-1, 0, 1)] == [
+        tier - 1,
+        tier,
+        tier,
+    ]
+
+
+def _xp(session, season, player, amount):
+    session.add(
+        SeasonXp(
+            season_id=season.id,
+            player_id=player.telegram_user_id,
+            amount=amount,
+            source=XpSource.WIN,
+        )
+    )
+    session.flush()
+
+
+def _fund(session, season, player, amount):
+    wallet.credit(
+        session,
+        player,
+        amount,
+        wallet.LedgerEntry(
+            CurrencyReason.SEASON_WIN,
+            season_id=season.id,
+            coins=True,
+        ),
+    )
+
+
+def _game(session, season, player, **kwargs):
+    game = Game(
+        season_id=season.id, starter_id=player.telegram_user_id, ended_at=MIDNIGHT, **kwargs
+    )
+    session.add(game)
+    session.flush()
+    return game
+
+
+def test_draft_loads_but_is_unavailable_for_scheduling(session):
+    assert registry.get("newyear_1") is RUN
+    assert {run.run_id for run in schedule.available_runs(session)} == {"sakura_1", "yokai_1"}
+    request = schedule.ScheduleRequest(RUN.run_id, MIDNIGHT, MIDNIGHT + timedelta(days=1), 1)
+    with pytest.raises(schedule.ScheduleRefusedError):
+        schedule.schedule(session, request, MIDNIGHT)
+
+
+def test_repeated_pass_item_is_rejected():
+    duplicate = replace(RUN.tiers[1], free=Reward.item("name_flair.mandarin"))
+    assert "pass item 'name_flair.mandarin' appears twice" in run_problems(
+        replace(RUN, tiers=(RUN.tiers[0], duplicate, *RUN.tiers[2:]))
+    )
+
+
+@pytest.mark.parametrize("paid_first", [False, True])
+def test_early_and_retroactive_premium_grant_exactly_once(session, marathon, paid_first):
+    season, player = marathon
+    if paid_first:
+        assert season_pass.buy_premium(session, season, RUN, player) == []
+    _xp(session, season, player, 450)
+    granted = season_pass.sync(session, season, RUN, player.telegram_user_id)
+    if not paid_first:
+        granted += season_pass.buy_premium(session, season, RUN, player)
+    assert len(granted) == 24
+    assert any(g.reward == Reward.stamp() and not g.premium for g in granted)
+    assert wallet.balance(session, player.telegram_user_id, season_id=season.id) == 210
+    assert player.currency == 250
+    assert consumables.count(session, player.telegram_user_id, ConsumableKind.CLUE_TICKET) == 1
+    assert season_pass.sync(session, season, RUN, player.telegram_user_id) == []
+    with pytest.raises(season_pass.PremiumRefusedError):
+        season_pass.buy_premium(session, season, RUN, player)
+
+
+def test_conversion_drops_odd_coin(session, marathon):
+    season, player = marathon
+    _fund(session, season, player, 7)
+    assert conversion.convert(session, season, RUN) == conversion.Converted(1, 7, 3)
+    assert player.currency == 453
+    assert wallet.balance(session, player.telegram_user_id, season_id=season.id) == 0
+    assert conversion.convert(session, season, RUN) == conversion.Converted(0, 0, 0)
+
+
+def test_shop_prices():
+    expected = {
+        "name_flair": (25, 5),
+        "guess_reaction": (35, 4),
+        "title": (60, 3),
+        "host_frame": (75, 3),
+        "profile_banner": (90, 4),
+        "win_effect": (100, 3),
+        "host_transition": (100, 3),
+        "mascot_costume": (120, 2),
+        "pet_accessory": (60, 6),
+    }
+    for prefix, (price, count) in expected.items():
+        assert [o.price for o in RUN.shop if o.key.startswith(f"{prefix}.")] == [price] * count
+    assert (
+        sorted(o.price for o in RUN.shop if o.key.startswith("room_furniture."))
+        == [40] * 10 + [100] * 2
+    )
+    ticket = next(o for o in RUN.shop if o.key == "clue_token")
+    assert (ticket.price, ticket.limit) == (45, 2)
+
+
+def test_shared_collector_needs_each_shop_item_but_no_clue_tickets():
+    player_id = 101
+    grants = [
+        ev(EventType.ITEM_GAINED, player_id, item_id=f"{RUN.run_id}/{offer.key}", season_id=1)
+        for offer in RUN.shop
+        if offer.kind is RewardKind.ITEM
+    ]
+    assert season_progress.collector(FakeSeasonHistory(player_id, grants[:-1], run=RUN)) == 0
+    assert season_progress.collector(FakeSeasonHistory(player_id, grants, run=RUN)) == 1
+
+
+def test_ticket_replay_and_accessory_without_companion(session, marathon):
+    season, player = marathon
+    pid = player.telegram_user_id
+    ticket = next(i for i, o in enumerate(RUN.shop) if o.key == "clue_token")
+    beret = next(i for i, o in enumerate(RUN.shop) if o.key == "pet_accessory.beret")
+    with pytest.raises(season_shop.ShopRefusedError, match="insufficient"):
+        season_shop.buy(session, season, RUN, player, beret)
+    _fund(session, season, player, 200)
+    first = season_shop.Selection(ticket, 0)
+    second = season_shop.Selection(ticket, 1)
+    season_shop.buy(session, season, RUN, player, first)
+    with pytest.raises(season_shop.ShopRefusedError, match="stale"):
+        season_shop.buy(session, season, RUN, player, first)
+    season_shop.buy(session, season, RUN, player, second)
+    with pytest.raises(season_shop.ShopRefusedError, match="sold_out"):
+        season_shop.buy(session, season, RUN, player, second)
+    season_shop.buy(session, season, RUN, player, beret)
+    assert inventory.owns(session, pid, "newyear_1/pet_accessory.beret")
+    assert consumables.count(session, pid, ConsumableKind.CLUE_TICKET) == 2
+    assert wallet.balance(session, pid, season_id=season.id) == 50
+
+
+def test_objective_replay_and_multi_tier_crossing(session, marathon):
+    season, player = marathon
+    progress = objectives.Progress(
+        {
+            SnapshotGoalKind.ALBUM_CARDS: 12,
+            SnapshotGoalKind.ROOM_SAVES: 1,
+            SnapshotGoalKind.FRIENDSHIPS: 1,
+        }
+    )
+    granted = objectives.sync_progress(session, season, player, progress)
+    assert [o.key for o in granted] == ["animation_collector", "move_in", "club_friends"]
+    pid = player.telegram_user_id
+    assert season_pass.row(session, season.id, pid).free_claimed == 3
+    assert season_pass.xp_total(session, season.id, pid) == 80
+    assert wallet.balance(session, pid, season_id=season.id) == 115
+    assert objectives.sync_progress(session, season, player, progress) == []
+
+
+def test_completed_game_and_correction_pay_distinct_entitlements(session, marathon):
+    season, host = marathon
+    guesser = Player(telegram_user_id=102)
+    session.add(guesser)
+    game = _game(session, season, host, status=GameStatus.UNSOLVED)
+    events.emit(
+        session,
+        EventType.GAME_UNSOLVED,
+        events.Involved(subject_id=host.telegram_user_id, game_id=game.id),
+    )
+    assert objectives.done_keys(session, season.id, host.telegram_user_id) == {"roll_call"}
+    game.winner_id = guesser.telegram_user_id
+    game.status = GameStatus.WON
+    events.emit(
+        session,
+        EventType.GAME_WON,
+        events.Involved(
+            actor_id=guesser.telegram_user_id, subject_id=host.telegram_user_id, game_id=game.id
+        ),
+        stage=2,
+    )
+    assert objectives.done_keys(session, season.id, host.telegram_user_id) == {"roll_call"}
+    assert season_pass.xp_total(session, season.id, host.telegram_user_id) == 30
+    assert wallet.balance(session, host.telegram_user_id, season_id=season.id) == 40
+
+
+def test_bot_host_is_excluded_and_event_only_multiplies_game_coins(session, marathon):
+    season, host = marathon
+    player = Player(telegram_user_id=102)
+    session.add(player)
+    game = _game(session, season, host, status=GameStatus.WON, hard_mode=True, event_day=True)
+    game.winner_id = player.telegram_user_id
+    events.emit(
+        session,
+        EventType.GAME_WON,
+        events.Involved(
+            actor_id=player.telegram_user_id, subject_id=host.telegram_user_id, game_id=game.id
+        ),
+        stage=1,
+        hard_mode=True,
+    )
+    assert season_pass.xp_total(session, season.id, host.telegram_user_id) == 0
+    assert wallet.balance(session, host.telegram_user_id, season_id=season.id) == 0
+    assert season_pass.xp_total(session, season.id, player.telegram_user_id) == 50
+    assert wallet.balance(session, player.telegram_user_id, season_id=season.id) == 120 + 50
+
+
+class _Boundary(Random):
+    def __init__(self, value):
+        super().__init__(0)
+        self.value = value
+
+    def random(self):
+        return self.value
+
+
+@pytest.mark.parametrize(
+    ("point", "kind"),
+    [
+        (0.0, OmikujiKind.DAIKICHI),
+        (0.149, OmikujiKind.DAIKICHI),
+        (0.15, OmikujiKind.KICHI),
+        (0.449, OmikujiKind.KICHI),
+        (0.45, OmikujiKind.SHOKICHI),
+        (0.799, OmikujiKind.SHOKICHI),
+        (0.80, OmikujiKind.KYO),
+        (0.999, OmikujiKind.KYO),
+    ],
+)
+def test_fortune_weight_boundaries(point, kind):
+    assert omikuji.pick(RUN.omikuji, _Boundary(point)).kind is kind
+
+
+def test_fortune_requires_participation_and_reopens_at_moscow_midnight(session, marathon):
+    season, player = marathon
+    session.add(BotSettings(quiet_timezone="Europe/Moscow"))
+    _game(session, season, player, status=GameStatus.UNSOLVED, hard_mode=True)
+    now = MIDNIGHT - timedelta(minutes=1)
+    with pytest.raises(omikuji.OmikujiRefusedError, match="participation_required"):
+        omikuji.draw(session, player, now)
+    _game(session, season, player, status=GameStatus.UNSOLVED)
+    first = omikuji.draw(session, player, now, _Boundary(0.0))
+    assert first.next_draw == MIDNIGHT
+    with pytest.raises(omikuji.OmikujiRefusedError, match="already"):
+        omikuji.draw(session, player, now, _Boundary(0.5))
+    second = omikuji.draw(session, player, MIDNIGHT, _Boundary(0.9))
+    assert first.local_date != second.local_date
+    assert (second.prank, second.spared) == (None, False)
+    assert session.scalars(select(Hex)).all() == []
+    assert len(session.scalars(select(OmikujiDraw)).all()) == 2
+    assert wallet.balance(session, player.telegram_user_id, season_id=season.id) == 30
+    assert consumables.count(session, player.telegram_user_id, ConsumableKind.CLUE_TICKET) == 1
+    assert "Sleepy misfortune" in omikuji_command.caption(second, "Player", "EN")
+    assert "Сонная неудача" in omikuji_command.caption(second, "Игрок", "RU")
+    season.status = SeasonStatus.CLOSING
+    with pytest.raises(omikuji.OmikujiRefusedError, match="closed"):
+        omikuji.draw(session, player, MIDNIGHT + timedelta(days=1))
+
+
+def test_racing_fortune_insert_cannot_pay_twice(session, marathon, monkeypatch):
+    season, player = marathon
+    _game(session, season, player, status=GameStatus.UNSOLVED)
+    omikuji.draw(session, player, MIDNIGHT, _Boundary(0.0))
+    monkeypatch.setattr(omikuji, "drawn_today", lambda *_args: None)
+    with pytest.raises(omikuji.OmikujiRefusedError, match="already"):
+        omikuji.draw(session, player, MIDNIGHT, _Boundary(0.0))
+    assert wallet.balance(session, player.telegram_user_id, season_id=season.id) == 30
+    assert consumables.count(session, player.telegram_user_id, ConsumableKind.CLUE_TICKET) == 1

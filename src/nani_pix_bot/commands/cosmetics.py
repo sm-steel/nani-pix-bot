@@ -27,6 +27,11 @@ _EQUIPPED_MARK = "✅ "
 # Titles are owned like any cosmetic but shown through /title (Player.title_key), so
 # /cosmetics previews them without an Equip button.
 _PICKED_IN_TITLE = CosmeticSlot.TITLE
+_MANAGED_ELSEWHERE = {
+    _PICKED_IN_TITLE: "cosmetics.title_hint",
+    CosmeticSlot.ROOM_FURNITURE: "cosmetics.room_hint",
+    CosmeticSlot.PET_ACCESSORY: "cosmetics.companion_hint",
+}
 
 View = tuple[str, InlineKeyboardMarkup | None]
 
@@ -46,7 +51,7 @@ def _equipped_id(session: Session, player_id: int, slot: CosmeticSlot) -> str | 
 
 def _menu_line(session: Session, player_id: int, slot: CosmeticSlot, lang: str) -> str:
     name, count = _slot_name(slot, lang), len(inventory.owned(session, player_id, slot))
-    if slot is _PICKED_IN_TITLE:
+    if slot in _MANAGED_ELSEWHERE:
         return i18n.t("cosmetics.menu_line_title", lang, slot=name, count=count)
     on = inventory.equipped(session, player_id, slot)
     return i18n.t(
@@ -64,7 +69,12 @@ def _menu(session: Session, player_id: int, lang: str) -> View:
     owned_slots = {r.item.slot for r in inventory.owned(session, player_id)}
     if not owned_slots:
         return i18n.t("cosmetics.empty", lang), None
-    lines = "\n".join(_menu_line(session, player_id, slot, lang) for slot in CosmeticSlot)
+    slots = [
+        slot
+        for slot in CosmeticSlot
+        if slot is _PICKED_IN_TITLE or slot not in _MANAGED_ELSEWHERE or slot in owned_slots
+    ]
+    lines = "\n".join(_menu_line(session, player_id, slot, lang) for slot in slots)
     rows = [
         _button(_slot_name(slot, lang), f"{PREFIX}s:{slot.value}")
         for slot in CosmeticSlot
@@ -94,8 +104,8 @@ def _item_view(owned_id: int, resolved: ResolvedItem, equipped: bool, lang: str)
     key = "cosmetics.item_equipped" if equipped else "cosmetics.item"
     text = i18n.t(key, lang, item=resolved.item.name(lang), slot=_slot_name(slot, lang))
     back = _button(i18n.t("cosmetics.back", lang), f"{PREFIX}s:{slot.value}")
-    if slot is _PICKED_IN_TITLE:
-        return f"{text}\n{i18n.t('cosmetics.title_hint', lang)}", InlineKeyboardMarkup([back])
+    if slot in _MANAGED_ELSEWHERE:
+        return f"{text}\n{i18n.t(_MANAGED_ELSEWHERE[slot], lang)}", InlineKeyboardMarkup([back])
     action = (
         _button(i18n.t("cosmetics.unequip", lang), f"{PREFIX}u:{slot.value}")
         if equipped
@@ -182,11 +192,11 @@ def _equip(session: Session, user_id: int, owned_id: int | None, lang: str) -> V
     if resolved is None:
         return None
     slot = resolved.item.slot
-    if slot is _PICKED_IN_TITLE:
+    if slot in _MANAGED_ELSEWHERE:
         logger.warning(
-            "tapped Equip on title {item_id}; titles go through /title", item_id=resolved.item_id
+            "tapped Equip on an item managed elsewhere {item_id}", item_id=resolved.item_id
         )
-        return _slot_view(session, user_id, slot, lang, i18n.t("cosmetics.title_hint", lang))
+        return _slot_view(session, user_id, slot, lang, i18n.t(_MANAGED_ELSEWHERE[slot], lang))
     inventory.equip(session, user_id, resolved.item_id)
     notice = i18n.t("cosmetics.equipped", lang, item=resolved.item.name(lang))
     return _slot_view(session, user_id, resolved.item.slot, lang, notice)

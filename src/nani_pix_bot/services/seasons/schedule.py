@@ -64,7 +64,11 @@ def held_run_ids(session: Session) -> set[str]:
 
 def available_runs(session: Session) -> list[SeasonRun]:
     held = held_run_ids(session)
-    return [run for run_id, run in sorted(registry.all_runs().items()) if run_id not in held]
+    return [
+        run
+        for run_id, run in sorted(registry.all_runs().items())
+        if run_id not in held and not run.draft
+    ]
 
 
 def history(session: Session, limit: int = 10) -> list[SeasonSchedule]:
@@ -113,7 +117,8 @@ class ScheduleRequest:
 
 def schedule(session: Session, request: ScheduleRequest, now: datetime) -> SeasonSchedule:
     run_id, start_at, end_at = request.run_id, request.start_at, request.end_at
-    if registry.get(run_id) is None:
+    run = registry.get(run_id)
+    if run is None or run.draft:
         raise ScheduleRefusedError(Refusal.UNKNOWN_RUN)
     if run_id in held_run_ids(session):
         raise ScheduleRefusedError(Refusal.ALREADY_HELD)
