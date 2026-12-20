@@ -8,6 +8,7 @@ from datetime import timedelta
 from nani_pix_bot.models.enums import ConsumableKind
 from nani_pix_bot.seasons.definition import Reward, RewardKind, SeasonRun
 from nani_pix_bot.seasons.mechanics import HEX_ICONS, GroupGoal, OmikujiOutcome
+from nani_pix_bot.seasons.newyear_glitches import RUN_ID
 from nani_pix_bot.services import i18n
 from nani_pix_bot.services.seasons.season_pass import describe
 from nani_pix_bot.services.text import duration, md_escape
@@ -92,6 +93,10 @@ def _event_day(run: SeasonRun, lang: str) -> list[str]:
     if event is None:
         return []
     name = event.names.get(lang) or event.names["EN"]
+    title = _t("event.title", lang, name=name, date=f"{event.day:02d}.{event.month:02d}")
+    if run.run_id == RUN_ID:
+        rules = md_escape(i18n.t("all_nighter.guide", lang, multiplier=event.coin_multiplier))
+        return [f"## {title}", rules]
     lines = []
     if event.all_haunted and run.haunt is not None:
         lines.append(_t("event.haunted", lang))
@@ -103,7 +108,6 @@ def _event_day(run: SeasonRun, lang: str) -> list[str]:
         multiplier *= run.haunt.coin_multiplier  # stacks, as in multipliers.coin_multiplier
     if multiplier > 1:
         lines.append(_t("event.coins", lang, multiplier=multiplier))
-    title = _t("event.title", lang, name=name, date=f"{event.day:02d}.{event.month:02d}")
     return _section(title, lines, "haunted-rounds", lang)
 
 

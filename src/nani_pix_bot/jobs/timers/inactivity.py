@@ -26,7 +26,6 @@ from nani_pix_bot.services import game as game_service
 from nani_pix_bot.services import i18n, settings
 from nani_pix_bot.services.cosmetics import stage as stage_cosmetics
 from nani_pix_bot.services.economy import settlement
-from nani_pix_bot.services.seasons import haunting
 from nani_pix_bot.services.settings import stage_config
 
 
@@ -159,7 +158,7 @@ def _hard_mode_turn_advance(
         stage=progress.number,
         total=progress.total,
     )
-    caption += haunting.caption_suffix(
+    caption += stage_cosmetics.caption_suffix(
         session, game, lang, number=progress.number, total=progress.total
     )
     game_service.reset_inactivity_clock(session, game)
@@ -329,7 +328,7 @@ async def inactivity_advance_job_callback(context: ContextTypes.DEFAULT_TYPE) ->
                     stage=progress.number,
                     total=progress.total,
                 )
-                advanced_caption += haunting.caption_suffix(
+                advanced_caption += stage_cosmetics.caption_suffix(
                     session, game, lang, number=progress.number, total=progress.total
                 )
                 game_service.reset_inactivity_clock(session, game)
