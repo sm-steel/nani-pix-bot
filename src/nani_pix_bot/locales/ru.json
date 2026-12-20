@@ -287,6 +287,8 @@
   "commands.balance": "Показать баланс пикселей",
   "commands.inventory": "Ваши жетоны подсказок и амулеты",
   "inventory.header": "🎒 Ваш инвентарь:",
+  "inventory.cosmetics": "Сезонные предметы",
+  "inventory.no_consumables": "🎒 У вас нет жетонов подсказок и амулетов.",
   "inventory.line.clue_token": "🎟 Жетоны подсказок: {count}",
   "inventory.line.ofuda": "📜 Офуда: {count}",
   "inventory.line.omamori": "🧿 Омамори: {count}",

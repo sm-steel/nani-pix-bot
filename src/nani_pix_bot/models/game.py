@@ -16,6 +16,7 @@ from nani_pix_bot.models.enums import (
     SetupStep,
 )
 from nani_pix_bot.models.player import Player
+from nani_pix_bot.models.season_progress import CONTENT_KEY_LENGTH
 
 # Generous headroom over any observed anime title length.
 TITLE_LENGTH = 255
@@ -169,6 +170,9 @@ class Game(Base):
     haunt_twist: Mapped[str | None] = mapped_column(String(16), default=None)
     # The season's boss game (the Gashadokuro).
     boss_game: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+    glitch_key: Mapped[str | None] = mapped_column(String(CONTENT_KEY_LENGTH), default=None)
+    glitch_seed: Mapped[int | None] = mapped_column(BigInteger, default=None)
+    season_companions: Mapped[dict[str, str] | None] = mapped_column(JSON(none_as_null=True))
     # Activated on the run's event day.
     event_day: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
     winner_id: Mapped[int | None] = mapped_column(
