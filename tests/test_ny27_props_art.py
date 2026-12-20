@@ -5,7 +5,7 @@ from pathlib import Path
 from shutil import copyfile
 
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 from scripts.ny27_art import (
     companions,
@@ -333,9 +333,26 @@ def test_ornament_serial_is_rendered_locally(tmp_path):
     path.parent.mkdir(parents=True)
     base = Image.new("RGBA", (384, 384), "#e8dcd4")
     base.save(path)
-    assert (
-        props_export.numbered_ornament(tmp_path, 15).tobytes()
-        != props_export.numbered_ornament(tmp_path, 16).tobytes()
-    )
+    sample = props_export.numbered_ornament(tmp_path, 15)
+    assert sample.tobytes() != props_export.numbered_ornament(tmp_path, 16).tobytes()
+    bounds = ImageChops.difference(sample.convert("RGB"), base.convert("RGB")).getbbox()
+    assert bounds is not None
+    assert 201 <= bounds[1] < bounds[3] <= 245
     with pytest.raises(ValueError, match="serial must be positive"):
         props_export.numbered_ornament(tmp_path, 0)
+
+
+def test_universal_overlay_is_exported_at_each_pets_calibration(tmp_path):
+    job = _JOBS["gifts/scarf"]
+    path = tmp_path / review.candidate_path(job)
+    path.parent.mkdir(parents=True)
+    path.write_bytes(_candidate())
+    props_export.export_approved(tmp_path, (job,))
+    bounds = {}
+    for path, pet in props.accessory_variants(job).items():
+        with Image.open(tmp_path / path) as result:
+            assert result.size == (512, 512)
+            bounds[pet] = result.getchannel("A").getbbox()
+    assert set(bounds) == set(_PETS)
+    assert len(set(bounds.values())) == 6
+    assert (tmp_path / job.output).is_file()

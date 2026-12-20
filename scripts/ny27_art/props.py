@@ -75,8 +75,19 @@ def prop_outputs(job: ImageJob) -> tuple[Path, ...]:
     """Include the equipment lookup for each universal gift overlay."""
     reward = job.output.stem
     if job.key == f"gifts/{reward}" and reward in UNIVERSAL:
-        return job.output, RUNTIME / "companions/accessories" / job.output.name
+        return (
+            job.output,
+            RUNTIME / "companions/accessories" / job.output.name,
+            *accessory_variants(job),
+        )
     return (job.output,)
+
+
+def accessory_variants(job: ImageJob) -> dict[Path, str]:
+    """Map each universal accessory variant to its fitted companion."""
+    if job.key != f"gifts/{job.output.stem}" or job.output.stem not in UNIVERSAL:
+        return {}
+    return {RUNTIME / "companions" / pet / "accessories" / job.output.name: pet for pet in PETS}
 
 
 def _accessory(key: str, brief: str, pets: tuple[str, ...]) -> ImageJob:
