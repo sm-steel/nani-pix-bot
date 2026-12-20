@@ -19,7 +19,7 @@ jobs:
       # mismatch. The reveal video tests (marked `ffmpeg`) skip without it
       # (issue #295).
       - name: Install pinned tools (uv, ffmpeg)
-        uses: jdx/mise-action@08ae2a091c038e1e05ec6f5115dc5c69d5a2a6b8 # v5.1.2
+        uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
           version: 2026.10.4
           install_args: uv github:BtbN/FFmpeg-Builds
