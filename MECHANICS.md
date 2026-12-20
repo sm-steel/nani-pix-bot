@@ -2017,15 +2017,7 @@ round's bounty, tip a player, or pay to sharpen the image.
 
 ## Seasons
 
-**Status: Implemented (phase 1: the framework, Season XP and the anime
-gate; phase 2: inventory and cosmetics; phase 3: Season Coins, the
-Season Pass, Premium and clue tokens; phase 4: the Season Shop, rule
-modifiers, the visual style and objectives; phase 5: season achievements;
-phases 6-8: the 100 Candles goal, hexes and the Yōkai Night run).** Seasons
-are occasional, time-boxed events that run alongside the normal game. Two
-runs ship: `seasons/runs/sakura_1.py` (Sakura Season) and
-`seasons/runs/yokai_1.py` (Yōkai Night, see below); `/season` schedules
-either and any run module added later.
+Seasons are time-boxed events alongside the normal game. `/season` can schedule Sakura Season (`sakura_1`), [Yōkai Night](#yōkai-night-yokai_1) (`yokai_1`), and the [New Year marathon](#new-year-marathon) (`newyear_1`).
 
 ### Runs and the schedule
 
@@ -2054,13 +2046,7 @@ either and any run module added later.
 
 ### Tagging and closing
 
-- A game activated while a season is `active` is **tagged** (`games.season_id`)
-  at activation, for as long as the season row is `active`. Games activated
-  before the start are not tagged. The season stops tagging once the
-  boundary job moves it to `closing`, normally right at `end_at`, so a game
-  activated in the gap before that job fires is still tagged. Only tagged
-  games earn Season XP, and none once the season has `ended` or been
-  cancelled.
+- Ordinary games receive `games.season_id` on activation when the locked schedule is `active` and the activation time is in `[start_at, end_at)`. A season boss keeps its reserved tag. Active and closing seasons grant Season XP for tagged games.
 - Once `closing`, nothing new is tagged, but the season stays `closing` until
   every tagged game has ended, so a tagged game that ends late still counts
   in full. Then it **finalizes**: the standings are frozen into
@@ -3037,3 +3023,39 @@ started on it) and the boss's (for a guesser, never for a host award). So a
 Night Parade game pays x4 🪙, a boss game x6, and the posts that announce
 them (the Night Parade start post and the boss topic post and caption) state
 the same product, not one factor.
+
+### New Year marathon
+
+**One More Episode!** (`newyear_1`) accepts any anime. See the [player guide](docs/site/src/content/docs/seasons/one-more-episode.mdx) for the calendar, prices and unlock tables, the [architecture](ARCHITECTURE.md#new-year-persistence) for persisted state, and [New Year navigation](docs/newyear-navigation.md) for Telegram routes.
+
+#### Games and Sleepy Glitches
+
+A tagged win or unsolved finish advances the group's natural completion count once, including bot-hosted games. Each distinct human guesser and the human host receive one participation for that result. A stopped game earns neither. Correcting an unsolved result can grant first-win rewards while the season is active or closing. Its original completion time, ordinal, participants and participation rewards stay in place.
+
+The 12-tier Season Pass uses XP from tagged games and objectives. Premium costs 300 base currency. An ordinary win pays 40 Season Coins and 50, 40, 30, 20 or 10 XP by stage. A human host earns 25 coins and 15 XP when solved or 15 coins and 5 XP when unsolved. A first guess earns 15 coins and 5 XP. Unspent coins convert at two Season Coins per unit of base currency when the season closes.
+
+On activation, the run rolls a Sleepy Glitch with 30% probability and stores its type and seed. The four equally likely effects are Microsleep (dark bands), Broken Projector (shifted strips), Dream Sequence (changed colors), and Wrong Channel (shuffled tiles). The effect fades until stage 5 or the last HARD MODE turn, whichever comes first. The winter grade and default Winter Kotatsu costume follow the tagged run. A host's equipped costume takes precedence.
+
+Glitch games pay double Season Coins on game awards. On January 1 in the group's time zone, each new tagged game gets a glitch and pays triple game coins total. The activation snapshot fixes the multiplier for the whole game. XP, objective awards and other non-game rewards use their own values. The New Year omikuji requires one credited participation and allows one draw per group-local day while active.
+
+#### Marathon, album and clubroom
+
+The natural milestones are 0, 10, 25, 40, 60, 80, 100, 125 and 150 finished games. `/marathon` replays released scenes. The finale and post-credits scenes wait until January 1. On January 9 the main story and its shared cards catch up. Post-credits scenes, contribution prizes and the shared clubroom stages still follow their natural milestones.
+
+`/album` tracks six sets of six cards, with three shared and three personal cards in each. Shared cards from each released set go to contributors, and new participants catch up on shared cards that are already available. Each new participation draws one unowned personal card while any remain, or up to two on January 9–10. Collection rewards use the total owned count. Owners can display cards in their room. Visitors can browse the owner's collected cards.
+
+`/clubroom` shows the shared scene and the group's next milestone. It pages visible active companions from contributors, eight at a time. The room freezes at finalization so later changes to players' companions leave the archived scene intact.
+
+#### Friends, companions, rooms and trophies
+
+`/friends` tracks four club members. A credited game awards one point with each, plus two for a favorite activity, at most once per character per game. The five levels start at 0, 5, 12, 25 and 40 points. The personal menu replays unlocked stories and supplies signed art, portraits and titles.
+
+`/companions` manages a permanent collection of six pets. A player equips at most one. Bond credit follows the companion equipped at activation and continues after the marathon in ordinary and later seasonal games. Bond rewards unlock at 3, 8, 15 and 30 points. Visibility controls whether an equipped pet appears to others. Pets are cosmetic.
+
+`/room` uses an owner-only editor with preview and save. Visits show the saved layout. A room can display album posters, a signed portrait, an active companion and two trophies. `/trophies` manages those two slots and a separate profile pin. The season achievement gallery in `/achievements` shows 72 definitions and 108 earnable tiers, with progress where available. Hidden achievements reveal their details after they are earned.
+
+#### Gifts, Wrapped and the archive
+
+`/gifts` awards envelopes at 3, 7, 12, 18 and 25 credited participations. Each envelope can be assigned once to another eligible group participant. Opening it once draws uniformly from the unowned prizes. An exhausted collection pays 30 Season Coins while active or a numbered ornament during closing and after the run. Sending and opening remain available after closure.
+
+Group members can open their own 2026 recap with `/wrapped` in DM. The recap uses Moscow calendar boundaries and marks incomplete data. After finalization the same menu opens the archive and each participant's private finale postcard. The postcard replays the companion, equipped cosmetics and highlights saved at closure. The archive keeps unlocked scenes, collected cards, friends, trophies and the final clubroom available.

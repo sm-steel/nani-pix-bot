@@ -1,18 +1,16 @@
 # New Year navigation integration
 
-This list covers the Telegram entry points and locale checks for the New Year run. See [handler groups](../ARCHITECTURE.md#handler-groups) for dispatch order.
+The New Year menus use the [shared command routes](../ARCHITECTURE.md#new-year-navigation). `commands.season_navigation.register` installs the nine commands, the shared navigation callback, and each feature's callbacks once at application startup.
+
+The shared DM links use `ny27_<destination>[_<target_id>]`. Private buttons use `ny27:<viewer_id>:<destination>[:<target_id>]` and belong to the viewer who opened the menu. `/start` also handles published story and album links (`ny_marathon`, `ny_e_<season_id>_<chapter>`, `ny_album`, and `ny_album_<username>`), the legacy `room_<username>` link, and the New Year achievement gallery (`ach_newyear`).
 
 | Destination | Feature entry point | Callback route or setup |
-|---|---|---|
+| --- | --- | --- |
 | `/marathon`, `/album` | `commands.marathon.season_entry`, `commands.album.season_entry` | `newyear_archive.archive_callback` handles `ny:` once through Marathon. `newyear_archive_links.open_deep_link` handles published archive links. |
-| `/room`, `/clubroom` | `commands.room.season_entry`, `commands.clubroom.season_entry` | `rooms.install` initializes the stores and event consumer. Personal editor, visitor picker and clubroom routes are `r27:`, `r27p:` and `c27:`. |
-| `/gifts`, `/trophies` | `gifts.open_menu`, `trophies.open_menu` | The shared registry adapts their `nyg:` and `nyt:` callbacks. Trophy display comes from `ny27_cabinet.displayed` with `TrophySlot.PROFILE`. |
+| `/room`, `/clubroom` | `commands.room.season_entry`, `commands.clubroom.season_entry` | `commands.rooms.install` initializes the stores and event consumer. Personal editor, visitor picker and clubroom routes are `r27:`, `r27p:` and `c27:`. |
+| `/gifts`, `/trophies` | `gifts.open_menu`, `trophies.open_menu` | The shared registry adapts their `nyg:` and `nyt:` callbacks. The profile reads its trophy pin through `ny27_cabinet.displayed` with `TrophySlot.PROFILE`. |
 | `/wrapped` | `wrapped.season_entry` | `finale_archive.archive_callback` handles `nyf:`. Archive collection buttons use the same registry as the profile and inventory. |
 | `/companions`, `/friends` | `social.open_menu` | The shared registry adapts their single `ny-social:` callback. The profile label uses `ny27_social.display.active`. |
-| New Year achievements | `achievements.newyear_gallery.open_gallery` | `ach_newyear` opens the gallery. `achievements.browser` handles its buttons. `services.achievements.catalogue` resolves the feature's `BY_KEY` definitions. |
+| New Year achievements | `achievements.newyear_gallery.open_gallery` | `achievements.browser` dispatches the `ach:n:` gallery and `ach:y:` emblem sheet buttons. `services.achievements.catalogue` resolves the feature's definitions. |
 
-- Keep `season_navigation.register` as the command registration for these nine commands and retain feature startup registration for event consumers. Include each callback pattern once.
-- Keep the album, visuals, room, gift, trophy and social item providers in `seasons.registry`. The declared run catalog takes precedence for IDs it already supplies.
-- Preserve the story and room reward IDs in the declared catalog. The story catalog supplies the framed group photo shared by Marathon and the clubroom.
-- Merge the feature locale entries under their original keys. Use the shared `commands.*` descriptions and keep a single `cosmetics.slot.pet_accessory` pair from core. Run the i18n and command table tests on the merged locales.
-- Walk the destinations in EN and RU with owner, visitor and nonmember accounts. Verify archived state, expired buttons, long names, gift and card ownership, and hidden achievement details.
+The [season integration contract](season-integration.md) covers item IDs and the run catalog. The EN and RU locale files supply shared `commands.*` descriptions. The command table and locale tests check the published names and string keys, and the navigation tests cover DM links, account ownership and membership checks.
