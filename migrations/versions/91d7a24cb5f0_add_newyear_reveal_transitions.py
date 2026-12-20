@@ -1,14 +1,14 @@
 """add New Year transitions to the reveal slot
 
 Revision ID: 91d7a24cb5f0
-Revises: f2c7a9d4e1b8
+Revises: 71e92c4abf06
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "91d7a24cb5f0"
-down_revision = "f2c7a9d4e1b8"
+down_revision = "71e92c4abf06"
 branch_labels = None
 depends_on = None
 

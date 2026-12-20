@@ -4,6 +4,7 @@ services read it, nothing here does anything."""
 import enum
 import itertools
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -11,9 +12,10 @@ from typing import Any, Literal
 
 from nani_pix_bot.models.achievement import KEY_LENGTH as ACHIEVEMENT_KEY_LENGTH
 from nani_pix_bot.models.achievement import PERIOD_KEY_LENGTH
-from nani_pix_bot.models.enums import CosmeticSlot, EventType, Rarity
+from nani_pix_bot.models.enums import CosmeticSlot, EventType, ItemSource, Rarity
 from nani_pix_bot.models.season import OBJECTIVE_KEY_LENGTH
-from nani_pix_bot.seasons import mechanics
+from nani_pix_bot.seasons import content, item_validation, mechanics
+from nani_pix_bot.seasons.content import RunContent
 from nani_pix_bot.seasons.mechanics import (
     DEFAULT_EMOJI,
     DEFAULT_PALETTE,
@@ -195,6 +197,12 @@ class Item:
     slot: CosmeticSlot
     look: str
     names: Mapping[str, str]
+    sources: frozenset[ItemSource] | None = None
+
+    @property
+    def grant_sources(self) -> frozenset[ItemSource]:
+        """Allowed acquisition paths, including the administrative grant command."""
+        return frozenset(ItemSource) if self.sources is None else self.sources | {ItemSource.ADMIN}
 
     def name(self, lang: str) -> str:
         return self.names.get(lang) or self.names["EN"]
@@ -222,9 +230,23 @@ class GoalKind(enum.StrEnum):
     HAUNTED_WINS = "haunted_wins"
 
 
+class SnapshotGoalKind(enum.StrEnum):
+    """Goals that read completed gameplay or feature state."""
+
+    COMPLETED_PARTICIPATIONS = "completed_participations"
+    COMPLETED_HOSTS = "completed_hosts"
+    EARLY_WINS = "early_wins"
+    GLITCH_WINS = "glitch_wins"
+    ALBUM_CARDS = "album_cards"
+    PET_GAMES = "pet_games"
+    ROOM_SAVES = "room_saves"
+    FRIENDSHIPS = "friendships"
+    COMPLETED_DAYS = "completed_days"
+
+
 @dataclass(frozen=True)
 class Goal:
-    kind: GoalKind
+    kind: GoalKind | SnapshotGoalKind
     target: int
     max_stage: int | None = None  # WINS only: count wins by this stage
 
@@ -244,6 +266,7 @@ class Objective:
 
 
 MAX_RUN_ACHIEVEMENTS = 16
+MAX_CONTENT_RUN_ACHIEVEMENTS = 72
 MAX_RUN_ID_LENGTH = PERIOD_KEY_LENGTH  # the run id is the per-season grant period_key
 
 
@@ -281,6 +304,7 @@ class RunAchievement:
 
 MIN_OBJECTIVES = 4
 MAX_OBJECTIVES = 8
+MAX_CONTENT_RUN_OBJECTIVES = 10
 _STAGES = 5
 _KEY_SHAPE = re.compile(r"[a-z0-9_]+")
 
@@ -311,9 +335,17 @@ class SeasonRun:
     omikuji: tuple[OmikujiOutcome, ...] = ()
     bone_set: BoneSet | None = None
     guide_page: str | None = None  # its page in the user's guide, e.g. "yokai-night"
+    content: RunContent | None = None
+    draft: bool = False
+    participant_fortunes: bool = False
 
     def name(self, lang: str) -> str:
         return self.names.get(lang) or self.names["EN"]
+
+    @property
+    def uses_snapshot_goals(self) -> bool:
+        """Whether the run reads any objectives from feature state."""
+        return any(isinstance(o.goal.kind, SnapshotGoalKind) for o in self.objectives)
 
 
 def _reward_problems(run: SeasonRun, number: int, reward: Reward) -> list[str]:
@@ -368,7 +400,17 @@ def pass_problems(run: SeasonRun) -> list[str]:
         )
     if any(tier.premium is not None for tier in run.tiers) and run.premium_price <= 0:
         problems.append("premium rewards need a premium_price")
-    return problems + _stamp_problems(run)
+    duplicates = Counter(
+        reward.item_key
+        for tier in run.tiers
+        for reward in (tier.free, tier.premium)
+        if reward is not None and reward.kind is RewardKind.ITEM
+    )
+    return (
+        problems
+        + _stamp_problems(run)
+        + [f"pass item {key!r} appears twice" for key, count in duplicates.items() if count > 1]
+    )
 
 
 def _pass_item_keys(run: SeasonRun) -> set[str]:
@@ -439,8 +481,9 @@ def _objective_problems(objective: Objective) -> list[str]:
 def objective_problems(run: SeasonRun) -> list[str]:
     count = len(run.objectives)
     problems = [p for o in run.objectives for p in _objective_problems(o)]
-    if count and not MIN_OBJECTIVES <= count <= MAX_OBJECTIVES:
-        problems.append(f"objectives: {MIN_OBJECTIVES}..{MAX_OBJECTIVES} per run, got {count}")
+    limit = content.objective_limit(run, MAX_OBJECTIVES, MAX_CONTENT_RUN_OBJECTIVES)
+    if count and not MIN_OBJECTIVES <= count <= limit:
+        problems.append(f"objectives: {MIN_OBJECTIVES}..{limit} per run, got {count}")
     keys = [o.key for o in run.objectives]
     if len(keys) != len(set(keys)):
         problems.append("objectives: a key appears twice")
@@ -477,8 +520,9 @@ def _tier_problems(where: str, achievement: RunAchievement) -> list[str]:
 def achievement_problems(run: SeasonRun) -> list[str]:
     count = len(run.achievements)
     problems = [p for a in run.achievements for p in _achievement_problems(run, a)]
-    if count > MAX_RUN_ACHIEVEMENTS:
-        problems.append(f"achievements: at most {MAX_RUN_ACHIEVEMENTS} per run, got {count}")
+    limit = content.catalogue_limit(run.content, MAX_RUN_ACHIEVEMENTS, MAX_CONTENT_RUN_ACHIEVEMENTS)
+    if count > limit:
+        problems.append(f"achievements: at most {limit} per run, got {count}")
     keys = [a.key for a in run.achievements]
     if len(keys) != len(set(keys)):
         problems.append("achievements: a key appears twice")
@@ -488,10 +532,12 @@ def achievement_problems(run: SeasonRun) -> list[str]:
 def run_problems(run: SeasonRun) -> list[str]:
     """Everything wrong with a run module's data — checked when the registry loads it."""
     return (
-        pass_problems(run)
+        item_validation.problems(run)
+        + pass_problems(run)
         + shop_problems(run)
         + modifier_problems(run)
         + objective_problems(run)
         + achievement_problems(run)
         + mechanics.problems(run)
+        + content.run_content_problems(run, _pass_item_keys(run))
     )

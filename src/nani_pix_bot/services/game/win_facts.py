@@ -70,6 +70,8 @@ def win_facts(session: Session, game: Game, winner_id: int, how: WinMethod) -> d
         "first_guess": how is WinMethod.GUESS and game.total_guess_count == 1,
         "gate_tags": gate.won_tags(session, game),
         "haunted": haunting.is_haunted(game),
+        "glitch_key": game.glitch_key,
+        "glitch_seed": game.glitch_seed,
         "hexed": hex_marks.active_hex_for(session, winner_id, now) is not None,
         "ended_at": ended.isoformat(),
     }

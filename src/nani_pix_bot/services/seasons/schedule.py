@@ -37,13 +37,15 @@ class ScheduleRefusedError(Exception):
         self.refusal = refusal
 
 
-def current(session: Session) -> SeasonSchedule | None:
+def current(session: Session, *, for_update: bool = False) -> SeasonSchedule | None:
     stmt = (
         select(SeasonSchedule)
         .where(SeasonSchedule.status.in_(OPEN_STATUSES))
         .order_by(SeasonSchedule.id.desc())
         .limit(1)
     )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     return session.scalars(stmt).first()
 
 
@@ -53,8 +55,8 @@ def active(session: Session) -> SeasonSchedule | None:
 
 
 def active_id(session: Session) -> int | None:
-    row = active(session)
-    return None if row is None else row.id
+    row = current(session, for_update=True)
+    return row.id if row is not None and row.status == SeasonStatus.ACTIVE else None
 
 
 def held_run_ids(session: Session) -> set[str]:
@@ -64,7 +66,11 @@ def held_run_ids(session: Session) -> set[str]:
 
 def available_runs(session: Session) -> list[SeasonRun]:
     held = held_run_ids(session)
-    return [run for run_id, run in sorted(registry.all_runs().items()) if run_id not in held]
+    return [
+        run
+        for run_id, run in sorted(registry.all_runs().items())
+        if run_id not in held and not run.draft
+    ]
 
 
 def history(session: Session, limit: int = 10) -> list[SeasonSchedule]:
@@ -113,7 +119,8 @@ class ScheduleRequest:
 
 def schedule(session: Session, request: ScheduleRequest, now: datetime) -> SeasonSchedule:
     run_id, start_at, end_at = request.run_id, request.start_at, request.end_at
-    if registry.get(run_id) is None:
+    run = registry.get(run_id)
+    if run is None or run.draft:
         raise ScheduleRefusedError(Refusal.UNKNOWN_RUN)
     if run_id in held_run_ids(session):
         raise ScheduleRefusedError(Refusal.ALREADY_HELD)

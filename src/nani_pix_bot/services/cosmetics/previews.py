@@ -224,11 +224,17 @@ def _costume_sheet(resolved: ResolvedItem, lang: str, _viewer: Viewer) -> bytes:
     return costume_sheet(resolved.item.look, lang)
 
 
+def _layer(resolved: ResolvedItem, _lang: str, _viewer: Viewer) -> bytes:
+    return looks.layer_path(resolved).read_bytes()
+
+
 _STILLS: Mapping[CosmeticSlot, Callable[[ResolvedItem, str, Viewer], bytes]] = MappingProxyType(
     {
         CosmeticSlot.HOST_FRAME: _frame,
         CosmeticSlot.PROFILE_BANNER: _banner,
         CosmeticSlot.MASCOT_COSTUME: _costume_sheet,
+        CosmeticSlot.ROOM_FURNITURE: _layer,
+        CosmeticSlot.PET_ACCESSORY: _layer,
     }
 )
 

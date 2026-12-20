@@ -19,7 +19,7 @@ from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonPass, SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import CONSUMABLE_REWARDS, Reward, RewardKind, SeasonRun
-from nani_pix_bot.services import i18n, players
+from nani_pix_bot.services import events, i18n, players
 from nani_pix_bot.services.achievements import outbox
 from nani_pix_bot.services.cosmetics import consumables, inventory
 from nani_pix_bot.services.cosmetics.inventory import ItemGrant
@@ -57,11 +57,16 @@ def xp_total(session: Session, season_id: int, player_id: int) -> int:
     stmt = select(func.coalesce(func.sum(SeasonXp.amount), 0)).where(
         SeasonXp.season_id == season_id, SeasonXp.player_id == player_id
     )
+    if events.in_transactional_delivery(session):
+        stmt = stmt.with_for_update()
     return int(session.scalar(stmt) or 0)
 
 
 def row(session: Session, season_id: int, player_id: int) -> SeasonPass:
-    found = session.get(SeasonPass, (season_id, player_id))
+    locked = events.in_transactional_delivery(session)
+    found = session.get(
+        SeasonPass, (season_id, player_id), with_for_update=locked, populate_existing=locked
+    )
     if found is None:
         found = SeasonPass(
             season_id=season_id, player_id=player_id, free_claimed=0, premium_claimed=0

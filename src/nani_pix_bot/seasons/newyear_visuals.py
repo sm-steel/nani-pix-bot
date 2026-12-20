@@ -50,3 +50,9 @@ ITEMS = (
 )
 
 FRAME_KEYS = tuple(item.look for item in ITEMS if item.slot is _FRAME)
+_BY_KEY = MappingProxyType({item.key: item for item in ITEMS})
+
+
+def item(key: str) -> Item:
+    """Resolve a local New Year item key to the renderer's catalogue entry."""
+    return _BY_KEY[key]
