@@ -4,6 +4,8 @@ The [prompt manifest](prompts.json) defines the club's canonical appearance and 
 
 Run commands from the repository root with the pinned toolchain. Supply the configured OpenAI Platform credential through the process environment as `OPENAI_API_KEY`.
 
+Set `NY27_OPENAI_PROXY` to an approved proxy URL when proxy routing is required. This route uses Windows `curl.exe` and passes the authorization header through standard input.
+
 ```sh
 mise exec -- uv run --locked python -m scripts.ny27_art manifest
 mise exec -- uv run --locked python -m scripts.ny27_art generate club/hina/master
