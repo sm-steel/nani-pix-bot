@@ -1,6 +1,7 @@
 """Compare synthetic Moscow-day traces with the registered New Year run."""
 
 from collections import Counter
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -9,9 +10,11 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from nani_pix_bot.models import event_log
+from nani_pix_bot import app
+from nani_pix_bot.models import cosmetics, event_log
 from nani_pix_bot.models.announcement import AnnouncementOutbox
 from nani_pix_bot.models.bot_settings import BotSettings
+from nani_pix_bot.models.cosmetics import OwnedItem
 from nani_pix_bot.models.currency_transfer import CurrencyTransfer
 from nani_pix_bot.models.enums import (
     Currency,
@@ -28,13 +31,12 @@ from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.newyear_glitches import GlitchKey
-from nani_pix_bot.services import achievements, events, ny27_reward_events
+from nani_pix_bot.services import achievements, events
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.game import guesses, refinish, state
 from nani_pix_bot.services.ny27_cabinet import cabinet
 from nani_pix_bot.services.ny27_social import companions
-from nani_pix_bot.services.ny27_social import progress as social_progress
 from nani_pix_bot.services.seasons import (
     conversion,
     dispatch,
@@ -50,6 +52,7 @@ from scripts.ny27_balance_game import Game as ReplayGame
 from scripts.ny27_balance_replay import Replay
 from scripts.ny27_balance_rules import CATCH_UP, END, GLITCHES, NEW_YEAR, START, SimulationRandom
 from scripts.ny27_balance_scenarios import SCENARIOS, generate_games
+from tests.test_app import _config
 
 MOSCOW = ZoneInfo("Europe/Moscow")
 SEED = 539
@@ -93,11 +96,24 @@ def _at(day: date, hour: int = 0) -> datetime:
 
 
 @pytest.fixture
-def newyear(session: Session, monkeypatch: pytest.MonkeyPatch) -> SeasonSchedule:
+async def production_handlers(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[None]:
+    monkeypatch.setattr(dispatch, "_handlers", {})
+    application = app.build_application(_config())
+    try:
+        yield
+    finally:
+        await app._post_shutdown(application)
+
+
+@pytest.fixture
+def newyear(
+    session: Session, monkeypatch: pytest.MonkeyPatch, production_handlers
+) -> SeasonSchedule:
     run = registry.get("newyear_1")
     assert run is not None
     monkeypatch.setattr(state, "datetime", _Clock)
     monkeypatch.setattr(event_log, "datetime", _Clock)
+    monkeypatch.setattr(cosmetics, "datetime", _Clock)
     _Clock.current = _at(START)
     # Seed the draft lifecycle row so the public scheduler still rejects draft runs.
     season = SeasonSchedule(
@@ -203,6 +219,31 @@ def _assert_game_payments(session: Session, games: dict[int, ReplayGame]) -> Non
     assert coins == expected_coins
 
 
+def _assert_natural_awards(session: Session, season_id: int, replay: Replay) -> None:
+    keys = {"marathon_medal", "true_ending_crystal"}
+    expected = {
+        (pid, f"newyear_1/trophy.{key}")
+        for pid, player in replay.players.items()
+        for key in player.trophies & keys
+    }
+    trophies = select(OwnedItem.player_id, OwnedItem.item_id).where(
+        OwnedItem.season_id == season_id,
+        OwnedItem.item_id.in_(f"newyear_1/trophy.{key}" for key in keys),
+    )
+    assert set(session.execute(trophies)) == expected
+
+    payments = select(CurrencyTransfer.to_player_id, CurrencyTransfer.amount).where(
+        CurrencyTransfer.season_id == season_id,
+        CurrencyTransfer.reason == CurrencyReason.SEASON_GOAL,
+        CurrencyTransfer.currency == Currency.SEASON,
+    )
+    assert list(session.execute(payments.order_by(CurrencyTransfer.to_player_id))) == [
+        (pid, replay.players[pid].income["natural_80"])
+        for pid in sorted(replay.players)
+        if replay.players[pid].income["natural_80"]
+    ]
+
+
 @pytest.mark.parametrize("case", tuple(SCENARIOS))
 def test_replay_matches_participation_and_game_awards(session, newyear, case, monkeypatch, draw):
     # Keep unrelated achievement evaluations out of the long economy replay.
@@ -234,11 +275,15 @@ def test_replay_matches_participation_and_game_awards(session, newyear, case, mo
         pid: len(player.games) for pid, player in replay.players.items()
     }
     _assert_game_payments(session, games)
+    _assert_natural_awards(session, newyear.id, replay)
 
 
 def test_late_timeout_after_restart_freezes_standings_and_converts(session, newyear, draw):
     final_day = END - timedelta(days=1)
     spec = ReplayGame(final_day, END, 1, frozenset())
+    replay = Replay(SimulationRandom(SEED))
+    replay.complete(spec)
+    expected = replay.players[1]
     game_id = _start(session, spec, draw).id
     season_id = newyear.id
     lifecycle.advance(session, _at(END))
@@ -252,13 +297,18 @@ def test_late_timeout_after_restart_freezes_standings_and_converts(session, newy
     assert season is not None
     _finish(session, game, spec)
     assert season.status == SeasonStatus.ENDED
-    assert [(row.player_id, row.xp) for row in lifecycle.podium(session, season_id)] == [(1, 20)]
+    assert [(row.player_id, row.xp) for row in lifecycle.podium(session, season_id)] == [
+        (1, expected.xp)
+    ]
     assert wallet.balance(session, 1, season_id=season_id) == 0
-    expected_conversion = conversion.Converted(1, 30, 15)
+    expected_conversion = conversion.Converted(1, expected.coins, expected.coins // 2)
     assert conversion.summary(session, season_id) == expected_conversion
-    assert season_pass.xp_total(session, season_id, 1) == 20
+    assert season_pass.xp_total(session, season_id, 1) == expected.xp
     assert lifecycle.advance(session, _at(END, 14)) == []
     assert conversion.summary(session, season_id) == expected_conversion
+    trophies = {entry.key: entry for entry in cabinet(session, 1)}
+    assert trophies["midnight_champion"].source == "final_standings"
+    assert trophies["midnight_champion"].season_id == season_id
 
 
 def test_all_nighter_correction_after_moscow_midnight_keeps_one_completion(session, newyear, draw):
@@ -361,11 +411,7 @@ def test_sleepy_glitch_payout_at_moscow_all_nighter_edges(
 
 
 @pytest.fixture
-def collectible_replay(monkeypatch: pytest.MonkeyPatch) -> Replay:
-    monkeypatch.setattr(dispatch, "_handlers", {})
-    dispatch.register("newyear_1", social_progress.on_season_event)
-    dispatch.register("newyear_1", ny27_reward_events.on_event)
-    story_store.register()
+def collectible_replay() -> Replay:
     return Replay(SimulationRandom(SEED))
 
 
