@@ -1,20 +1,21 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy import select
+from telegram import Message
 
-from nani_pix_bot.commands import social_actions, social_views
+from nani_pix_bot.commands import newyear_archive_views, social_actions, social_views
+from nani_pix_bot.jobs.timers import companion_stage
 from nani_pix_bot.models.announcement import AnnouncementOutbox
-from nani_pix_bot.models.cosmetics import OwnedItem
 from nani_pix_bot.models.currency_transfer import CurrencyTransfer
 from nani_pix_bot.models.enums import (
     CurrencyReason,
     EventType,
     GameStatus,
-    ItemSource,
     OutboxKind,
     SeasonStatus,
     XpSource,
@@ -25,7 +26,7 @@ from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons.runs.newyear_1 import RUN
-from nani_pix_bot.services import events, ny27_gift_store, ny27_reward_events
+from nani_pix_bot.services import ny27_gift_store, ny27_reward_events
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.events import LoggedEvent
 from nani_pix_bot.services.game import state as game_state
@@ -48,7 +49,7 @@ from nani_pix_bot.services.ny27_social.catalogue import (
 )
 from nani_pix_bot.services.ny27_social.progress import Participation, preferred
 from nani_pix_bot.services.ny27_social.state import Origin, item_id
-from nani_pix_bot.services.seasons import dispatch, objectives
+from nani_pix_bot.services.seasons import dispatch, objectives, story_store
 
 
 @pytest.fixture
@@ -234,6 +235,10 @@ def test_twenty_friendship_scenes_and_signed_room_rewards(session, social_run, l
         assert friendship.scene(session, 1, who, 1, lang)
         assert friendship.scene(session, 1, who, 2, lang) is None
         assert friendship.room_picture(session, 1, who, framed=True) is None
+        assert (
+            social_actions.activate(session, 1, social_actions.Action("scene", who, 3), lang)
+            is None
+        )
     origin = Origin(social_run.id)
     crossed = friendship.advance(session, 1, origin, base=40, preferred=set())
     assert set(crossed) == {(who, rank) for who in FRIENDS for rank in range(2, 6)}
@@ -243,12 +248,22 @@ def test_twenty_friendship_scenes_and_signed_room_rewards(session, social_run, l
             assert replay
             assert not replay.caption.startswith("social.")
             assert replay == friendship.scene(session, 1, who, rank, lang)
+            if replay.art is not None:
+                with Image.open(replay.art) as picture:
+                    picture.verify()
         signed = friendship.room_picture(session, 1, who, framed=False)
         framed = friendship.room_picture(session, 1, who, framed=True)
         assert signed is not None
         assert signed.name == "signed.webp"
         assert framed is not None
-        assert framed.name == "portrait.webp"
+        assert framed.name == "framed.webp"
+        framed_replay = social_actions.activate(
+            session, 1, social_actions.Action("framed", who, None), lang
+        )
+        assert isinstance(framed_replay, social_actions.Replay)
+        assert framed_replay.art == framed
+        with Image.open(framed) as picture:
+            picture.verify()
         assert friendship.choose_title(session, 1, who)
     assert friendship.scene(session, 1, "../nani", 1, lang) is None
     assert friendship.scene(session, 1, "nani", 6, lang) is None
@@ -272,6 +287,12 @@ def test_companion_menus_and_bond_replay_after_close(session, social_run, lang):
     assert isinstance(replay, social_actions.Replay)
     assert replay == social_actions.activate(session, 1, interact, lang)
     assert "social.pet." not in replay.text
+    before_hide = companions.collection(session, 1).bonds
+    assert social_actions.activate(session, 1, social_actions.Action("hide", "on", None), lang)
+    assert display.active(session, 1) is None
+    assert companions.collection(session, 1).bonds == before_hide
+    assert social_actions.activate(session, 1, social_actions.Action("hide", "off", None), lang)
+    assert display.active(session, 1) is not None
     assert social_actions.activate(session, 1, social_actions.Action("equip", "off", None), lang)
     assert display.active(session, 1) is None
 
@@ -324,26 +345,30 @@ def test_real_objectives_and_mystery_gift_use_social_progress(session, social_ru
     assert inventory.owns(session, 1, item_id("trophy", "new_year_memorial"))
 
 
-def test_real_album_grant_events_unlock_objective_companions_and_trophies(session, social_run):
-    # The album branch supplies these ownership rows. Exercise its event contract with the real run.
-    for number in range(1, 37):
-        key = item_id("album_card", f"{number:02}")
-        session.add(
-            OwnedItem(player_id=1, item_id=key, source=ItemSource.ALBUM, season_id=social_run.id)
-        )
-        events.emit(
-            session,
-            EventType.ITEM_GAINED,
-            events.Involved(actor_id=1),
-            item_id=key,
-            source=ItemSource.ALBUM.value,
-            season_id=social_run.id,
-        )
-        assert ("animation_collector" in objectives.done_keys(session, social_run.id, 1)) == (
-            number >= 12
-        )
-        assert inventory.owns(session, 1, item_id("companion", "kotatsu")) == (number >= 18)
-        assert inventory.owns(session, 1, item_id("companion", "hoshi")) == (number == 36)
+def test_real_album_grants_unlock_objective_companions_and_trophies(
+    session, social_run, set_group_tz
+):
+    set_group_tz("Europe/Moscow")
+    story_store.register()
+    before_catch_up = datetime(2027, 1, 7, 21, tzinfo=UTC)
+    catch_up = before_catch_up + timedelta(days=1)
+    social_run.started_at = social_run.start_at = datetime(2026, 12, 25, 21, tzinfo=UTC)
+    social_run.end_at = datetime(2027, 1, 10, 21, tzinfo=UTC)
+    for _ in range(18):
+        game = _game(session, social_run, 1)
+        game.status = GameStatus.UNSOLVED
+        game.ended_at = before_catch_up
+        played = replace(_event(game, EventType.GAME_UNSOLVED), occurred_at=before_catch_up)
+        assert dispatch.on_event(session, played) is dispatch.DispatchResult.TRANSACTIONAL
+        assert dispatch.on_event(session, played) is dispatch.DispatchResult.DUPLICATE
+    before = story_store.owned_cards(session, social_run.id, 1)
+    assert 18 <= len(before) < 36
+    assert not inventory.owns(session, 1, item_id("companion", "hoshi"))
+    story_store.advance(session, social_run, catch_up)
+    owned = story_store.owned_cards(session, social_run.id, 1)
+    assert owned == frozenset(range(1, 37))
+    for pet in ("kotatsu", "hoshi"):
+        assert inventory.owns(session, 1, item_id("companion", pet))
     assert inventory.owns(session, 1, item_id("trophy", "animation_archive"))
     assert (
         next(
@@ -353,6 +378,13 @@ def test_real_album_grant_events_unlock_objective_companions_and_trophies(sessio
         ).progress
         == 12
     )
+    social_run.status = SeasonStatus.ENDED
+    assert story_store.archives(session) == (social_run,)
+    page = newyear_archive_views.Page("card", social_run.id, 1, 1)
+    for lang in ("EN", "RU"):
+        gallery = newyear_archive_views.album_view(page, owned, 1, lang)
+        assert gallery is not None
+        assert gallery.photo is not None
 
 
 def test_companion_art_preserves_puzzle_pixels_and_supports_accessories(tmp_path, monkeypatch):
@@ -372,5 +404,46 @@ def test_companion_art_preserves_puzzle_pixels_and_supports_accessories(tmp_path
     assert sample.width == 360
     assert sample.height > 202
     assert sample.crop((0, 0, 360, 202)).getextrema() == ((0, 0), (0, 0), (255, 255), (255, 255))
-    assert sample.getpixel((358, sample.height - 2)) == (255, 0, 0, 255)
+    assert sample.getpixel((354, 202 + (sample.height - 202) // 2)) == (255, 0, 0, 255)
     art._read.cache_clear()
+
+
+@pytest.mark.parametrize("pet", PETS)
+def test_production_companion_art_uses_fitted_accessory(pet):
+    directory = art.ART / "companions" / pet
+    for pose in art.Pose:
+        with Image.open(directory / f"{pose}.png") as sprite:
+            sprite.verify()
+    with (
+        Image.open(directory / "idle.png") as base,
+        Image.open(directory / "accessories" / "scarf.png") as scarf,
+    ):
+        dressed = Image.alpha_composite(base.convert("RGBA"), scarf.convert("RGBA"))
+    size = (112, 112)
+    bounds = dressed.getbbox()
+    assert bounds is not None
+    expected = ImageOps.contain(dressed.crop(bounds), size, Image.Resampling.LANCZOS)
+    actual = art.sprite(art.CompanionArt(pet, art.Pose.IDLE, "scarf"), size)
+    naked = art.sprite(art.CompanionArt(pet, art.Pose.IDLE), size)
+    assert actual is not None
+    assert naked is not None
+    assert actual.tobytes() == expected.tobytes()
+    assert actual.tobytes() != naked.tobytes()
+
+
+async def test_confused_companion_edits_existing_media_once(monkeypatch):
+    context = MagicMock(bot_data={})
+    message = MagicMock(spec=Message)
+    message.edit_media = AsyncMock()
+    message.caption = "Existing game caption"
+    message.caption_entities = ()
+    monkeypatch.setattr(companion_stage, "_render", lambda *_: b"existing stage with companion")
+    companion_stage.remember(context, message)
+    await companion_stage.confused(context, 1)
+    await companion_stage.confused(context, 1)
+    message.edit_media.assert_awaited_once()
+    edit = message.edit_media.await_args
+    assert edit is not None
+    assert edit.args[0].caption == message.caption
+    assert edit.kwargs["reply_markup"] == message.reply_markup
+    context.bot.send_photo.assert_not_called()

@@ -55,7 +55,7 @@ def _friend(who: str) -> tuple[Item, ...]:
     return (
         _item(Slot.PORTRAIT, f"friend_{who}_signed", name, f"friends/{who}/signed.webp"),
         _item(Slot.PORTRAIT, f"friend_{who}", name, f"friends/{who}/portrait.webp"),
-        _item(Slot.PORTRAIT, f"friend_{who}_framed", name, f"friends/{who}/portrait.webp"),
+        _item(Slot.PORTRAIT, f"friend_{who}_framed", name, f"friends/{who}/framed.webp"),
         _item(Slot.TITLE, f"friend_{who}", f"social.friend.{who}.title"),
     )
 
