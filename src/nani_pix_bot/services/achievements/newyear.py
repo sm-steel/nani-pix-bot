@@ -47,7 +47,7 @@ class Action:
     game_ordinal: int | None = None
 
 
-_AFTER_CLOSE = frozenset({"game", "gift_open", "gift_equip"})
+_AFTER_CLOSE = frozenset({"game", "gift_send", "gift_open", "gift_equip"})
 _ACTION = "achievement_action"
 _CORRECTION = "achievement_correction"
 

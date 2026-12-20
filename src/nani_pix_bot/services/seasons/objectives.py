@@ -19,6 +19,9 @@ from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.economy.wallet import LedgerEntry
 from nani_pix_bot.services.events import LoggedEvent, as_utc
+from nani_pix_bot.services.ny27_cabinet import award_progress
+from nani_pix_bot.services.ny27_gifts import RUN_ID as NEW_YEAR_RUN_ID
+from nani_pix_bot.services.ny27_trophies import TrophyProgress
 from nani_pix_bot.services.seasons import goals, season_history, season_pass
 
 
@@ -117,6 +120,11 @@ def check(session: Session, event: LoggedEvent) -> list[Objective]:
         _complete(session, found, objective)
     if reached:
         season_pass.sync(session, found.season, found.run, pid)
+        if found.run.run_id == NEW_YEAR_RUN_ID:
+            count = len(done_keys(session, found.season.id, pid))
+            award_progress(
+                session, found.season, pid, TrophyProgress(objectives=count), event.occurred_at
+            )
     return reached
 
 

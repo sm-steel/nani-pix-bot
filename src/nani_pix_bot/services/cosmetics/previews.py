@@ -238,7 +238,9 @@ def _text(resolved: ResolvedItem, lang: str, viewer: Viewer) -> str:
         return i18n.t("cosmetics.preview.title", lang, title=item.name(lang))
     if item.slot is CosmeticSlot.GUESS_REACTION:
         return i18n.t("cosmetics.preview.reaction", lang, reaction=item.look)
-    return f"{viewer.full_name} {item.look}"  # name flair, as flair.named shows it
+    if item.slot is CosmeticSlot.NAME_FLAIR:
+        return f"{viewer.full_name} {item.look}"
+    return item.name(lang)
 
 
 def render(resolved: ResolvedItem, lang: str, viewer: Viewer) -> Preview:

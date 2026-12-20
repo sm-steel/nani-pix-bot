@@ -15,7 +15,7 @@ from nani_pix_bot.models.enums import EventType, GameStatus, OutboxKind, SeasonS
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonResult, SeasonSchedule
 from nani_pix_bot.seasons import registry
-from nani_pix_bot.services import events, players
+from nani_pix_bot.services import events, ny27_reward_events, players
 from nani_pix_bot.services.achievements import engine, outbox
 from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.events import LoggedEvent, as_utc
@@ -137,6 +137,7 @@ def _finalize(session: Session, row: SeasonSchedule, now: datetime) -> Transitio
         engine.digest(session, None, independent=True) if row.run_id == RUN_ID else nullcontext()
     )
     with batch:
+        ny27_reward_events.on_close(session, row, {p.player_id: p.rank for p in standings}, now)
         _announce_end(session, row, standings)
         _convert_coins(session, row)
     return _move(row, SeasonStatus.ENDED)

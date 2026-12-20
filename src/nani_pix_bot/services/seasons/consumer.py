@@ -4,7 +4,7 @@ from loguru import logger
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.enums import XpSource
-from nani_pix_bot.services import players
+from nani_pix_bot.services import ny27_reward_events, players
 from nani_pix_bot.services.events import LoggedEvent
 from nani_pix_bot.services.seasons import (
     bones,
@@ -19,6 +19,7 @@ from nani_pix_bot.services.seasons import (
 
 
 def on_event(session: Session, event: LoggedEvent, *, transactional: bool = False) -> None:
+    ny27_reward_events.on_inventory_event(session, event)
     # XP and coins first: a closing season's last game still pays into it.
     found = xp.tagged(session, event, for_update=transactional)
     if found is not None:

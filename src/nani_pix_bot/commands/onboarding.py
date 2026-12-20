@@ -6,7 +6,7 @@ from telegram import Message, Update, User
 from telegram.error import Forbidden
 from telegram.ext import ContextTypes
 
-from nani_pix_bot.commands import cosmetics
+from nani_pix_bot.commands import cosmetics, gifts, trophies
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
 from nani_pix_bot.commands.achievements.newyear_gallery import open_gallery
@@ -36,6 +36,11 @@ def _achievements_owner(args: list[str] | None) -> int | None:
 
 
 _STANDINGS_VIEWS = {(RULES_PAYLOAD,): open_rules, (RECENT_PAYLOAD,): open_recent}
+_REWARD_VIEWS = {
+    ("gifts",): gifts.open_menu,
+    ("trophies",): trophies.open_menu,
+    (GALLERY_PAYLOAD,): open_gallery,
+}
 
 
 async def _members_only(
@@ -48,17 +53,26 @@ async def _members_only(
     return refusal is None
 
 
+async def _open_reward_link(
+    message: Message, context: ContextTypes.DEFAULT_TYPE, user: User
+) -> bool:
+    view = _REWARD_VIEWS.get(tuple(context.args or ()))
+    if view is None:
+        return False
+    if await _members_only(message, context, user.id, "New Year rewards deep link"):
+        await view(message, context, user.id)
+    return True
+
+
 async def _open_deep_link(message: Message, context: ContextTypes.DEFAULT_TYPE, user: User) -> bool:
     """Opens what `/start <payload>` points at; False when it carried none."""
-    gallery = context.args == [GALLERY_PAYLOAD]
-    owner_id = user.id if gallery else _achievements_owner(context.args)
+    if await _open_reward_link(message, context, user):
+        return True
+    owner_id = _achievements_owner(context.args)
     if owner_id is not None:
         if await _members_only(message, context, user.id, "achievements deep link"):
-            if gallery:
-                await open_gallery(message, context, owner_id)
-            else:
-                logger.info("opened achievements via the /start deep link")
-                await open_browser(message, context, Browse(user.id, owner_id))
+            logger.info("opened achievements via the /start deep link")
+            await open_browser(message, context, Browse(user.id, owner_id))
         return True
     standings_view = _STANDINGS_VIEWS.get(tuple(context.args or ()))
     if standings_view is not None:
@@ -68,11 +82,11 @@ async def _open_deep_link(message: Message, context: ContextTypes.DEFAULT_TYPE, 
     if context.args == ["shop"]:
         logger.info("opened the shop via the /start deep link")
         await open_shop(message, context, user)
-        return True
-    if context.args == [cosmetics.DEEPLINK]:
+    elif context.args == [cosmetics.DEEPLINK]:
         await cosmetics.open_cosmetics(message, context, user.id)
-        return True
-    return False
+    else:
+        return False
+    return True
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
