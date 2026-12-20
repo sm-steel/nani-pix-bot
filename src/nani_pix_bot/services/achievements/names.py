@@ -5,6 +5,7 @@ from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import RunAchievement
 from nani_pix_bot.services import i18n
 from nani_pix_bot.services.achievements.definitions import Definition, Kind, threshold
+from nani_pix_bot.services.achievements.newyear_catalogue import BY_KEY
 
 _ROMAN = (
     (100, "C"),
@@ -42,7 +43,7 @@ def _run_own(defn: Definition) -> RunAchievement | None:
 def _run_name(defn: Definition, lang: str) -> str | None:
     """A run achievement's own name (EN fallback), its key if the run is gone,
     or None for a definition that isn't a run's."""
-    if defn.run_id is None:
+    if defn.run_id is None or defn.key in BY_KEY:
         return None
     own = _run_own(defn)
     return own.name(lang) if own is not None else defn.key
@@ -50,7 +51,7 @@ def _run_name(defn: Definition, lang: str) -> str | None:
 
 def _run_description(defn: Definition, lang: str) -> str | None:
     """Like _run_name, for the description."""
-    if defn.run_id is None:
+    if defn.run_id is None or defn.key in BY_KEY:
         return None
     own = _run_own(defn)
     return own.description(lang) if own is not None else defn.key

@@ -28,6 +28,7 @@ class Post:
     rich: str | None = None
     photo: bytes | None = None
     deep_links: tuple[tuple[str, str], ...] = ()
+    dm_payload: str | None = None
 
 
 class Where(TypedDict, total=False):
@@ -53,6 +54,8 @@ async def send_one(context: ContextTypes.DEFAULT_TYPE, post: Post, image: bytes 
     then the post's rich message (the season guide), if it has one."""
     if not post.text:
         return
+    link = dm_link(context, post.dm_payload) if post.dm_payload else None
+    text = f"{post.text}\n\n{link}" if link else post.text
     options: _Delivery = {**where(context, post)}
     links = [
         [InlineKeyboardButton(label, url=url)]
@@ -62,9 +65,9 @@ async def send_one(context: ContextTypes.DEFAULT_TYPE, post: Post, image: bytes 
     if links:
         options["reply_markup"] = InlineKeyboardMarkup(links)
     if image is None:
-        await context.bot.send_message(text=post.text, **options)
+        await context.bot.send_message(text=text, **options)
     else:
-        await context.bot.send_photo(photo=image, caption=post.text, **options)
+        await context.bot.send_photo(photo=image, caption=text, **options)
     if post.rich is not None:
         target = where(context, post)
         rich_target = RichTarget(target["chat_id"], target.get("message_thread_id"))

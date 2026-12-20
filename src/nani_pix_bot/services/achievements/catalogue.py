@@ -18,6 +18,7 @@ from nani_pix_bot.services.achievements.definitions import (
     SeasonHistory,
     climb,
 )
+from nani_pix_bot.services.achievements.newyear_catalogue import BY_KEY
 
 E = EventType
 B, S, G, P = Rarity.BRONZE, Rarity.SILVER, Rarity.GOLD, Rarity.PLATINUM
@@ -142,6 +143,7 @@ def _build_run_definitions(runs: Mapping[str, SeasonRun]) -> tuple[Definition, .
             a.progress,
             hidden=a.hidden,
             run_id=run.run_id,
+            pays_currency=a.pays_currency,
         )
         for run in runs.values()
         for a in run.achievements
@@ -176,6 +178,8 @@ def definitions() -> tuple[Definition, ...]:
 
 def get(key: str) -> Definition:
     """Raises KeyError for a key no definition has (e.g. one since removed)."""
+    if slot := BY_KEY.get(key):
+        return slot.definition
     found = next((d for d in definitions() if d.key == key), None)
     if found is None:
         raise KeyError(key)

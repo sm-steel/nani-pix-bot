@@ -22,7 +22,13 @@ from telegram.error import Forbidden, TelegramError
 from telegram.ext import ContextTypes, JobQueue
 
 from nani_pix_bot.db import session_scope
-from nani_pix_bot.jobs import goal_posts, hex_posts, season_posts, story_posts
+from nani_pix_bot.jobs import (
+    goal_posts,
+    hex_posts,
+    newyear_achievement_posts,
+    season_posts,
+    story_posts,
+)
 from nani_pix_bot.jobs.avatars import fetch_avatar
 from nani_pix_bot.jobs.post import Post, send_one, where
 from nani_pix_bot.jobs.timers._shared import job_log_scope
@@ -134,6 +140,7 @@ def _social_post(session: Session, row: AnnouncementOutbox, lang: str) -> Post:
 
 RENDERERS: dict[OutboxKind, Callable[[Session, AnnouncementOutbox, str], Post | None]] = {
     OutboxKind.UNLOCK: _unlock_post,
+    OutboxKind.NY27_UNLOCKS: newyear_achievement_posts.render,
     OutboxKind.PERIOD_SUMMARY: _period_post,
     OutboxKind.SOCIAL_SUMMARY: _social_post,
     OutboxKind.MARATHON_STORY: story_posts.render,
@@ -173,10 +180,14 @@ def _collect(session_factory: sessionmaker[Session]) -> list[Post]:
             return []
         lang = settings.get_language(session)
         posts = []
+        collected: set[int] = set()
         for row in outbox.pending(session, OUTBOX_BATCH):
+            if row.id in collected:
+                continue
             post = _render(session, row, lang)
             if post is not None:
                 posts.append(post)
+                collected.update(post.row_ids)
         return posts
 
 

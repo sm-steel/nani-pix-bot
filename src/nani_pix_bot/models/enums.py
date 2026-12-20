@@ -472,6 +472,7 @@ class OutboxKind(enum.StrEnum):
     """What an announcement_outbox row will post. Stored as a plain string."""
 
     UNLOCK = "unlock"
+    NY27_UNLOCKS = "ny27_unlocks"
     PERIOD_SUMMARY = "period_summary"
     SEASON_TEASER = "season_teaser"
     SEASON_START = "season_start"

@@ -1,6 +1,7 @@
 """Transactional game event handlers for runs with feature content."""
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -12,6 +13,7 @@ from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGameCompletion
 from nani_pix_bot.seasons import registry
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.events import LoggedEvent, transactional_delivery
 from nani_pix_bot.services.seasons import participation, progress
 
@@ -104,7 +106,14 @@ def _claim_signal(session: Session, season_id: int, game_id: int, event: LoggedE
 
 
 def _deliver(session: Session, payload: SeasonEvent) -> None:
-    with transactional_delivery(session):
+    from nani_pix_bot.services.achievements.engine import digest
+
+    batch = (
+        digest(session, payload.game.id)
+        if payload.completion and payload.season.run_id == RUN_ID
+        else nullcontext()
+    )
+    with transactional_delivery(session), batch:
         for handler in _handlers.get(payload.season.run_id, ()):
             handler(session, payload)
 

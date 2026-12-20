@@ -53,12 +53,18 @@ def save_progress(
     session: Session, player_id: int, kind: str, key: str, data: dict[str, Any]
 ) -> PlayerProgress:
     """Replace one feature value in the caller's transaction."""
+    from nani_pix_bot.services.achievements import newyear_rooms
+
+    season = newyear_rooms.earning_season(session, player_id, (kind, key), data)
     row = lock_progress(session, player_id, kind, key)
+    previous = row.data if row is not None else {}
     if row is None:
         row = PlayerProgress(player_id=player_id, kind=kind, key=key)
         session.add(row)
     row.data = deepcopy(data)
     session.flush()
+    if season is not None:
+        newyear_rooms.on_saved(session, season, row, previous)
     return row
 
 

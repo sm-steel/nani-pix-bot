@@ -3,6 +3,7 @@ at start_at, active → closing at end_at, closing → ended once none of its
 tagged games is still running. `advance` does every step that's due in one
 pass, which is also the catch-up after downtime."""
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -15,7 +16,8 @@ from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season import SeasonResult, SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.services import events, ny27_reward_events, players
-from nani_pix_bot.services.achievements import outbox
+from nani_pix_bot.services.achievements import engine, outbox
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.events import LoggedEvent, as_utc
 from nani_pix_bot.services.seasons import (
     conversion,
@@ -134,15 +136,19 @@ def _finalize(session: Session, row: SeasonSchedule, now: datetime) -> Transitio
     row.ended_at = now
     hexes.cancel_open(session, row.id, now)
     session.flush()
-    ny27_reward_events.on_close(session, row, {p.player_id: p.rank for p in standings}, now)
     _log_frozen(session, row, standings)
     # A season ending mid-parade closes it before its own end post.
     event_day.enqueue_due(session, row, now, finalizing=True)
     # Queued before SEASON_ENDED so the end post leads its podium/Veteran
     # unlocks; it reads the conversion back from the ledger when it's posted.
     outbox.enqueue_season(session, OutboxKind.SEASON_END, row.id)
-    _announce_end(session, row, standings)
-    _convert_coins(session, row)
+    batch = (
+        engine.digest(session, None, independent=True) if row.run_id == RUN_ID else nullcontext()
+    )
+    with batch:
+        ny27_reward_events.on_close(session, row, {p.player_id: p.rank for p in standings}, now)
+        _announce_end(session, row, standings)
+        _convert_coins(session, row)
     finale.freeze_archive(session, row, now)
     return _move(row, SeasonStatus.ENDED)
 

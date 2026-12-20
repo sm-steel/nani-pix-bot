@@ -22,6 +22,7 @@ from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import SeasonRun
 from nani_pix_bot.seasons.mechanics import OmikujiKind, OmikujiOutcome
 from nani_pix_bot.services import events
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.cosmetics import consumables
 from nani_pix_bot.services.cosmetics.looks import SEASON_ART_DIR
 from nani_pix_bot.services.economy import wallet
@@ -152,6 +153,8 @@ def draw(session: Session, player: Player, now: datetime, rng: random.Random = _
         "hex_kind": None if prank is None else prank.kind,
         "spared": spared,
     }
+    if run.run_id == RUN_ID:
+        fields["local_date"] = day.isoformat()
     events.emit(
         session,
         EventType.OMIKUJI_DRAWN,

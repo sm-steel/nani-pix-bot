@@ -290,6 +290,7 @@ class RunAchievement:
     hidden: bool = False
     tiers: tuple[int, ...] = (1,)
     rarities: tuple[Rarity, ...] | None = None
+    pays_currency: bool = True
 
     @property
     def tier_rarities(self) -> tuple[Rarity, ...]:

@@ -203,7 +203,9 @@ def emit(session: Session, event_type: EventType, involved: Involved, **data: An
 def _dispatch_transactional(session: Session, event: LoggedEvent) -> None:
     """Keep feature state, achievements, payouts and lifecycle in one transaction."""
     from nani_pix_bot.services import achievements
+    from nani_pix_bot.services.achievements.engine import game_digest
     from nani_pix_bot.services.seasons import consumer
 
-    achievements.on_event(session, event)
-    consumer.on_event(session, event, transactional=True)
+    with game_digest(session, event):
+        achievements.on_event(session, event)
+        consumer.on_event(session, event, transactional=True)

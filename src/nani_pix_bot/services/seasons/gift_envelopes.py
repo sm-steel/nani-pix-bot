@@ -1,6 +1,7 @@
 """Ownership and transactional transitions for repeatable gift envelopes."""
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -10,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGift
+from nani_pix_bot.services.achievements import engine, newyear, newyear_actions
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.seasons.progress import lock_season
 
 __all__ = ["GiftSource", "issue", "open_envelope", "send"]
@@ -67,12 +70,17 @@ def send(session: Session, gift_id: int, sender_id: int, recipient_id: int) -> S
     locked = _lock_gift(session, gift_id)
     if locked is None:
         return None
-    _, gift = locked
+    season, gift = locked
     if gift.sender_id != sender_id or recipient_id == sender_id:
         return None
     if gift.recipient_id is None:
         gift.recipient_id = recipient_id
         session.flush()
+        if season.run_id == RUN_ID:
+            action = newyear.Action(season.id, "gift_send", gift.id)
+            newyear.record_action(
+                session, action, newyear_actions.gift_sent(sender_id, recipient_id, gift.id)
+            )
     return gift
 
 
@@ -90,10 +98,25 @@ def open_envelope(
     if gift.recipient_id != recipient_id:
         return None
     if gift.opened_at is None:
+        _open(session, season, gift, award)
+    return gift
+
+
+def _open(
+    session: Session,
+    season: SeasonSchedule,
+    gift: SeasonGift,
+    award: Callable[[Session, SeasonSchedule, SeasonGift], dict[str, Any]],
+) -> None:
+    with engine.digest(session, None) if season.run_id == RUN_ID else nullcontext():
         outcome = award(session, season, gift)
         gift.outcome = outcome
         item_id = outcome.get("item_id")
         gift.item_id = item_id if isinstance(item_id, str) else None
         gift.opened_at = datetime.now(UTC)
         session.flush()
-    return gift
+        if season.run_id == RUN_ID and gift.recipient_id is not None:
+            action = newyear.Action(season.id, "gift_open", gift.id)
+            newyear.record_action(
+                session, action, {gift.recipient_id: newyear_actions.gift_opened()}
+            )
