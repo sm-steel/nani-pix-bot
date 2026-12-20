@@ -115,7 +115,8 @@ def _draw_pet(canvas: Image.Image, pet: PetArt, anchor: Rect, load: AssetLoader)
     if pet.accessory_key is not None and (accessory := load(pet.accessory_key)) is not None:
         layer = accessory.convert("RGBA").resize(art.size, Image.Resampling.LANCZOS)
         art.alpha_composite(layer)
-    _contained(canvas, art, anchor, bottom=True)
+    if (bounds := art.getbbox()) is not None:
+        _contained(canvas, art.crop(bounds), anchor, bottom=True)
 
 
 def _png(canvas: Image.Image) -> bytes:

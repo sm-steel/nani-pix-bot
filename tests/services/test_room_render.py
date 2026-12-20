@@ -3,7 +3,12 @@ from io import BytesIO
 import pytest
 from PIL import Image, ImageChops, ImageColor
 
-from nani_pix_bot.services.rooms.catalogue import FURNITURE, TRUE_ENDING_PHOTO, Slot
+from nani_pix_bot.services.rooms.catalogue import (
+    FURNITURE,
+    TRUE_ENDING_ART,
+    TRUE_ENDING_PHOTO,
+    Slot,
+)
 from nani_pix_bot.services.rooms.layout import DEFAULT_LAYOUT
 from nani_pix_bot.services.rooms.render import (
     ANCHORS,
@@ -65,7 +70,7 @@ def test_every_furnishing_path_works_with_registered_layers():
 def test_fully_decorated_room_places_historic_art_and_frames_true_ending():
     displays = {
         Slot.POSTER_1: ("old/album_card.01", "seasons/old/album/01.webp", "red"),
-        Slot.POSTER_2: (TRUE_ENDING_PHOTO, "clubroom/150.webp", "blue"),
+        Slot.POSTER_2: (TRUE_ENDING_PHOTO, TRUE_ENDING_ART, "blue"),
         Slot.PORTRAIT: ("old/portrait.signed", "seasons/old/friends/signed.webp", "green"),
         Slot.TROPHY_1: ("old/trophy.first", "seasons/old/trophies/first.png", "purple"),
         Slot.TROPHY_2: ("old/trophy.second", "seasons/old/trophies/second.png", "orange"),

@@ -145,7 +145,7 @@ def test_real_late_completion_triggers_photo_and_freezes_archive(integrated):
     archived = club.view(session, NOW)
     assert archived.stage == archived.completed == 150
     assert [pet.player_id for pet in archived.page(0)] == [3, 8]
-    assert archived.page(0)[0].accessory_key == "companions/accessories/bell.png"
+    assert archived.page(0)[0].accessory_key == "companions/mochi/accessories/bell.png"
     assert archived.caption("RU") != archived.caption("EN")
     progress.save_progress(session, 3, "equipment", "companion", {"hidden": True})
     assert club.view(session, NOW + timedelta(days=1)) == archived

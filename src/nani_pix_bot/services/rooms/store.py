@@ -11,12 +11,19 @@ from sqlalchemy.orm import Session
 from nani_pix_bot.models.enums import ItemSource, SeasonStatus
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
+from nani_pix_bot.services import i18n, ny27_cabinet
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.ny27_social import art, display
 from nani_pix_bot.services.ny27_social.state import item_id as social_item_id
 from nani_pix_bot.services.rooms.catalogue import FURNITURE, RUN_ID, Slot
 from nani_pix_bot.services.rooms.clubroom import ParticipantPet
-from nani_pix_bot.services.rooms.layout import STARTER_ITEMS, EditError, Room, validate_save
+from nani_pix_bot.services.rooms.layout import (
+    DEFAULT_LAYOUT,
+    STARTER_ITEMS,
+    EditError,
+    Room,
+    validate_save,
+)
 from nani_pix_bot.services.rooms.render import PetArt
 
 ROOM_KIND = "room"
@@ -138,9 +145,10 @@ def grant_room_item(
     return True
 
 
-def _room(owner: int, row: ProgressRow | None) -> Room:
+def _room(session: Session, owner: int, row: ProgressRow | None) -> Room:
     if row is None:
-        return Room.initial(owner)
+        cabinet = ny27_cabinet.legacy_room_slots(session, owner)
+        return Room(owner, 0, DEFAULT_LAYOUT | cabinet) if cabinet else Room.initial(owner)
     data = row.data
     placements = {Slot(key): item for key, item in data["placements"].items()}
     return Room(owner, data["revision"], placements)
@@ -151,10 +159,21 @@ def _starter_items(row: ProgressRow | None) -> frozenset[str]:
 
 
 def _owned(session: Session, owner: int, lang: str) -> dict[str, DisplayItem]:
-    return {
+    registered = {
         item.item_id: display
         for item in inventory.owned(session, owner)
         if (display := _display_item(item, lang)) is not None
+    }
+    return {
+        **{
+            f"{trophy.run_id}/trophy.{trophy.key}": DisplayItem(
+                Slot.TROPHY_1,
+                i18n.t(f"trophies.name.{trophy.key}", lang),
+                _asset(trophy.run_id, f"trophies/{trophy.key}.png"),
+            )
+            for trophy in ny27_cabinet.cabinet(session, owner)
+        },
+        **registered,
     }
 
 
@@ -183,7 +202,7 @@ class RoomStore:
         """Open a room. Only its owner initializes layout and starter ownership."""
         read = self.progress.lock_progress if initialize else self.progress.get_progress
         row = read(session, owner_id, ROOM_KIND, LAYOUT_KEY)
-        room = _room(owner_id, row)
+        room = _room(session, owner_id, row)
         if initialize and (starters := _starter_items(row)) != STARTER_ITEMS:
             added = {
                 item_id
@@ -205,7 +224,7 @@ class RoomStore:
         if season is not None and season.status == SeasonStatus.ACTIVE:
             season = self.progress.lock_season(session, season.id)
         row = self.progress.lock_progress(session, expected.owner_id, ROOM_KIND, LAYOUT_KEY)
-        current = _room(expected.owner_id, row)
+        current = _room(session, expected.owner_id, row)
         bindings = {
             key: value.slot for key, value in _owned(session, current.owner_id, "en").items()
         }

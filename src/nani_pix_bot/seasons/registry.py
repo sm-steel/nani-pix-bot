@@ -5,20 +5,11 @@ import pkgutil
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
-from importlib.util import find_spec
 from types import MappingProxyType
 
-from nani_pix_bot.models.enums import CosmeticSlot
 from nani_pix_bot.seasons.definition import MAX_RUN_ID_LENGTH, Item, SeasonRun, run_problems
 
 RUNS_PACKAGE = "nani_pix_bot.seasons.runs"
-_NEW_YEAR_ITEM_PROVIDERS = (
-    ("nani_pix_bot.services.seasons.ending_album", "ALBUM_ITEMS"),
-    ("nani_pix_bot.seasons.newyear_visuals", "ITEMS"),
-    ("nani_pix_bot.seasons.ny27_social_items", "social_items"),
-    ("nani_pix_bot.services.ny27_gifts", "gift_items"),
-    ("nani_pix_bot.services.ny27_trophies", "trophy_items"),
-)
 
 
 class RunModuleError(RuntimeError):
@@ -64,18 +55,6 @@ class ResolvedItem:
     item: Item
 
 
-def _new_year_items() -> tuple[Item, ...]:
-    items = []
-    for module_name, provider in _NEW_YEAR_ITEM_PROVIDERS:
-        if find_spec(module_name) is not None:
-            catalog = getattr(importlib.import_module(module_name), provider)
-            items.extend(catalog() if callable(catalog) else catalog)
-    if find_spec("nani_pix_bot.services.rooms") is not None:
-        rooms = importlib.import_module("nani_pix_bot.services.rooms.catalogue")
-        items.extend(rooms.inventory_items(CosmeticSlot("room_furniture")))
-    return tuple(items)
-
-
 @cache
 def all_items() -> Mapping[str, ResolvedItem]:
     found = {}
@@ -83,10 +62,6 @@ def all_items() -> Mapping[str, ResolvedItem]:
         for item in run.items:
             item_id = f"{run.run_id}/{item.key}"
             found[item_id] = ResolvedItem(item_id, run, item)
-        if run.run_id == "newyear_1":
-            for item in _new_year_items():
-                item_id = f"{run.run_id}/{item.key}"
-                found.setdefault(item_id, ResolvedItem(item_id, run, item))
     return MappingProxyType(found)
 
 

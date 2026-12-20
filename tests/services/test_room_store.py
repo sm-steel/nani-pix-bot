@@ -185,7 +185,7 @@ def test_late_tagged_game_and_frozen_companion_equipment(core):
     scene = club.view(session, NOW)
     assert scene.stage == 150
     assert [pet.player_id for pet in scene.pets] == [3, 8]
-    assert scene.pets[0].accessory_key == "companions/accessories/bell.png"
+    assert scene.pets[0].accessory_key == "companions/mochi/accessories/bell.png"
     club.finalize(session, schedule, NOW)
     schedule.status = SeasonStatus.ENDED
     progress.save_progress(session, 3, "equipment", "companion", {})

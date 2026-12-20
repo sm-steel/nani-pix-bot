@@ -57,7 +57,7 @@ def _validate(layout: Mapping[Slot, str], owned: Mapping[str, Slot]) -> None:
         if slot not in _EDITABLE_SLOTS:
             raise EditError("slot")
         _validate_item(slot, item_id, owned)
-    if len(set(layout.values())) != len(layout):
+    if Slot.POSTER_1 in layout and layout[Slot.POSTER_1] == layout.get(Slot.POSTER_2):
         raise EditError("duplicate")
 
 
