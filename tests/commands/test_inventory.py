@@ -62,11 +62,11 @@ def _make_update(*, chat_type: str, thread_id: int | None = 7) -> MagicMock:
 
 def _make_context(session_factory) -> MagicMock:
     context = MagicMock()
-    context.bot.username = "test_nani_pix_bot"
     context.bot_data = {
         "session_factory": session_factory,
         "group_chat_id": 555,
         "game_topic_id": 7,
+        "bot_username": "test_nani_pix_bot",
     }
     return context
 

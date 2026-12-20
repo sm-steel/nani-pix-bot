@@ -20,6 +20,7 @@ from telegram.constants import ChatType
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
+from nani_pix_bot.commands.achievements.common import outsider_refusal
 from nani_pix_bot.commands.helpers import paging, someone_else
 from nani_pix_bot.commands.profile import card, edit
 from nani_pix_bot.commands.profile.data import (
@@ -30,6 +31,7 @@ from nani_pix_bot.commands.profile.data import (
     list_data,
     parse,
 )
+from nani_pix_bot.commands.season_links import PROFILE_DESTINATIONS, Navigation
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.models.enums import ShowcaseKind
 from nani_pix_bot.services import i18n, players, settings
@@ -56,7 +58,12 @@ class Viewing:
         return self.private and self.owner == self.target
 
 
-def card_keyboard(order: list[int], viewing: Viewing, lang: str) -> InlineKeyboardMarkup:
+def card_keyboard(
+    order: list[int],
+    viewing: Viewing,
+    lang: str,
+    context: ContextTypes.DEFAULT_TYPE | None = None,
+) -> InlineKeyboardMarkup:
     """◀ ▶, 👥 Players, 🔍 Someone else on your own card and, on an editable
     card, ✏️."""
     owner, target = viewing.owner, viewing.target
@@ -85,6 +92,10 @@ def card_keyboard(order: list[int], viewing: Viewing, lang: str) -> InlineKeyboa
             i18n.t("profile.edit", lang), callback_data=edit_data(owner, ShowcaseKind.STAMP, 0)
         )
         rows.append([edit_button])
+    if context is not None:
+        destinations = PROFILE_DESTINATIONS if owner == target else ("room",)
+        navigation = Navigation(owner, viewing.private, room_owner_id=target)
+        rows.extend(navigation.rows(context, destinations, lang))
     return InlineKeyboardMarkup(rows)
 
 
@@ -136,7 +147,7 @@ async def _show_card(
             return
         view, headline = card.load(session, target, lang)
         private = query.message is not None and query.message.chat.type == ChatType.PRIVATE
-        keyboard = card_keyboard(order, Viewing(owner, target, private), lang)
+        keyboard = card_keyboard(order, Viewing(owner, target, private), lang, context)
     png, caption = await card.photo(context, view, headline, lang)
     try:
         await query.edit_message_media(
@@ -196,5 +207,10 @@ async def profile_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         logger.warning("refused a tap on {owner}'s /profile card", owner=owner_name, owner_id=owner)
         await query.answer(i18n.t("profile.not_yours", lang), show_alert=True)
         return
+    if query.message is not None and query.message.chat.type == ChatType.PRIVATE:
+        refusal = await outsider_refusal(context, owner, "/profile button")
+        if refusal is not None:
+            await query.answer(refusal, show_alert=True)
+            return
     handlers = {"o": _show_card, "l": _show_list, "e": edit.editor_tap, "t": edit.toggle_tap}
     await handlers[action](query, context, fields, lang)

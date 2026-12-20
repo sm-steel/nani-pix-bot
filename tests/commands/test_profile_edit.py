@@ -1,10 +1,11 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from telegram import Update
-from telegram.constants import ChatType
+from telegram.constants import ChatMemberStatus, ChatType
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.achievements.common import MAX_ID
@@ -81,7 +82,10 @@ async def _tap(session_factory, query: MagicMock) -> None:
     update = MagicMock()
     update.callback_query = query
     context = MagicMock()
-    context.bot_data = {"session_factory": session_factory}
+    context.bot.get_chat_member = AsyncMock(
+        return_value=SimpleNamespace(status=ChatMemberStatus.MEMBER)
+    )
+    context.bot_data = {"session_factory": session_factory, "group_chat_id": -100}
     await browse.profile_callback(cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context))
 
 

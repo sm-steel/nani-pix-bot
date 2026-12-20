@@ -10,6 +10,8 @@ from nani_pix_bot.commands import cosmetics
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
+from nani_pix_bot.commands.season_feature_links import open_feature_link
+from nani_pix_bot.commands.season_navigation import open_start
 from nani_pix_bot.commands.shop import open_shop
 from nani_pix_bot.commands.standings_dm import (
     RECENT_PAYLOAD,
@@ -74,7 +76,11 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     user = update.effective_user
     if not is_private_chat(update) or message is None or user is None:
         return
-    if await _open_deep_link(message, context, user):
+    if (
+        await open_start(update, context)
+        or await open_feature_link(update, context)
+        or await _open_deep_link(message, context, user)
+    ):
         return
 
     session_factory = context.bot_data["session_factory"]

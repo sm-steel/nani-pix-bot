@@ -1744,6 +1744,8 @@ it back on.
 
 ## Game flow, topics, and commands
 
+- [New Year navigation integration](docs/newyear-navigation.md) covers the season command entry points and locale checks.
+
 Full rules live in `MECHANICS.md`; this section is the interaction-model
 summary.
 

@@ -136,6 +136,15 @@ def test_build_application_registers_every_command() -> None:
         "status",
         "title",
         "cosmetics",
+        "marathon",
+        "album",
+        "companions",
+        "room",
+        "clubroom",
+        "friends",
+        "trophies",
+        "gifts",
+        "wrapped",
     }
 
 
