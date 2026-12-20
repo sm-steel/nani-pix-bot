@@ -90,7 +90,8 @@ def freeze_postcards(session: Session, season: SeasonSchedule) -> None:
     created = 0
     for owner, played, hosted, won in rows:
         details = _selection(session, owner, season)
-        details.update(played=played, hosted=hosted, won=won)
+        # MariaDB returns Decimal for SUM over integer expressions.
+        details.update(played=int(played), hosted=int(hosted), won=int(won))
         created += progress.snapshot(session, season.id, _KIND, str(owner), details)
     logger.info("froze {count} private finale postcards", count=created, season_id=season.id)
 
