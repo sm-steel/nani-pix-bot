@@ -113,7 +113,7 @@ def _season_post(
             (row.id,),
             "\n".join(_season_lines(session, kind, season, run, lang)),
             banner,
-            background=season_background(season.run_id),
+            background=season_background(season.run_id, announcement=kind),
             rich=_guide(kind, run, lang),
         )
 
