@@ -19,9 +19,12 @@ from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonBalance, SeasonResult, SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
+from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.content import RunContent
+from nani_pix_bot.seasons.runs.newyear_1 import RUN as NEWYEAR_RUN
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.game import state
+from nani_pix_bot.services.seasons import finale, lifecycle
 from tests.seasons_fixtures import NOW
 
 _PREVIOUS = "f2c7a9d4e1b8"
@@ -114,10 +117,52 @@ def test_migration_and_concurrent_completion_on_mariadb(mariadb, fake_runs):
 
     assert sorted(_concurrent(engine, grant, (1, 2))) == [False, True]
     _check_completion_constraints(engine, season_id)
+    fake_runs[NEWYEAR_RUN.run_id] = NEWYEAR_RUN
+    registry.all_items.cache_clear()
+    _check_newyear_closing(engine)
     command.downgrade(cfg, _PREVIOUS)
     assert "season_game_completions" not in inspect(engine).get_table_names()
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT starter_id FROM games WHERE id = 9")) == 9
+
+
+def _check_newyear_closing(engine):
+    host_id, winner_id = 21, 22
+    with Session(engine) as session, session.begin():
+        season = SeasonSchedule(
+            run_id=NEWYEAR_RUN.run_id,
+            start_at=NOW,
+            end_at=NOW,
+            status=SeasonStatus.CLOSING,
+            created_by=host_id,
+        )
+        session.add_all(
+            [season, Player(telegram_user_id=host_id), Player(telegram_user_id=winner_id)]
+        )
+        session.flush()
+        season_id = season.id
+        game = Game(
+            starter_id=host_id,
+            season_id=season_id,
+            status=GameStatus.ACTIVE,
+            current_stage=PixelStage.STAGE_1,
+            title_english="Clannad",
+        )
+        session.add(game)
+        session.flush()
+        assert lifecycle.advance(session, NOW) == []
+        state.record_guess(session, game, guesser_id=winner_id, guess_text="Clannad")
+
+    with Session(engine) as session:
+        archived = finale.archived_season(session)
+        assert archived is not None
+        assert archived.id == season_id
+        for owner, expected in ((host_id, (1, 1, 0)), (winner_id, (1, 0, 1))):
+            snapshot = finale.snapshot_for_player(session, season_id, owner)
+            assert snapshot is not None
+            counts = tuple(snapshot[key] for key in ("played", "hosted", "won"))
+            assert counts == expected
+            assert all(type(count) is int for count in counts)
 
 
 def _concurrent(engine, operation, keys):

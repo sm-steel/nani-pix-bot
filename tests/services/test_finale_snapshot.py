@@ -92,5 +92,7 @@ def test_finale_waits_for_late_group_game_and_freezes_one_card_per_participant(s
     assert lifecycle.advance(session, closed_at) == []
     assert finale.snapshot_for_player(session, 1, 7) == postcard
     assert postcard["name"] == "Before"
-    cards = select(SeasonSnapshot.key).where(SeasonSnapshot.kind == "finale_postcard")
-    assert set(session.scalars(cards)) == {"7", "8"}
+    keys = select(SeasonSnapshot.key).where(
+        SeasonSnapshot.season_id == season.id, SeasonSnapshot.kind == "finale_postcard"
+    )
+    assert set(session.scalars(keys)) == {"7", "8"}
