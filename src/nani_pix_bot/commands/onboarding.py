@@ -6,7 +6,7 @@ from telegram import Message, Update, User
 from telegram.error import Forbidden
 from telegram.ext import ContextTypes
 
-from nani_pix_bot.commands import cosmetics, gifts, social, trophies
+from nani_pix_bot.commands import cosmetics, gifts, newyear_archive_links, social, trophies
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
@@ -87,7 +87,9 @@ async def _open_collection(
     elif payload in social.DESTINATIONS:
         await social.open_menu(message, context, user.id, payload)
     else:
-        return await _open_reward_link(message, context, user)
+        return await _open_reward_link(
+            message, context, user
+        ) or await newyear_archive_links.open_deep_link(message, context, user.id)
     return True
 
 

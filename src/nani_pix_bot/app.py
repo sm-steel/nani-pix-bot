@@ -43,6 +43,7 @@ from nani_pix_bot.commands import (
     language,
     leaderboard,
     mal_link,
+    newyear_archive,
     omikuji,
     onboarding,
     partialmatch,
@@ -90,10 +91,11 @@ from nani_pix_bot.jobs.seasons import schedule_season_job
 from nani_pix_bot.jobs.timers import rearm_pending_timeouts
 from nani_pix_bot.logging_config import setup_logging
 from nani_pix_bot.models.enums import Provider
+from nani_pix_bot.seasons import registry
 from nani_pix_bot.services import ny27_reward_events, settings
 from nani_pix_bot.services.ny27_social import progress as social_progress
 from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as NEW_YEAR_RUN_ID
-from nani_pix_bot.services.seasons import dispatch
+from nani_pix_bot.services.seasons import dispatch, story_store
 from nani_pix_bot.services.version import installed_version
 
 # python-telegram-bot's ApplicationBuilder defaults this to 1 (general
@@ -203,6 +205,8 @@ def build_application(config: Config) -> Application:
 
     engine = db.get_engine(config.database_url)
     application.bot_data["session_factory"] = db.make_session_factory(engine)
+    if registry.get(NEW_YEAR_RUN_ID) is not None:
+        story_store.register()
     # Shared by anilist.py/shikimori.py — a plain HTTP client, nothing
     # service-specific about it (each module sends its own headers per
     # request). Both are reachable directly, no proxy needed.
@@ -449,6 +453,13 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))
     application.add_handler(CommandHandler("seasonshop", season_shop.season_shop_command))
+    application.add_handler(CommandHandler("marathon", newyear_archive.marathon_command))
+    application.add_handler(CommandHandler("album", newyear_archive.album_command))
+    application.add_handler(
+        CallbackQueryHandler(
+            newyear_archive.archive_callback, pattern=rf"^{newyear_archive.PREFIX}"
+        )
+    )
     application.add_handler(CommandHandler("tip", tip.tip_command))
     application.add_handler(CommandHandler("hex", hexes.hex_command))
     application.add_handler(CommandHandler("hexes", hexes.hexes_command))

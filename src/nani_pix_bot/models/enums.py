@@ -485,6 +485,7 @@ class OutboxKind(enum.StrEnum):
     GOAL_BOSS = "goal_boss"
     BONE_FOUND = "bone_found"
     SOCIAL_SUMMARY = "social_summary"
+    MARATHON_STORY = "marathon_story"
 
 
 class PeriodType(enum.StrEnum):
@@ -544,6 +545,7 @@ class CosmeticSlot(enum.StrEnum):
     DECOR = "decor"
     POSTCARD = "postcard"
     MASCOT_COSTUME = "mascot_costume"  # 🎭 Halloween: how Nani Pix looks on game pictures
+    ALBUM_CARD = "album_card"
     ROOM_FURNITURE = "room_furniture"
 
 

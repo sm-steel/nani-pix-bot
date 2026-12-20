@@ -17,7 +17,15 @@ from nani_pix_bot.seasons import registry
 from nani_pix_bot.services import events, ny27_reward_events, players
 from nani_pix_bot.services.achievements import outbox
 from nani_pix_bot.services.events import LoggedEvent, as_utc
-from nani_pix_bot.services.seasons import conversion, dispatch, event_day, hexes, schedule, xp
+from nani_pix_bot.services.seasons import (
+    conversion,
+    dispatch,
+    event_day,
+    hexes,
+    schedule,
+    story_store,
+    xp,
+)
 
 _RUNNING = (GameStatus.ACTIVE, GameStatus.VOTING)
 
@@ -150,6 +158,7 @@ def advance(session: Session, now: datetime) -> list[Transition]:
         done.append(_move(row, SeasonStatus.CLOSING))
     if row.status in (SeasonStatus.ACTIVE, SeasonStatus.CLOSING):
         event_day.enqueue_due(session, row, now)
+        story_store.advance(session, row, now)
     if row.status == SeasonStatus.CLOSING:
         running = _running_games(session, row)
         if running:
@@ -174,9 +183,12 @@ def next_boundary(session: Session, now: datetime | None = None) -> datetime | N
     if row.status == SeasonStatus.SCHEDULED:
         return as_utc(row.start_at)
     if row.status == SeasonStatus.ACTIVE:
-        edge = event_day.next_boundary(session, row, now or datetime.now(UTC))
-        end = as_utc(row.end_at)
-        return end if edge is None else min(end, edge)
+        current = now or datetime.now(UTC)
+        event_edge = event_day.next_boundary(session, row, current)
+        story_edge = story_store.next_boundary(session, row, current)
+        return min(
+            edge for edge in (as_utc(row.end_at), event_edge, story_edge) if edge is not None
+        )
     return None
 
 

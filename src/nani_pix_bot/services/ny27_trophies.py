@@ -65,7 +65,7 @@ TROPHY_KEYS = (
 )
 
 
-def trophy_items() -> tuple[Item, ...]:
+def trophy_items(excluding: frozenset[str] = frozenset()) -> tuple[Item, ...]:
     """Provide cabinet items other than the bond trophies registered by companions."""
     return tuple(
         Item(
@@ -76,7 +76,7 @@ def trophy_items() -> tuple[Item, ...]:
             frozenset({ItemSource.TROPHY}),
         )
         for key in TROPHY_KEYS
-        if key not in BOND_TROPHIES.values()
+        if key not in BOND_TROPHIES.values() and f"trophy.{key}" not in excluding
     )
 
 

@@ -22,7 +22,7 @@ from telegram.error import Forbidden, TelegramError
 from telegram.ext import ContextTypes, JobQueue
 
 from nani_pix_bot.db import session_scope
-from nani_pix_bot.jobs import goal_posts, hex_posts, season_posts
+from nani_pix_bot.jobs import goal_posts, hex_posts, season_posts, story_posts
 from nani_pix_bot.jobs.avatars import fetch_avatar
 from nani_pix_bot.jobs.post import Post, send_one, where
 from nani_pix_bot.jobs.timers._shared import job_log_scope
@@ -129,13 +129,14 @@ def _social_post(session: Session, row: AnnouncementOutbox, lang: str) -> Post:
     )
     visible = next((look for look in looks if look is not None), None)
     image = companion_art.gallery_art(visible) if visible is not None else None
-    return Post((row.id,), i18n.t("social.summary", lang, **counts), prepared_image=image)
+    return Post((row.id,), i18n.t("social.summary", lang, **counts), photo=image)
 
 
 RENDERERS: dict[OutboxKind, Callable[[Session, AnnouncementOutbox, str], Post | None]] = {
     OutboxKind.UNLOCK: _unlock_post,
     OutboxKind.PERIOD_SUMMARY: _period_post,
     OutboxKind.SOCIAL_SUMMARY: _social_post,
+    OutboxKind.MARATHON_STORY: story_posts.render,
     **season_posts.RENDERERS,
     **hex_posts.RENDERERS,
     **goal_posts.RENDERERS,
@@ -245,10 +246,8 @@ async def _faces(
 async def _image(
     context: ContextTypes.DEFAULT_TYPE, post: Post, cache: AvatarCache
 ) -> bytes | None:
-    if post.prepared_image is not None:
-        return post.prepared_image
     if post.card is None:
-        return None
+        return post.photo
     faces = await _faces(context, post, cache)
     try:
         return await asyncio.to_thread(_draw, post, faces)

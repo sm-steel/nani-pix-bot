@@ -39,6 +39,9 @@ _MANAGED_ELSEWHERE = {
     CosmeticSlot.PET_INTERACTION: "cosmetics.companion_hint",
     CosmeticSlot.TROPHY: "cosmetics.trophy_hint",
 }
+_BROWSE_SLOTS = tuple(
+    slot for slot in CosmeticSlot if slot not in {CosmeticSlot.ALBUM_CARD, CosmeticSlot.TROPHY}
+)
 
 View = tuple[str, InlineKeyboardMarkup | None]
 
@@ -73,18 +76,18 @@ def _menu_line(session: Session, player_id: int, slot: CosmeticSlot, lang: str) 
 def _menu(session: Session, player_id: int, lang: str) -> View:
     """Every slot with its owned count and what's equipped; a button per slot you own
     something in. Nothing owned → the empty text, no buttons."""
-    owned_slots = {r.item.slot for r in inventory.owned(session, player_id)}
+    owned_slots = {r.item.slot for r in inventory.owned(session, player_id)} & set(_BROWSE_SLOTS)
     if not owned_slots:
         return i18n.t("cosmetics.empty", lang), None
     slots = [
         slot
-        for slot in CosmeticSlot
+        for slot in _BROWSE_SLOTS
         if slot is _PICKED_IN_TITLE or slot not in _MANAGED_ELSEWHERE or slot in owned_slots
     ]
     lines = "\n".join(_menu_line(session, player_id, slot, lang) for slot in slots)
     rows = [
         _button(_slot_name(slot, lang), f"{PREFIX}s:{slot.value}")
-        for slot in CosmeticSlot
+        for slot in _BROWSE_SLOTS
         if slot in owned_slots
     ]
     return i18n.t("cosmetics.menu", lang, slots=lines), InlineKeyboardMarkup(rows)
@@ -171,10 +174,7 @@ def _owned_id(arg: str) -> int | None:
 
 
 def _slot(arg: str) -> CosmeticSlot | None:
-    try:
-        return CosmeticSlot(arg)
-    except ValueError:
-        return None
+    return next((slot for slot in _BROWSE_SLOTS if slot.value == arg), None)
 
 
 # --- taps ---
@@ -206,6 +206,8 @@ def _equip(session: Session, user_id: int, owned_id: int | None, lang: str) -> V
     if resolved is None:
         return None
     slot = resolved.item.slot
+    if slot not in _BROWSE_SLOTS:
+        return None
     if slot in _MANAGED_ELSEWHERE:
         logger.warning(
             "tapped Equip on an item managed elsewhere {item_id}", item_id=resolved.item_id
