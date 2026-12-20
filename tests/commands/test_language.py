@@ -8,6 +8,7 @@ from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands import language as language_module
 from nani_pix_bot.commands import season_navigation
+from nani_pix_bot.commands.season_entries import DESTINATIONS
 from nani_pix_bot.models.bot_settings import BotSettings
 from nani_pix_bot.services import i18n
 
@@ -101,6 +102,7 @@ async def test_language_callback_refreshes_the_command_menu(session_factory, lan
     context = _make_context(session_factory, admin=True)
     application = MagicMock(bot_data=context.bot_data)
     season_navigation.register(application)
+    assert set(application.bot_data["season_entries"]) == set(DESTINATIONS)
 
     await language_module.language_callback_handler(
         cast(Update, update), cast(ContextTypes.DEFAULT_TYPE, context)
@@ -114,6 +116,8 @@ async def test_language_callback_refreshes_the_command_menu(session_factory, lan
     assert len(calls) == 2
     for call in calls:
         commands = call.args[0]
-        for name in application.bot_data["season_entries"]:
+        for name in DESTINATIONS:
             descriptions = [item.description for item in commands if item.command == name]
-            assert descriptions == [i18n.t(f"commands.{name}", lang)]
+            key = f"commands.{name}"
+            assert descriptions == [i18n.t(key, lang)]
+            assert descriptions[0] != key

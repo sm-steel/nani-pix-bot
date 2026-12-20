@@ -20,7 +20,7 @@ _COSTUME_KEY = re.compile(rf"^[a-z][a-z_]{{0,{MAX_COSTUME_KEY - 1}}}$")
 # at 64 bytes) and in Player.title_key ("item:" + id, String(96)); the callback is
 # the tighter bound.
 MAX_TITLE_ID_BYTES = 56
-_LAYER_PATH = re.compile(r"[a-z_]+(?:/[a-z_]+)+\.(?:png|webp)")
+_LAYER_PATH = re.compile(r"[a-z0-9_]+(?:/[a-z0-9_]+)+\.(?:png|webp)")
 
 # Telegram's allowed reaction emoji (Bot API ReactionTypeEmoji).
 ALLOWED_REACTIONS = frozenset(
@@ -163,7 +163,7 @@ def _costume_problem(resolved: ResolvedItem) -> str | None:
 
 
 def layer_path(resolved: ResolvedItem) -> Path:
-    """Resolve the relative PNG key for a room or companion layer."""
+    """Resolve the relative PNG or WebP key for room and companion art."""
     look = resolved.item.look
     if not _LAYER_PATH.fullmatch(look):
         raise ValueError(f"invalid layer asset {look!r}")

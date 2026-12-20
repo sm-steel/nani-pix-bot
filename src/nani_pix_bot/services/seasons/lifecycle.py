@@ -19,6 +19,7 @@ from nani_pix_bot.services import events, ny27_reward_events, players
 from nani_pix_bot.services.achievements import engine, outbox
 from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.events import LoggedEvent, as_utc
+from nani_pix_bot.services.rooms.integration import finalize_clubroom
 from nani_pix_bot.services.seasons import (
     conversion,
     dispatch,
@@ -149,6 +150,7 @@ def _finalize(session: Session, row: SeasonSchedule, now: datetime) -> Transitio
         ny27_reward_events.on_close(session, row, {p.player_id: p.rank for p in standings}, now)
         _announce_end(session, row, standings)
         _convert_coins(session, row)
+    finalize_clubroom(session, row, now)
     finale.freeze_archive(session, row, now)
     return _move(row, SeasonStatus.ENDED)
 

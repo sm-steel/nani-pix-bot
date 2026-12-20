@@ -19,6 +19,7 @@ from nani_pix_bot.commands import (
 from nani_pix_bot.commands.helpers.bot_menu import refresh_command_menu
 from nani_pix_bot.commands.helpers.ids import MAX_ID
 from nani_pix_bot.commands.profile import browse, card
+from nani_pix_bot.commands.rooms import install as install_rooms
 from nani_pix_bot.commands.season_entries import DESTINATIONS, SeasonEntry
 from nani_pix_bot.models.enums import SeasonStatus
 from nani_pix_bot.models.player import Player
@@ -27,6 +28,7 @@ from nani_pix_bot.services import i18n, settings
 from nani_pix_bot.services.cards import StampEntry
 from nani_pix_bot.services.cosmetics.profile import Stamp
 from nani_pix_bot.services.ny27_social.art import CompanionArt, Pose
+from nani_pix_bot.services.rooms.integration import finalize_clubroom
 
 
 @pytest.fixture
@@ -36,6 +38,7 @@ def context(session_factory) -> CallbackContext:
     bot.set_my_commands = AsyncMock()
     app = MagicMock()
     app.bot = bot
+    app.user_data = {1: {}}
     app.bot_data = {
         "session_factory": session_factory,
         "group_chat_id": -100,
@@ -43,17 +46,19 @@ def context(session_factory) -> CallbackContext:
         "bot_username": "nani_example_bot",
         "season_entries": {name: SeasonEntry(AsyncMock()) for name in DESTINATIONS},
     }
-    return CallbackContext(app)
+    return CallbackContext(app, user_id=1)
 
 
 def _update(*, private: bool = True, data: str | None = None, viewer: int = 1) -> MagicMock:
     update = MagicMock(spec=Update)
     message = MagicMock(spec=Message)
+    message.message_id = 1
     message.reply_text = AsyncMock()
+    message.reply_photo = AsyncMock(return_value=message)
     message.message_thread_id = None if private else 7
     chat_type = ChatType.PRIVATE if private else ChatType.SUPERGROUP
     update.effective_chat = SimpleNamespace(type=chat_type, id=1 if private else -100)
-    user = SimpleNamespace(id=viewer, username=None)
+    user = SimpleNamespace(id=viewer, username=None, full_name="Player")
     update.effective_user = user
     update.effective_message = message
     update.message = message if data is None else None
@@ -355,3 +360,44 @@ async def test_profile_showcase_leaves_existing_stamps_intact(
     ]
     assert caption.splitlines()[-2:] == showcase
     assert all(caption.splitlines().count(line) == 1 for line in showcase)
+
+
+@pytest.mark.parametrize("lang", ["EN", "RU"])
+async def test_real_season_menus_open_after_close(context, session_factory, log_records, lang):
+    now = datetime.now(UTC)
+    with session_factory.begin() as session:
+        settings.set_language(session, lang)
+        session.add(Player(telegram_user_id=1))
+        season = SeasonSchedule(
+            run_id="newyear_1",
+            start_at=now - timedelta(days=12),
+            started_at=now - timedelta(days=12),
+            end_at=now - timedelta(days=1),
+            ended_at=now - timedelta(days=1),
+            status=SeasonStatus.ENDED,
+            created_by=1,
+        )
+        session.add(season)
+        session.flush()
+        finalize_clubroom(session, season, now)
+
+    application = MagicMock(bot_data=context.bot_data)
+    install_rooms(application)
+    season_navigation.register(application)
+    routes = [call.args[0] for call in application.add_handler.call_args_list]
+    assert set(application.bot_data["season_entries"]) == set(DESTINATIONS)
+    for name in DESTINATIONS:
+        dm = _update()
+        await _command(routes, name, dm, context)
+        message = dm.message
+        assert message.reply_photo.await_count + message.reply_text.await_count == 1, name
+        if message.reply_text.await_count:
+            assert message.reply_text.await_args.args[0] != i18n.t("season_nav.unavailable", lang)
+        reply = message.reply_text.await_args or message.reply_photo.await_args
+        markup = reply.kwargs.get("reply_markup")
+        if markup is not None:
+            for row in markup.inline_keyboard:
+                for button in row:
+                    if isinstance(button.callback_data, str):
+                        assert 1 <= len(button.callback_data.encode()) <= 64
+    assert not [record for record in log_records if "missing i18n key" in record.message]

@@ -5,6 +5,7 @@ from telegram import BotCommandScopeAllPrivateChats, BotCommandScopeChat
 
 from nani_pix_bot.commands import season_navigation
 from nani_pix_bot.commands.helpers.bot_menu import refresh_command_menu
+from nani_pix_bot.commands.season_entries import DESTINATIONS
 from nani_pix_bot.services import i18n
 
 
@@ -13,7 +14,9 @@ def season_commands():
     application = MagicMock()
     application.bot_data = {}
     season_navigation.register(application)
-    return application.bot_data["season_entries"]
+    registered = application.bot_data["season_entries"]
+    assert set(registered) == set(DESTINATIONS)
+    return registered
 
 
 async def test_refresh_command_menu_sets_private_and_group_scopes(season_commands) -> None:
