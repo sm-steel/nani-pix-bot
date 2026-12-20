@@ -6,7 +6,7 @@ from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 
 from nani_pix_bot.services import sprites
 from nani_pix_bot.services.ny27_social.catalogue import ART
@@ -46,30 +46,33 @@ def _read(path: Path) -> Image.Image | None:
 
 
 def asset_keys(look: CompanionArt) -> tuple[str, str | None]:
-    """Resolve the packaged sprite and fitted accessory paths."""
-    pose = "bond" if look.appearance and look.pose is Pose.IDLE else look.pose
-    accessory = _accessory_key(look.key, look.accessory) if look.accessory else None
-    return f"companions/{look.key}/{pose}.png", accessory
-
-
-def _accessory_key(pet: str, accessory: str) -> str:
-    fitted = f"companions/{pet}/accessories/{accessory}.png"
-    return fitted if (ART / fitted).is_file() else f"companions/accessories/{accessory}.png"
+    """Resolve the season-relative sprite and fitted accessory used by room and game media."""
+    directory = Path("companions") / look.key
+    body = directory / f"{look.pose}.png"
+    if look.appearance and look.pose is Pose.IDLE and (ART / directory / "bond.png").is_file():
+        body = directory / "bond.png"
+    if look.accessory is None:
+        return body.as_posix(), None
+    filename = f"{look.accessory}.png"
+    fitted = directory / "accessories" / filename
+    accessory = fitted if (ART / fitted).is_file() else Path("companions/accessories") / filename
+    return body.as_posix(), accessory.as_posix()
 
 
 def sprite(look: CompanionArt, size: tuple[int, int]) -> Image.Image | None:
     """Fit a registered pet and accessory together within the allocated bounds."""
     body_key, accessory_key = asset_keys(look)
-    body = _read(ART / body_key) or _read(ART / "companions" / look.key / "idle.png")
+    body = _read(ART / body_key)
+    if body is None and not body_key.endswith("/idle.png"):
+        body = _read(ART / "companions" / look.key / "idle.png")
     if body is None:
         return None
-    if accessory_key:
-        accessory = _read(ART / accessory_key)
-        if accessory is not None:
-            body = Image.alpha_composite(
-                body, accessory.resize(body.size, Image.Resampling.LANCZOS)
-            )
-    return ImageOps.contain(body, size, Image.Resampling.LANCZOS)
+    if accessory_key and (accessory := _read(ART / accessory_key)) is not None:
+        body = Image.alpha_composite(body, accessory.resize(body.size, Image.Resampling.LANCZOS))
+    bounds = body.getbbox()
+    if bounds is None:
+        return None
+    return ImageOps.contain(body.crop(bounds), size, Image.Resampling.LANCZOS)
 
 
 def png(image: Image.Image) -> bytes:
@@ -101,12 +104,13 @@ def puzzle_still(data: bytes, look: CompanionArt | None) -> bytes:
     with Image.open(BytesIO(data)) as original:
         width, height = original.size
         strip = min(max(1, round(height * 0.20)), max(1, width // 3))
-        pet = sprite(look, (min(width, strip * 2), strip))
+        inset = strip // 10
+        pet = sprite(look, (min(width - inset, strip * 2), strip - 2 * inset))
         if pet is None:
             return data
         canvas = Image.new("RGBA", (width, height + strip), (39, 36, 61))
         canvas.paste(original, (0, 0))
-        canvas.alpha_composite(pet, (width - pet.width, height + (strip - pet.height) // 2))
+        canvas.alpha_composite(pet, (width - pet.width - inset, height + (strip - pet.height) // 2))
     return png(canvas)
 
 
@@ -126,15 +130,3 @@ def reveal_still(data: bytes, look: CompanionArt | None) -> bytes:
         canvas = original.convert("RGBA")
     reveal_sprite(canvas, look)
     return png(canvas)
-
-
-def frame_portrait(path: Path) -> bytes:
-    """Build the framed friendship portrait from the final portrait art."""
-    with Image.open(path) as source:
-        face = ImageOps.fit(source.convert("RGB"), (424, 424), Image.Resampling.LANCZOS)
-    frame = Image.new("RGB", (480, 480), (57, 41, 58))
-    draw = ImageDraw.Draw(frame)
-    draw.rectangle((8, 8, 471, 471), outline=(222, 169, 99), width=6)
-    draw.rectangle((22, 22, 457, 457), fill=(248, 226, 189))
-    frame.paste(face, (28, 28))
-    return png(frame)

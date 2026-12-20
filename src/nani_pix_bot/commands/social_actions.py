@@ -28,7 +28,6 @@ class Replay:
     text: str
     art: Path | CompanionArt | None = None
     portrait: bool = False
-    framed: bool = False
 
 
 def collection_menu(session: Session, owner: int, view: str, lang: str) -> views.Panel:
@@ -90,7 +89,7 @@ def _friend_action(
         if action.kind == "framed"
         else None
     )
-    return Replay(i18n.t(f"social.friend.{who}.name", lang), path, framed=True) if path else None
+    return Replay(i18n.t(f"social.friend.{who}.name", lang), path) if path else None
 
 
 def activate(
