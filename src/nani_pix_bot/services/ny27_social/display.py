@@ -1,5 +1,6 @@
 """Translate equipped companions into presentation-only render requests."""
 
+from collections.abc import Mapping
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -10,8 +11,8 @@ from nani_pix_bot.services.ny27_social import companions
 from nani_pix_bot.services.ny27_social.art import CompanionArt, Pose
 
 
-def from_equipment(selected: dict[str, Any], pose: Pose = Pose.SLEEPING) -> CompanionArt | None:
-    """Resolve a saved equipment record, with the sleeping pose for rooms."""
+def from_equipment(selected: Mapping[str, Any], pose: Pose = Pose.SLEEPING) -> CompanionArt | None:
+    """Resolve visible art from a stored wardrobe selection."""
     key = companions.key_for(selected.get("item_id"))
     if key is None or selected.get("hidden"):
         return None
