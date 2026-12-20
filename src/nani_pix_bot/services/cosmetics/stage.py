@@ -19,6 +19,8 @@ from nani_pix_bot.services import pixelate as pixelate_service
 from nani_pix_bot.services.cosmetics import costume, frames, inventory
 from nani_pix_bot.services.game import HardModeTurnProgress, StageProgress
 from nani_pix_bot.services.mascot import Pose
+from nani_pix_bot.services.ny27_social import art as companion_art
+from nani_pix_bot.services.ny27_social import display as companion_display
 from nani_pix_bot.services.seasons import haunting, modifiers, styles
 
 
@@ -139,7 +141,11 @@ def costume_for(session: Session, game: Game) -> str | None:
 
 
 def stage_png(
-    session: Session, game: Game, image_bytes: bytes, width: int, overthrow: bool = False
+    session: Session,
+    game: Game,
+    image_bytes: bytes,
+    width: int,
+    overthrow: bool = False,
 ) -> bytes:
     """The stage image as posted: twisted, styled, framed, Nani on top in her
     pose and costume."""
@@ -152,4 +158,5 @@ def stage_png(
         SeasonLook(season_style(session, game), haunt_at(session, game, progress)),
     )
     pose = mascot.stage_pose(progress.number, progress.total, overthrow=overthrow)
-    return mascot.add_to_png(png, pose, costume_for(session, game))
+    dressed = mascot.add_to_png(png, pose, costume_for(session, game))
+    return companion_art.puzzle_still(dressed, companion_display.for_stage(session, game))

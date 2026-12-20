@@ -34,6 +34,8 @@ from nani_pix_bot.services.cards.render import (
     badge_ring,
     font,
 )
+from nani_pix_bot.services.ny27_social.art import CompanionArt
+from nani_pix_bot.services.ny27_social.art import sprite as companion_sprite
 
 PROFILE_STAMPS_MAX = 6
 _STAMP_SIZE = 84
@@ -96,6 +98,7 @@ class ProfileCard:
     stats: tuple[StatEntry, ...]
     seed: int
     badges: tuple[BadgeEntry, ...] = ()
+    companion: CompanionArt | None = None
 
 
 def _initials_face(entry: StampEntry, size: int) -> Image.Image:
@@ -192,6 +195,7 @@ def render_profile_card(
     )
     radius = _AVATAR // 2 + _RING_TOTAL
     _paste_badge(image, badge, (_MARGIN + radius, _HEIGHT // 2))
+    _companion(image, card.companion, _MARGIN + radius)
     x, width = _PROFILE_TEXT_X, _PROFILE_TEXT_WIDTH
     name_font = _name_font(draw, card.name, width)
     name = _fit(draw, card.name, name_font, width)
@@ -219,6 +223,11 @@ def render_profile_card(
         _stamp(image, entry, x + 4 + i * (_STAMP_SIZE + _STAMP_GAP))
     _stats(image, card.stats, x)
     return _png(image)
+
+
+def _companion(image: Image.Image, look: CompanionArt | None, center: int) -> None:
+    if look is not None and (pet := companion_sprite(look, (124, 92))) is not None:
+        image.paste(pet, (center - pet.width // 2, _HEIGHT - 34 - pet.height), pet)
 
 
 def _chip_font(label: str) -> ImageFont.FreeTypeFont:

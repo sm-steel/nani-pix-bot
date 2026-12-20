@@ -9,7 +9,10 @@ from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons.definition import SnapshotGoalKind
 from nani_pix_bot.services import events, settings
+from nani_pix_bot.services.ny27_social import friendship
+from nani_pix_bot.services.ny27_social.catalogue import FRIENDSHIP
 from nani_pix_bot.services.seasons import season_history
+from nani_pix_bot.services.seasons.album_ownership import owned_cards
 
 
 def participated(session: Session, season_id: int, player_id: int) -> bool:
@@ -97,4 +100,8 @@ def game_counts(
         SnapshotGoalKind.GLITCH_WINS: sum(glitch is not None for glitch in wins.values()),
         SnapshotGoalKind.COMPLETED_DAYS: len(days),
         SnapshotGoalKind.PET_GAMES: sum(companion is not None for _, _, companion in games),
+        SnapshotGoalKind.ALBUM_CARDS: len(owned_cards(session, season.id, player_id)),
+        SnapshotGoalKind.FRIENDSHIPS: sum(
+            points >= FRIENDSHIP[2] for points in friendship.scores(session, player_id).values()
+        ),
     }

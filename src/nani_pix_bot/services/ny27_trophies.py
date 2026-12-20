@@ -3,11 +3,9 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from nani_pix_bot.models.enums import CosmeticSlot
+from nani_pix_bot.models.enums import CosmeticSlot, ItemSource
 from nani_pix_bot.seasons.definition import Item
 from nani_pix_bot.services.i18n import t
-
-__all__ = ["trophy_items"]
 
 BOND_TROPHIES = {
     "mochi": "bond_mochi",
@@ -67,17 +65,18 @@ TROPHY_KEYS = (
 )
 
 
-def trophy_items() -> tuple[Item, ...]:
-    """Provide cabinet inventory entries for the New Year run's catalogue."""
+def trophy_items(excluding: frozenset[str] = frozenset()) -> tuple[Item, ...]:
+    """Provide cabinet items other than the bond trophies registered by companions."""
     return tuple(
         Item(
             f"trophy.{key}",
             CosmeticSlot.TROPHY,
             f"trophies/{key}.png",
             {lang: t(f"trophies.name.{key}", lang) for lang in ("EN", "RU")},
+            frozenset({ItemSource.TROPHY}),
         )
         for key in TROPHY_KEYS
-        if key not in BOND_TROPHIES.values()
+        if key not in BOND_TROPHIES.values() and f"trophy.{key}" not in excluding
     )
 
 

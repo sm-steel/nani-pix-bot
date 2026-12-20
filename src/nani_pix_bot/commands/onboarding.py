@@ -6,10 +6,11 @@ from telegram import Message, Update, User
 from telegram.error import Forbidden
 from telegram.ext import ContextTypes
 
-from nani_pix_bot.commands import cosmetics, gifts, trophies
+from nani_pix_bot.commands import cosmetics, gifts, newyear_archive_links, social, trophies
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
+from nani_pix_bot.commands.rooms.personal import deep_link_args, open_personal
 from nani_pix_bot.commands.shop import open_shop
 from nani_pix_bot.commands.standings_dm import (
     RECENT_PAYLOAD,
@@ -75,10 +76,27 @@ async def _open_deep_link(message: Message, context: ContextTypes.DEFAULT_TYPE, 
         logger.info("opened the shop via the /start deep link")
         await open_shop(message, context, user)
         return True
-    if context.args == [cosmetics.DEEPLINK]:
+    args = context.args or []
+    return len(args) == 1 and await _open_collection(message, context, user, args[0])
+
+
+async def _open_collection(
+    message: Message, context: ContextTypes.DEFAULT_TYPE, user: User, payload: str
+) -> bool:
+    if payload == cosmetics.DEEPLINK:
         await cosmetics.open_cosmetics(message, context, user.id)
-        return True
-    return await _open_reward_link(message, context, user)
+    elif payload in social.DESTINATIONS:
+        await social.open_menu(message, context, user.id, payload)
+    elif (
+        context.bot_data.get("rooms") is not None
+        and (args := deep_link_args([payload])) is not None
+    ):
+        await open_personal(message, context, user, args)
+    else:
+        return await _open_reward_link(
+            message, context, user
+        ) or await newyear_archive_links.open_deep_link(message, context, user.id)
+    return True
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

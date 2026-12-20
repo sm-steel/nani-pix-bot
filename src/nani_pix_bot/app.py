@@ -43,6 +43,7 @@ from nani_pix_bot.commands import (
     language,
     leaderboard,
     mal_link,
+    newyear_archive,
     omikuji,
     onboarding,
     partialmatch,
@@ -57,6 +58,7 @@ from nani_pix_bot.commands import (
     setwinner,
     setwinner_picker,
     shop,
+    social,
     stageconfig,
     standings,
     standings_dm,
@@ -80,6 +82,9 @@ from nani_pix_bot.commands.profile import browse as profile_browse
 from nani_pix_bot.commands.profile import someone_else_picker as profile_someone_else
 from nani_pix_bot.commands.profile.data import PREFIX as PROFILE_PREFIX
 from nani_pix_bot.commands.quiet_hours import SET_TIMEZONE_PREFIX
+from nani_pix_bot.commands.rooms import install as install_rooms
+from nani_pix_bot.commands.rooms import personal as personal_rooms
+from nani_pix_bot.commands.rooms import shared as shared_clubroom
 from nani_pix_bot.config import Config, load_config
 from nani_pix_bot.jobs import reveal, reveal_pregen
 from nani_pix_bot.jobs.announcements import schedule_outbox_drain
@@ -89,9 +94,11 @@ from nani_pix_bot.jobs.seasons import schedule_season_job
 from nani_pix_bot.jobs.timers import rearm_pending_timeouts
 from nani_pix_bot.logging_config import setup_logging
 from nani_pix_bot.models.enums import Provider
+from nani_pix_bot.seasons import registry
 from nani_pix_bot.services import ny27_reward_events, settings
-from nani_pix_bot.services.ny27_gifts import RUN_ID as NEW_YEAR_RUN_ID
-from nani_pix_bot.services.seasons import dispatch
+from nani_pix_bot.services.ny27_social import progress as social_progress
+from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as NEW_YEAR_RUN_ID
+from nani_pix_bot.services.seasons import dispatch, story_store
 from nani_pix_bot.services.version import installed_version
 
 # python-telegram-bot's ApplicationBuilder defaults this to 1 (general
@@ -188,6 +195,7 @@ def _run_jobs_however_late(job_queue: JobQueue | None) -> None:
 
 
 def build_application(config: Config) -> Application:
+    dispatch.register(NEW_YEAR_RUN_ID, social_progress.on_season_event)
     dispatch.register(NEW_YEAR_RUN_ID, ny27_reward_events.on_event)
     builder = ApplicationBuilder().token(config.bot_token)
     builder = builder.get_updates_connection_pool_size(GET_UPDATES_CONNECTION_POOL_SIZE)
@@ -200,6 +208,8 @@ def build_application(config: Config) -> Application:
 
     engine = db.get_engine(config.database_url)
     application.bot_data["session_factory"] = db.make_session_factory(engine)
+    if registry.get(NEW_YEAR_RUN_ID) is not None:
+        story_store.register()
     # Shared by anilist.py/shikimori.py — a plain HTTP client, nothing
     # service-specific about it (each module sends its own headers per
     # request). Both are reachable directly, no proxy needed.
@@ -435,6 +445,11 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("balance", balance.balance_command))
     application.add_handler(CommandHandler("inventory", inventory.inventory_command))
     application.add_handler(CommandHandler("profile", profile.profile_command))
+    if install_rooms(application):
+        application.add_handler(CommandHandler("room", personal_rooms.room_command))
+        application.add_handler(CommandHandler("clubroom", shared_clubroom.clubroom_command))
+    application.add_handler(CommandHandler(["companions", "friends"], social.social_command))
+    application.add_handler(CallbackQueryHandler(social.callback, pattern=rf"^{social.PREFIX}"))
     application.add_handler(CommandHandler("gifts", gifts.gifts_command))
     application.add_handler(CommandHandler("trophies", trophies.trophies_command))
     application.add_handler(CallbackQueryHandler(gifts.gifts_callback, pattern=rf"^{gifts.PREFIX}"))
@@ -444,6 +459,13 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))
     application.add_handler(CommandHandler("seasonshop", season_shop.season_shop_command))
+    application.add_handler(CommandHandler("marathon", newyear_archive.marathon_command))
+    application.add_handler(CommandHandler("album", newyear_archive.album_command))
+    application.add_handler(
+        CallbackQueryHandler(
+            newyear_archive.archive_callback, pattern=rf"^{newyear_archive.PREFIX}"
+        )
+    )
     application.add_handler(CommandHandler("tip", tip.tip_command))
     application.add_handler(CommandHandler("hex", hexes.hex_command))
     application.add_handler(CommandHandler("hexes", hexes.hexes_command))

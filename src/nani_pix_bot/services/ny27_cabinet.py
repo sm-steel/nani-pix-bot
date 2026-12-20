@@ -24,6 +24,7 @@ from nani_pix_bot.services.ny27_trophies import (
     TrophyProgress,
     cabinet_awards,
 )
+from nani_pix_bot.services.rooms.catalogue import Slot
 from nani_pix_bot.services.seasons import progress
 
 __all__ = ["TrophySlot", "award_bond", "award_progress", "cabinet", "displayed", "set_display"]
@@ -38,6 +39,9 @@ class TrophySlot(StrEnum):
     PROFILE = "trophy_profile"
     ROOM_LEFT = "trophy_room_left"
     ROOM_RIGHT = "trophy_room_right"
+
+
+ROOM_SLOTS = {TrophySlot.ROOM_LEFT: Slot.TROPHY_1, TrophySlot.ROOM_RIGHT: Slot.TROPHY_2}
 
 
 @dataclass(frozen=True)
@@ -105,25 +109,18 @@ def cabinet(session: Session, player_id: int) -> list[Trophy]:
     )
     for row in items:
         key = _ITEM_KEYS[row.item_id]
-        trophy = Trophy(
-            key, player_id, row.season_id, RUN_ID, str(row.source), as_utc(row.acquired_at)
-        )
-        previous = trophies.get(key)
-        if previous is None or trophy.awarded_at < previous.awarded_at:
-            trophies[key] = trophy
+        if key not in trophies:
+            trophies[key] = Trophy(
+                key, player_id, row.season_id, RUN_ID, str(row.source), as_utc(row.acquired_at)
+            )
     return sorted(trophies.values(), key=lambda trophy: (trophy.awarded_at, trophy.key))
 
 
 def _owns(session: Session, player_id: int, key: str, *, lock: bool = False) -> bool:
     read = progress.lock_progress if lock else progress.get_progress
+    item_id = f"{RUN_ID}/trophy.{key}"
     return read(session, player_id, _TROPHY, key) is not None or (
-        key in TROPHY_KEYS
-        and inventory.owns(
-            session,
-            player_id,
-            f"{RUN_ID}/trophy.{key}",
-            for_update=lock,
-        )
+        item_id in _ITEM_KEYS and inventory.owns(session, player_id, item_id, for_update=lock)
     )
 
 
@@ -154,8 +151,9 @@ def grant(
     )
     item_id = f"{RUN_ID}/trophy.{key}"
     if registry.item(item_id) is not None:
-        request = inventory.ItemGrant(item_id, ItemSource.TROPHY, season.id)
-        inventory.grant(session, player_id, request)
+        inventory.grant(
+            session, player_id, inventory.ItemGrant(item_id, ItemSource.TROPHY, season.id)
+        )
     logger.info(
         "awarded trophy {trophy} to {recipient_id}",
         trophy=key,
@@ -194,6 +192,14 @@ def award_bond(
 
 def displayed(session: Session, player_id: int, slot: TrophySlot) -> str | None:
     """Resolve the current display key against the owner's cabinet."""
+    if slot in ROOM_SLOTS:
+        from nani_pix_bot.services.rooms.trophy_display import shown
+
+        return shown(session, player_id, ROOM_SLOTS[slot])
+    return _equipment_trophy(session, player_id, slot)
+
+
+def _equipment_trophy(session: Session, player_id: int, slot: TrophySlot) -> str | None:
     row = progress.get_progress(session, player_id, "equipment", slot.value)
     if row is None:
         return None
@@ -203,6 +209,15 @@ def displayed(session: Session, player_id: int, slot: TrophySlot) -> str | None:
     return None
 
 
+def legacy_room_slots(session: Session, player_id: int) -> dict[Slot, str]:
+    """Resolve owned trophies saved before display moved into the room layout."""
+    return {
+        placement: f"{RUN_ID}/trophy.{key}"
+        for equipment, placement in ROOM_SLOTS.items()
+        if (key := _equipment_trophy(session, player_id, equipment)) is not None
+    }
+
+
 def set_display(
     session: Session,
     actor_id: int,
@@ -210,6 +225,10 @@ def set_display(
     choice: DisplayChoice,
 ) -> bool:
     """Set or clear a display as its owner, using an owned trophy key."""
+    if choice.slot in ROOM_SLOTS:
+        from nani_pix_bot.services.rooms.trophy_display import place
+
+        return actor_id == owner_id and place(session, owner_id, choice)
     if actor_id != owner_id or session.get(Player, owner_id, with_for_update=True) is None:
         return False
     if choice.key is not None and not _owns(session, owner_id, choice.key, lock=True):

@@ -5,13 +5,11 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageDraw
+
+from nani_pix_bot.services.ny27_gift_art import numbered_ornament as render_ornament
 from scripts.ny27_art.companions import RUNTIME as COMPANIONS
 from scripts.ny27_art.manifest import ImageJob
 from scripts.ny27_art.platform import image_fields
-from scripts.ny27_art.registration import export_png
-from scripts.ny27_art.review import candidate_path, save_new
-
-from nani_pix_bot.services.ny27_gift_art import numbered_ornament as render_ornament
 from scripts.ny27_art.props import (
     RUNTIME,
     accessory_targets,
@@ -23,6 +21,8 @@ from scripts.ny27_art.props import (
 from scripts.ny27_art.props_alpha import clear_alpha_noise
 from scripts.ny27_art.props_placement import register_accessory
 from scripts.ny27_art.props_sheets import sheet_request
+from scripts.ny27_art.registration import export_png
+from scripts.ny27_art.review import candidate_path, save_new
 
 _POSES = (
     "idle",
