@@ -5,6 +5,7 @@ from types import MappingProxyType
 
 from nani_pix_bot.models.enums import CosmeticSlot as Slot
 from nani_pix_bot.seasons.definition import Item, ShopOffer
+from nani_pix_bot.services.rooms.catalogue import shop_furnishings
 
 
 def names(en: str, ru: str) -> Mapping[str, str]:
@@ -142,35 +143,6 @@ _COSMETICS = (
 )
 
 
-def _furniture(slot: str, key: str, en: str, ru: str) -> Item:
-    return _item(Slot.ROOM_FURNITURE, f"{slot}.{key}", en, ru, f"rooms/{slot}/{key}.png")
-
-
-_FURNITURE = (
-    (
-        40,
-        (
-            _furniture("wallpaper", "indigo", "Indigo Wallpaper", "Обои цвета индиго"),
-            _furniture("floor", "tatami", "Tatami", "Татами"),
-            _furniture("table", "low_table", "Low Table", "Низкий стол"),
-            _furniture("seating", "beanbag", "Beanbag", "Кресло-мешок"),
-            _furniture("screen", "projector", "Projector", "Проектор"),
-            _furniture("shelf", "manga", "Manga Shelf", "Полка для манги"),
-            _furniture("light", "stars", "Star Lights", "Звёздная гирлянда"),
-            _furniture("decor", "bonsai", "Bonsai", "Бонсай"),
-            _furniture("bed", "cloud", "Cloud Bed", "Лежанка-облако"),
-            _furniture("seasonal", "mandarin_bowl", "Mandarin Bowl", "Миска мандаринов"),
-        ),
-    ),
-    (
-        100,
-        (
-            _furniture("wallpaper", "sunrise", "Sunrise Wallpaper", "Обои «Рассвет»"),
-            _furniture("table", "kotatsu", "Kotatsu", "Котацу"),
-        ),
-    ),
-)
-
 _ACCESSORIES = (
     ("mochi", "beret", "Beret", "Берет"),
     ("mikan", "leaf_crown", "Leaf Crown", "Венок из листьев"),
@@ -182,7 +154,7 @@ _ACCESSORIES = (
 
 _STOCK = (
     *_COSMETICS,
-    *_FURNITURE,
+    *shop_furnishings(),
     (
         60,
         tuple(

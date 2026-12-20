@@ -3,7 +3,7 @@
 from importlib import import_module
 from importlib.util import find_spec
 
-from telegram.ext import Application, CallbackQueryHandler, CommandHandler
+from telegram.ext import Application, CallbackQueryHandler
 
 from nani_pix_bot.commands.rooms import editor, personal, shared
 from nani_pix_bot.services.rooms.integration import core_clubroom
@@ -23,15 +23,14 @@ def navigation_entry(opener, callbacks: tuple[CallbackQueryHandler, ...]):
     return import_module(_NAV).SeasonEntry(opener, callbacks)
 
 
-def install(application: Application) -> None:
-    """Register room commands once their core persistence is present."""
+def install(application: Application) -> bool:
+    """Set up room storage and report whether direct commands need registration."""
     clubroom = core_clubroom()
     if clubroom is None:
-        return
+        return False
     application.bot_data["rooms"] = clubroom.rooms
     application.bot_data["clubroom"] = clubroom
     if find_spec(_NAV) is not None:
-        return
-    application.add_handler(CommandHandler("room", personal.room_command))
-    application.add_handler(CommandHandler("clubroom", shared.clubroom_command))
+        return False
     application.add_handlers([*PERSONAL_CALLBACKS, *SHARED_CALLBACKS])
+    return True

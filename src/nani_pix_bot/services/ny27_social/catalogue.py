@@ -4,6 +4,8 @@ from bisect import bisect_right
 from pathlib import Path
 
 RUN_ID = "newyear_1"
+ALBUM_ITEM_PREFIX = f"{RUN_ID}/album_card."
+ALBUM_ITEM_IDS = frozenset(f"{ALBUM_ITEM_PREFIX}{index:02}" for index in range(1, 37))
 ART = Path(__file__).resolve().parents[2] / "assets" / "seasons" / RUN_ID
 PETS = ("mochi", "mikan", "yuki", "glitch", "kotatsu", "hoshi")
 UNLOCKS = dict(zip(PETS, (1, 5, 3, 4, 3, 36), strict=True))

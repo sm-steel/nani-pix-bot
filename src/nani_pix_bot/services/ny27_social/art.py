@@ -48,8 +48,13 @@ def _read(path: Path) -> Image.Image | None:
 def asset_keys(look: CompanionArt) -> tuple[str, str | None]:
     """Resolve the packaged sprite and fitted accessory paths."""
     pose = "bond" if look.appearance and look.pose is Pose.IDLE else look.pose
-    accessory = f"companions/accessories/{look.accessory}.png" if look.accessory else None
+    accessory = _accessory_key(look.key, look.accessory) if look.accessory else None
     return f"companions/{look.key}/{pose}.png", accessory
+
+
+def _accessory_key(pet: str, accessory: str) -> str:
+    fitted = f"companions/{pet}/accessories/{accessory}.png"
+    return fitted if (ART / fitted).is_file() else f"companions/accessories/{accessory}.png"
 
 
 def sprite(look: CompanionArt, size: tuple[int, int]) -> Image.Image | None:

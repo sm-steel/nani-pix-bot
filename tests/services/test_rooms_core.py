@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from nani_pix_bot.models.cosmetics import OwnedItem
-from nani_pix_bot.models.enums import CosmeticSlot, GameStatus, SeasonStatus
+from nani_pix_bot.models.enums import GameStatus, SeasonStatus
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
@@ -26,17 +26,6 @@ TATAMI = "newyear_1/room_furniture.floor.tatami"
 
 @pytest.fixture
 def integrated(session_factory, monkeypatch):
-    base = registry.discover("tests.seasons.fake_runs")["demo_1"]
-    # The fixture supplies the unreleased run catalogue, using a legacy enum
-    # member until the economy branch registers room_furniture.
-    items = catalogue.inventory_items(CosmeticSlot.PROFILE_BANNER)
-    run = replace(base, run_id=RUN_ID, items=items)
-    monkeypatch.setattr(registry, "get", lambda run_id: run if run_id == RUN_ID else None)
-    by_id = {
-        f"{RUN_ID}/{item.key}": registry.ResolvedItem(f"{RUN_ID}/{item.key}", run, item)
-        for item in items
-    }
-    monkeypatch.setattr(registry, "item", by_id.get)
     monkeypatch.setattr(dispatch, "_handlers", {})
     to_event = events.to_event
     monkeypatch.setattr(events, "to_event", lambda row: replace(to_event(row), occurred_at=NOW))
@@ -156,7 +145,7 @@ def test_real_late_completion_triggers_photo_and_freezes_archive(integrated):
     archived = club.view(session, NOW)
     assert archived.stage == archived.completed == 150
     assert [pet.player_id for pet in archived.page(0)] == [3, 8]
-    assert archived.page(0)[0].accessory_key == "companions/accessories/bell.png"
+    assert archived.page(0)[0].accessory_key == "companions/mochi/accessories/bell.png"
     assert archived.caption("RU") != archived.caption("EN")
     progress.save_progress(session, 3, "equipment", "companion", {"hidden": True})
     assert club.view(session, NOW + timedelta(days=1)) == archived

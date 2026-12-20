@@ -43,7 +43,7 @@ def _pet(pet: str) -> tuple[Item, ...]:
         _item(
             Slot.TROPHY,
             f"bond_{pet}",
-            f"social.pet.{pet}.trophy",
+            f"trophies.name.bond_{pet}",
             f"trophies/bond_{pet}.png",
             ItemSource.BOND,
         ),

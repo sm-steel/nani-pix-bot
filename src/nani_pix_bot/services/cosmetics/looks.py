@@ -185,6 +185,7 @@ _LOOK_CHECKS: Mapping[CosmeticSlot, Callable[[ResolvedItem], str | None]] = Mapp
         CosmeticSlot.MASCOT_COSTUME: _costume_problem,
         CosmeticSlot.ROOM_FURNITURE: _layer_problem,
         CosmeticSlot.PET_ACCESSORY: _layer_problem,
+        CosmeticSlot.TROPHY: _layer_problem,
     }
 )
 

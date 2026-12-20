@@ -383,6 +383,7 @@ class CurrencyReason(enum.StrEnum):
     HEX_KITSUNE = "hex_kitsune"
     # 🪙 paid to a contributor when the group goal is reached
     SEASON_GOAL = "season_goal"
+    SEASON_GIFT = "season_gift"
 
 
 class Currency(enum.StrEnum):
@@ -484,6 +485,7 @@ class OutboxKind(enum.StrEnum):
     GOAL_BOSS = "goal_boss"
     BONE_FOUND = "bone_found"
     SOCIAL_SUMMARY = "social_summary"
+    MARATHON_STORY = "marathon_story"
 
 
 class PeriodType(enum.StrEnum):
@@ -540,7 +542,10 @@ class CosmeticSlot(enum.StrEnum):
     PORTRAIT = "portrait"
     TROPHY = "trophy"
     TITLE = "title"
+    DECOR = "decor"
+    POSTCARD = "postcard"
     MASCOT_COSTUME = "mascot_costume"  # 🎭 Halloween: how Nani Pix looks on game pictures
+    ALBUM_CARD = "album_card"
     ROOM_FURNITURE = "room_furniture"
 
 

@@ -28,8 +28,10 @@ def _award_move_in(session: Session, schedule: SeasonSchedule, player_id: int) -
     )
 
 
+ROOMS = RoomStore(progress, _award_move_in)
+
 _CLUBROOM = ClubroomStore(
-    RoomStore(progress, _award_move_in),
+    ROOMS,
     ClubroomTables(
         SeasonGameCompletion.__table__,
         SeasonGameParticipant.__table__,

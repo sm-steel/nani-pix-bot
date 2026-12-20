@@ -1,5 +1,6 @@
 """Furniture IDs, acquisition rules and registered PNG asset keys."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
@@ -8,11 +9,9 @@ from nani_pix_bot.models.enums import CosmeticSlot, ItemSource
 from nani_pix_bot.seasons.definition import Item
 from nani_pix_bot.services import i18n
 
-__all__ = ["FURNITURE", "Slot", "inventory_items", "participation_unlocks"]
-
 RUN_ID = "newyear_1"
 TRUE_ENDING_PHOTO = f"{RUN_ID}/room_furniture.poster.framed_group_picture"
-TRUE_ENDING_ART = "clubroom/150.webp"
+TRUE_ENDING_ART = "clubroom/framed_group_picture.webp"
 
 
 class Slot(StrEnum):
@@ -88,26 +87,23 @@ FURNITURE = MappingProxyType(
 )
 
 
-def inventory_items(slot: CosmeticSlot) -> tuple[Item, ...]:
-    """Provide furnishings and the True Ending photo to the run catalogue."""
-    furnishings = tuple(
-        Item(
-            item.item_id.split("/", 1)[1],
-            slot,
-            item.asset_key,
-            MappingProxyType({lang: item.name(lang) for lang in ("EN", "RU")}),
-            sources=frozenset({ItemSource.SHOP if item.price else ItemSource.STORY}),
-        )
-        for item in FURNITURE.values()
+def _inventory_item(furniture: Furniture) -> Item:
+    return Item(
+        furniture.item_id.split("/", 1)[1],
+        CosmeticSlot.ROOM_FURNITURE,
+        furniture.asset_key,
+        MappingProxyType({lang: furniture.name(lang) for lang in ("EN", "RU")}),
+        sources=frozenset({ItemSource.SHOP if furniture.price else ItemSource.STORY}),
     )
-    photo = Item(
-        TRUE_ENDING_PHOTO.split("/", 1)[1],
-        slot,
-        TRUE_ENDING_ART,
-        MappingProxyType({lang: i18n.t("room.item.group_photo", lang) for lang in ("EN", "RU")}),
-        sources=frozenset({ItemSource.STORY}),
-    )
-    return (*furnishings, photo)
+
+
+def shop_furnishings() -> tuple[tuple[int, tuple[Item, ...]], ...]:
+    """Shop furniture grouped by price in catalogue order."""
+    groups: dict[int, list[Item]] = defaultdict(list)
+    for furniture in FURNITURE.values():
+        if furniture.price:
+            groups[furniture.price].append(_inventory_item(furniture))
+    return tuple((price, tuple(items)) for price, items in sorted(groups.items()))
 
 
 def participation_unlocks(completed: int) -> frozenset[str]:
@@ -116,9 +112,5 @@ def participation_unlocks(completed: int) -> frozenset[str]:
 
 
 def room_rewards() -> tuple[Item, ...]:
-    """Starter furniture, participation rewards and the photo for the New Year run."""
-    return tuple(
-        item
-        for item in inventory_items(CosmeticSlot.ROOM_FURNITURE)
-        if ItemSource.STORY in item.grant_sources
-    )
+    """Starter furniture and participation rewards for the New Year run."""
+    return tuple(_inventory_item(item) for item in FURNITURE.values() if not item.price)
