@@ -1,9 +1,10 @@
 """Env/.env loading — the only module that reads os.environ directly."""
 
 import os
-from dataclasses import dataclass
-from urllib.parse import urlsplit
+from dataclasses import dataclass, field
+from urllib.parse import unquote, urlsplit
 
+import httpx
 from dotenv import load_dotenv
 
 from nani_pix_bot.logging_config import LOG_FORMATS, LogFormat
@@ -44,12 +45,13 @@ class Config:
     # text for a terminal or `docker logs`; json for centralized collection
     # (issue #230, see logging_config.py).
     log_format: LogFormat = "text"
+    shikimori_proxy_url: str | None = field(default=None, repr=False)
+    shikimori_fallback_proxy_url: str | None = field(default=None, repr=False)
 
     def secret_values(self) -> list[str]:
         """Every configured secret, by exact value — what logging_config's
-        filter masks (issue #184). Only the password half of a URL counts:
-        its user/host/database are not secret. Unset/empty values are
-        dropped, since an empty string would "match" everywhere."""
+        filter masks (issue #184). Shikimori proxy credentials can appear
+        URL-encoded or decoded. Drop empty values before masking."""
         candidates = [
             self.bot_token,
             self.tmdb_read_access_token,
@@ -59,6 +61,11 @@ class Config:
             urlsplit(self.telegram_proxy_url or "").password,
             *self.mariadb_passwords,
         ]
+        for proxy in (self.shikimori_proxy_url, self.shikimori_fallback_proxy_url):
+            if proxy:
+                parts = urlsplit(proxy)
+                username, password = parts.username or "", parts.password or ""
+                candidates.extend((proxy, username, password, unquote(username), unquote(password)))
         return [value for value in candidates if value]
 
 
@@ -71,9 +78,31 @@ def _log_format() -> LogFormat:
     raise RuntimeError(msg)
 
 
+def _shikimori_proxy(name: str) -> str | None:
+    value = os.environ.get(name)
+    if not value:
+        return None
+    try:
+        url = httpx.URL(value)
+        valid_endpoint = url.scheme == "http" and bool(url.host)
+        valid_port = url.port is None or 1 <= url.port <= 65535
+        has_credentials = bool(url.username and url.password)
+        only_authority = url.raw_path == b"/" and not url.fragment
+        if all((valid_endpoint, valid_port, has_credentials, only_authority)):
+            return value
+    except httpx.InvalidURL:
+        pass
+    msg = f"{name} must be an authenticated http proxy url"
+    raise RuntimeError(msg)
+
+
 def load_config() -> Config:
     admin_ids_raw = os.environ.get("ADMIN_USER_IDS", "")
     admin_user_ids = [int(chunk) for chunk in admin_ids_raw.split(",") if chunk.strip()]
+    shikimori_proxy = _shikimori_proxy("SHIKIMORI_PROXY_URL")
+    shikimori_fallback = _shikimori_proxy("SHIKIMORI_FALLBACK_PROXY_URL")
+    if shikimori_fallback and not shikimori_proxy:
+        raise RuntimeError("SHIKIMORI_FALLBACK_PROXY_URL requires SHIKIMORI_PROXY_URL")
     return Config(
         bot_token=_require("BOT_TOKEN"),
         group_chat_id=int(_require("GROUP_CHAT_ID")),
@@ -82,6 +111,8 @@ def load_config() -> Config:
         log_level=os.environ.get("LOG_LEVEL", "INFO"),
         log_format=_log_format(),
         telegram_proxy_url=os.environ.get("TELEGRAM_PROXY_URL") or None,
+        shikimori_proxy_url=shikimori_proxy,
+        shikimori_fallback_proxy_url=shikimori_fallback,
         # Optional, unlike every other required field above — a fresh
         # clone with no TMDB key can still run everything except the
         # TMDB identification/screenshot method (which degrades to the

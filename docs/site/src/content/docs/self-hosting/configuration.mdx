@@ -35,6 +35,10 @@ an `ADMIN_USER_IDS=` line; she ignores it, so leave it empty.
 |---|---|
 | `TMDB_READ_ACCESS_TOKEN` | Turns on TMDB as a way to find anime and screenshots. Use the **API Read Access Token** from your TMDB account's API settings, not the older "API Key". Without it, TMDB is still listed, but every TMDB search and screenshot fails with "looks like it's down", so set it or tell your players to pick another site. |
 | `TELEGRAM_PROXY_URL` | Sends Nani Pix's traffic through an HTTP proxy, for hosts that can't reach Telegram directly. TMDB, Tenrai and MyAnimeList requests use it too. |
+| `SHIKIMORI_PROXY_URL` | Authenticated HTTP proxy for Shikimori catalog requests and screenshot downloads. Leave it empty to use the normal connection. |
+| `SHIKIMORI_FALLBACK_PROXY_URL` | Optional second Shikimori proxy, used once per attempt when the primary has a transport error. Requires `SHIKIMORI_PROXY_URL`. |
 | `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_REDIRECT_URI`, `MAL_TOKEN_ENCRYPTION_KEY` | MyAnimeList linking. All four together, or none. See [MyAnimeList linking](/nani-pix-bot/self-hosting/myanimelist/). |
 | `LOG_LEVEL` | How much Nani Pix logs: `INFO` by default, `DEBUG` for more. |
 | `LOG_FORMAT` | `text` by default. `json` writes one JSON object per line, with the game id, the user, the chat and the Nani Pix version as fields, for log collectors such as Loki or Vector. Any other value stops her at startup with an error. |
+
+Use `http://USERNAME:PASSWORD@HOST:PORT` for both Shikimori proxy settings. Percent-encode reserved characters in credentials and keep the values in your deployment's secret environment. The bot verifies Shikimori's HTTPS certificates through either proxy and uses a five-second connect timeout. Shikimori HTTP responses, including rate limits, continue through the usual response handling.

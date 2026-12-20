@@ -94,6 +94,7 @@ from nani_pix_bot.services import ny27_reward_events, settings
 from nani_pix_bot.services.achievements import newyear_games
 from nani_pix_bot.services.ny27_social import progress as social_progress
 from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as NEW_YEAR_RUN_ID
+from nani_pix_bot.services.search.shikimori_routing import ShikimoriProxyClient
 from nani_pix_bot.services.seasons import dispatch, story_store
 from nani_pix_bot.services.version import installed_version
 
@@ -207,10 +208,11 @@ def build_application(config: Config) -> Application:
     application.bot_data["session_factory"] = db.make_session_factory(engine)
     if registry.get(NEW_YEAR_RUN_ID) is not None:
         story_store.register()
-    # Shared by anilist.py/shikimori.py — a plain HTTP client, nothing
-    # service-specific about it (each module sends its own headers per
-    # request). Both are reachable directly, no proxy needed.
     application.bot_data["search_client"] = httpx.AsyncClient(timeout=30)
+    if config.shikimori_proxy_url:
+        application.bot_data["shikimori_client"] = ShikimoriProxyClient(
+            config.shikimori_proxy_url, config.shikimori_fallback_proxy_url
+        )
     if not config.tmdb_read_access_token:
         # Optional by design (config.py) — but without this, a fresh
         # clone offers a TMDB identification method whose every call
@@ -536,15 +538,10 @@ async def _post_init(application: Application) -> None:
 
 
 async def _post_shutdown(application: Application) -> None:
-    """The four `httpx.AsyncClient`s built in build_application() are
-    ours, not PTB's, so nothing else closes them. In production they're
-    process-lifetime objects and this is just tidiness on the way out;
-    in tests, where an Application is built per case, it's what stops
-    four clients leaking every time. Also cancels the reveal's startup re-renders,
-    then stops the reveal worker process (#295) without waiting for an in-flight render."""
+    """Close the provider clients and stop reveal background work."""
     await reveal_pregen.cancel_startup_tasks()
     stop_worker(application.bot_data)
-    for key in ("search_client", "tmdb_client", "tenrai_client", "mal_client"):
+    for key in ("search_client", "shikimori_client", "tmdb_client", "tenrai_client", "mal_client"):
         client = application.bot_data.get(key)
         if client is not None:
             await client.aclose()

@@ -39,6 +39,7 @@ from nani_pix_bot.commands.dm_start import (
     screenshot_source_callback_handler,
     screenshot_upload_instead_callback_handler,
 )
+from nani_pix_bot.commands.dm_start._shared import client_for_source
 from nani_pix_bot.commands.helpers import log_scope, paging, player_tracking
 from nani_pix_bot.commands.profile import someone_else_picker as profile_someone_else_picker
 from nani_pix_bot.commands.season_entries import DESTINATIONS
@@ -76,11 +77,26 @@ def test_build_application_populates_bot_data() -> None:
     assert application.bot_data["game_topic_id"] == 7
     assert application.bot_data["session_factory"] is not None
     assert application.bot_data["search_client"] is not None
+    assert "shikimori_client" not in application.bot_data
     assert application.bot_data["mal_client"] is not None
     assert application.bot_data["mal_client_id"] is None
     assert application.bot_data["mal_client_secret"] is None
     assert application.bot_data["mal_redirect_uri"] is None
     assert application.bot_data["mal_token_encryption_key"] is None
+
+
+async def test_application_uses_and_closes_a_shikimori_only_client() -> None:
+    application = app.build_application(
+        _config(shikimori_proxy_url="http://example-user:example-password@proxy.example:8888")
+    )
+    context = ContextTypes.DEFAULT_TYPE(application)
+    client = application.bot_data["shikimori_client"]
+    assert client_for_source(context, Provider.SHIKIMORI) is client
+    assert client_for_source(context, Provider.ANILIST) is application.bot_data["search_client"]
+    assert client_for_source(context, Provider.TMDB) is application.bot_data["tmdb_client"]
+    assert client_for_source(context, Provider.TENRAI) is application.bot_data["tenrai_client"]
+    await app._post_shutdown(application)
+    assert client.is_closed
 
 
 def test_build_application_registers_every_command() -> None:

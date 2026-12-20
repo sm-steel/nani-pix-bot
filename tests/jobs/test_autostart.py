@@ -243,6 +243,8 @@ async def test_maybe_overthrow_claims_the_game_on_a_hit(
         session.add(BotSettings(id=1, games_enabled=True, autostart_enabled=True))
         session.commit()
     context = _make_context(session_factory)
+    routed_client = MagicMock()
+    context.bot_data["shikimori_client"] = routed_client
     monkeypatch.setattr(autostart_service, "roll_overthrow", lambda: True)
     # A real pixelate() can't process fake screenshot bytes — same
     # monkeypatch tests/jobs/test_timers.py already uses for the same
@@ -253,6 +255,9 @@ async def test_maybe_overthrow_claims_the_game_on_a_hit(
     )
 
     async def fake_gather_pick(search_client, tmdb_client, tenrai_client, gate=None):
+        assert search_client is routed_client
+        assert tmdb_client is context.bot_data["tmdb_client"]
+        assert tenrai_client is context.bot_data["tenrai_client"]
         return _fake_pick()
 
     monkeypatch.setattr(autostart_service, "gather_pick", fake_gather_pick)

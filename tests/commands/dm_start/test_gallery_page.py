@@ -46,6 +46,19 @@ async def test_the_album_is_sent_with_a_long_read_timeout() -> None:
     context.bot.send_message.assert_awaited_once()  # the buttons
 
 
+async def test_proxied_shikimori_gallery_uploads_bytes_without_passing_urls_to_telegram() -> None:
+    context = _context()
+    get = _downloads(context)
+    context.bot_data["shikimori_client"] = context.bot_data["search_client"]
+    context.bot_data["search_client"] = MagicMock()
+
+    assert await screenshots._show_gallery_page(context, TARGET, URLS, "en") is None
+    assert [call.args[0] for call in get.await_args_list] == URLS[5:8]
+    context.bot.send_media_group.assert_awaited_once()
+    media = context.bot.send_media_group.await_args.kwargs["media"]
+    assert [item.media.input_file_content for item in media] == [url.encode() for url in URLS[5:8]]
+
+
 async def test_a_timed_out_album_still_gets_its_buttons(log_records) -> None:
     context = _context()
     context.bot.send_media_group.side_effect = TimedOut()

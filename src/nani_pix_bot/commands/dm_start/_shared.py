@@ -75,12 +75,6 @@ IMAGE_DOWNLOAD_ERRORS = (httpx.HTTPError,)
 # "add a synonym" step.
 _SYNONYM_SPLIT_RE = re.compile(r"[,\n]")
 
-# TMDB and Tenrai are the two providers needing their own client — TMDB
-# may need a proxy and always needs Bearer-token auth, Tenrai may need a
-# proxy but needs no auth header (see app.py's build_application()) —
-# every other provider (AniList/Shikimori) shares "search_client".
-# Used by search.py's search/pick flow and both screenshots.py's/
-# screenshot_gallery.py's gallery flow.
 _TMDB_CLIENT_BOT_DATA_KEY = "tmdb_client"
 _TENRAI_CLIENT_BOT_DATA_KEY = "tenrai_client"
 
@@ -123,18 +117,13 @@ async def _search_and_build_keyboard(
 
 
 def client_for_source(context: ContextTypes.DEFAULT_TYPE, source: Provider) -> httpx.AsyncClient:
-    """The httpx client to talk to `source` with. Annotated on both ends
-    on purpose: `bot_data` is an untyped dict, so an unannotated return
-    made this Unknown — and since every search, screenshot fetch and
-    image download in the package funnels through here, that one Unknown
-    was enough to stop `ty` checking a single call made on a client
-    anywhere downstream. app.py puts a real AsyncClient under all three
-    keys (see build_application), so the cast states what is already
-    true rather than papering over a doubt."""
+    """Select the client for a provider's catalog and screenshot requests."""
     if source == Provider.TMDB:
         key = _TMDB_CLIENT_BOT_DATA_KEY
     elif source == Provider.TENRAI:
         key = _TENRAI_CLIENT_BOT_DATA_KEY
+    elif source == Provider.SHIKIMORI and "shikimori_client" in context.bot_data:
+        key = "shikimori_client"
     else:
         key = "search_client"
     return cast(httpx.AsyncClient, context.bot_data[key])
