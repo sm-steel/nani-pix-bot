@@ -4,8 +4,10 @@ import argparse
 import json
 import sys
 
+from .companions import companion_jobs
 from .manifest import ROOT, ImageJob, club_jobs
 from .platform import generate, image_fields
+from .registration import export_png
 from .review import candidate_path, contact_sheet, save_new, validated_png
 
 
@@ -22,10 +24,9 @@ def _generate(job: ImageJob) -> None:
     print(pending.relative_to(ROOT).as_posix())
 
 
-def _approve(job: ImageJob) -> None:
+def _approve(job: ImageJob, anchor: tuple[int, int] | None = None) -> None:
     data = (ROOT / candidate_path(job)).read_bytes()
-    validated_png(job, data)
-    save_new(ROOT / job.output, data)
+    save_new(ROOT / job.output, export_png(job, data, anchor))
     print(job.output.as_posix())
 
 
@@ -35,6 +36,8 @@ def _request_manifest(jobs: tuple[ImageJob, ...]) -> None:
             "key": job.key,
             "output": job.output.as_posix(),
             "references": [path.as_posix() for path in job.references],
+            "runtime_size": job.runtime_size,
+            "accessory_pivot": job.accessory_pivot,
             **image_fields(job),
         }
         for job in jobs
@@ -49,28 +52,36 @@ def _sheet(jobs: tuple[ImageJob, ...]) -> None:
     print(path.relative_to(ROOT).as_posix())
 
 
-def main() -> int:
-    """Run one command, with live generation limited to a named asset."""
-    jobs = club_jobs()
-    by_key = {job.key: job for job in jobs}
+def _parse(
+    groups: dict[str, tuple[ImageJob, ...]], by_key: dict[str, ImageJob]
+) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("manifest", "sheet"):
-        commands.add_parser(name)
-    for name in ("generate", "approve"):
-        commands.add_parser(name).add_argument("key", choices=by_key)
-    args = parser.parse_args()
+        commands.add_parser(name).add_argument("group", choices=groups, nargs="?", default="club")
+    commands.add_parser("generate").add_argument("key", choices=by_key, metavar="KEY")
+    approval = commands.add_parser("approve")
+    approval.add_argument("key", choices=by_key, metavar="KEY")
+    approval.add_argument("--anchor", type=int, nargs=2, metavar=("X", "Y"))
+    return parser.parse_args()
+
+
+def main() -> int:
+    """Run one command, with live generation limited to a named asset."""
+    groups = {"club": club_jobs(), "companions": companion_jobs()}
+    by_key = {job.key: job for jobs in groups.values() for job in jobs}
+    args = _parse(groups, by_key)
 
     try:
         match args.command:
             case "manifest":
-                _request_manifest(jobs)
+                _request_manifest(groups[args.group])
             case "sheet":
-                _sheet(jobs)
+                _sheet(groups[args.group])
             case "generate":
                 _generate(by_key[args.key])
             case "approve":
-                _approve(by_key[args.key])
+                _approve(by_key[args.key], tuple(args.anchor) if args.anchor is not None else None)
     except (OSError, ValueError) as exc:
         print(exc, file=sys.stderr)
         return 1

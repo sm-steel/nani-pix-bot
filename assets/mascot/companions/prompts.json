@@ -1,0 +1,55 @@
+{
+  "style": "Original compact anime companion sprite for One More Episode, a winter club marathon. Soft cel shading with clean edges, a large readable face, and distinct shapes at 48 px. Use a true transparent background, generous margin, and no scenery, lettering, floor, border, cast shadow, extra figures or accessories. Keep effects close to the body.",
+  "master": "One full-body neutral three-quarter view with the face turned gently to viewer's left, both eyes visible where anatomy permits. Show the complete silhouette, face, crown and signature details. This is the canonical identity and local-color reference.",
+  "registered": "One complete three-quarter silhouette facing gently to viewer's left. Keep the approved head size and place the center of the head's crown close to (512, 384) on the 1024 px canvas, leaving 96 px of clear margin on all sides for registration. Leave the crown clearly visible for a wearable. Keep identity, body scale and signature markings consistent with the master.",
+  "portrait": "One head-and-shoulders portrait representing the default unadorned appearance, centered in a roughly circular silhouette for an avatar crop. Keep the face, ears and signature details inside the central 70 percent.",
+  "poses": {
+    "idle": "Relaxed neutral resting posture, softly alert with a closed mouth.",
+    "happy": "Open friendly smile, softened eyelids and a gentle forward lean.",
+    "sleeping": "Closed eyes, steady soft breathing and a curled or tucked body, with the crown still visible.",
+    "excited": "Ears, limbs or equivalent extremities perk up in an eager bounce, with wide bright eyes.",
+    "confused": "Asymmetric brows or equivalent expression and a small puzzled lean while keeping the head pivot visible.",
+    "sad": "Lowered ears or equivalent extremities, moist eyes and a withdrawn stance, without large tears.",
+    "celebrating": "Triumphant full-body cheer, optional two tiny floating accents in the companion's palette.",
+    "special": "Show its signature action in one readable motion: {special}.",
+    "bond": "Use the calm idle pose with the bonded appearance: {bond}. Preserve the silhouette and face markings."
+  },
+  "companions": {
+    "mochi": {
+      "name": "Mochi",
+      "appearance": "A rice-cake cat with a squat round ivory mochi body, two small pointed ears, pale rose inner ears, tiny apricot paws, a curved dumpling tail and plum eyes. Use a low, pillowy silhouette with one crease above each paw.",
+      "special": "stretch into a soft mochi arch and spring back, tiny paws planted",
+      "bond": "toasted mochi, with golden seared patches and caramel edges"
+    },
+    "mikan": {
+      "name": "Mikan",
+      "appearance": "A mandarin fox with upright triangular rust-orange ears, a white muzzle and bib, dark ankle tips, warm brown eyes and a large curled segmented mandarin tail with a small green leaf at the tip. Use a lively wedge silhouette and tiny dark freckles on its nose.",
+      "special": "hug its segmented citrus tail and beam as a tiny citrus glint pops",
+      "bond": "mandarin blossom, with ivory petal markings along the tail and pale peach blossom accents"
+    },
+    "yuki": {
+      "name": "Yuki",
+      "appearance": "A hovering snow spirit with a cool white teardrop body, uneven scallops along the lower edge, two small mitten-like arms, lapis eyes and one icy blue crystal centered on the forehead. No animal ears or feet.",
+      "special": "cup a miniature six-point snow crystal between both arms",
+      "bond": "aurora snow, with mint and lilac gradients on the body fringe and an opalescent forehead crystal"
+    },
+    "glitch": {
+      "name": "Glitch",
+      "appearance": "A low, squat pixel creature assembled from stepped indigo blocks, a bright cyan square eye, a smaller magenta square eye, two blocky feet and one offset square pixel hovering near the right cheek. Use crisp stair-step edges and a lively asymmetric silhouette.",
+      "special": "briefly split into three small offset channel echoes while keeping the primary face sharp",
+      "bond": "rainbow pixel, with short orderly chromatic accents along the same stepped edges"
+    },
+    "kotatsu": {
+      "name": "Kotatsu",
+      "appearance": "A blanket dragon with a squat ochre head, nubby curved horns, rust eyes, two tiny forepaws, a short tapered tail and a cinnamon plaid quilt wrapped around its compact body. Two quilt corners resemble folded wings.",
+      "special": "spread its folded quilt wings and puff one tiny cozy ember",
+      "bond": "ember blanket, with a warm reddish quilt and restrained ember-orange stitching"
+    },
+    "hoshi": {
+      "name": "Hoshi",
+      "appearance": "A stardust rabbit with long upright ears whose inner fur is lavender, a midnight indigo coat, pale cream crescent chest patch, gold eyes, and a round softly glowing star-speckled tail. Keep a tall narrow silhouette with two clearly separated ears.",
+      "special": "hop in place and trace one tiny four-point star with a front paw",
+      "bond": "constellation rabbit, with pale gold star points linked by thin lines on the indigo flank and ears"
+    }
+  }
+}
