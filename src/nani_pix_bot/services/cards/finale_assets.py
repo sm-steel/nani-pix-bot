@@ -1,8 +1,6 @@
 """Resolve the immutable item choices stored for finale postcard replay."""
 
 import re
-from importlib import import_module
-from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -18,12 +16,13 @@ from nani_pix_bot.services.cards.finale_postcard import (
 )
 from nani_pix_bot.services.cosmetics.frames import apply_frame
 from nani_pix_bot.services.cosmetics.looks import banner_path
+from nani_pix_bot.services.ny27_social.art import CompanionArt, Pose, png, sprite
+from nani_pix_bot.services.ny27_social.companions import key_for
 from nani_pix_bot.services.seasons.finale import RUN_ID
 
 _SLUG = re.compile(r"[a-z0-9_]+")
 _VISUAL = re.compile(r"(?:[a-z0-9_]+/)+[a-z0-9_]+\.(?:png|webp|jpg)")
 _ART = SEASON_ART_DIR / RUN_ID
-_SOCIAL = "nani_pix_bot.services.ny27_social"
 
 
 def _read(path: Path) -> bytes | None:
@@ -31,22 +30,18 @@ def _read(path: Path) -> bytes | None:
 
 
 def _companion(selection: dict[str, Any]) -> bytes | None:
-    item = selection.get("item_id") or ""
-    key = item.removeprefix(f"{RUN_ID}/companion.")
-    if not key or not _SLUG.fullmatch(key) or selection.get("hidden", False):
+    key = key_for(selection.get("item_id"))
+    if key is None or selection.get("hidden", False):
         return None
     accessory = selection.get("accessory") or ""
-    if find_spec(_SOCIAL) is None:
-        return _read(_ART / "companions" / key / "idle.png")
-    art = import_module(f"{_SOCIAL}.art")
-    look = art.CompanionArt(
+    look = CompanionArt(
         key,
-        art.Pose.IDLE,
+        Pose.IDLE,
         accessory if _SLUG.fullmatch(accessory) else None,
         appearance=bool(selection.get("special")),
     )
-    sprite = art.sprite(look, (480, 480))
-    return art.png(sprite) if sprite is not None else None
+    image = sprite(look, (480, 480))
+    return png(image) if image is not None else None
 
 
 def _keepsake(item_id: str | None) -> bytes | None:

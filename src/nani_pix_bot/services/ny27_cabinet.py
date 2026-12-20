@@ -109,12 +109,10 @@ def cabinet(session: Session, player_id: int) -> list[Trophy]:
     )
     for row in items:
         key = _ITEM_KEYS[row.item_id]
-        trophy = Trophy(
-            key, player_id, row.season_id, RUN_ID, str(row.source), as_utc(row.acquired_at)
-        )
-        previous = trophies.get(key)
-        if previous is None or trophy.awarded_at < previous.awarded_at:
-            trophies[key] = trophy
+        if key not in trophies:
+            trophies[key] = Trophy(
+                key, player_id, row.season_id, RUN_ID, str(row.source), as_utc(row.acquired_at)
+            )
     return sorted(trophies.values(), key=lambda trophy: (trophy.awarded_at, trophy.key))
 
 
@@ -153,8 +151,9 @@ def grant(
     )
     item_id = f"{RUN_ID}/trophy.{key}"
     if registry.item(item_id) is not None:
-        request = inventory.ItemGrant(item_id, ItemSource.TROPHY, season.id)
-        inventory.grant(session, player_id, request)
+        inventory.grant(
+            session, player_id, inventory.ItemGrant(item_id, ItemSource.TROPHY, season.id)
+        )
     logger.info(
         "awarded trophy {trophy} to {recipient_id}",
         trophy=key,
