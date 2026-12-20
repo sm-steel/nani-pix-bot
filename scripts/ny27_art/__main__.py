@@ -24,9 +24,9 @@ def _generate(job: ImageJob) -> None:
     print(pending.relative_to(ROOT).as_posix())
 
 
-def _approve(job: ImageJob, anchor: tuple[int, int] | None = None) -> None:
+def _approve(job: ImageJob, anchor: tuple[int, int] | None = None, scale: float = 1.0) -> None:
     data = clean_alpha((ROOT / candidate_path(job)).read_bytes())
-    save_new(ROOT / job.output, export_png(job, data, anchor))
+    save_new(ROOT / job.output, export_png(job, data, anchor, scale))
     print(job.output.as_posix())
 
 
@@ -63,6 +63,7 @@ def _parse(
     approval = commands.add_parser("approve")
     approval.add_argument("key", choices=by_key, metavar="KEY")
     approval.add_argument("--anchor", type=int, nargs=2, metavar=("X", "Y"))
+    approval.add_argument("--scale", type=float, default=1.0)
     return parser.parse_args()
 
 
@@ -81,7 +82,8 @@ def main() -> int:
             case "generate":
                 _generate(by_key[args.key])
             case "approve":
-                _approve(by_key[args.key], tuple(args.anchor) if args.anchor is not None else None)
+                anchor = tuple(args.anchor) if args.anchor is not None else None
+                _approve(by_key[args.key], anchor, args.scale)
     except (OSError, ValueError) as exc:
         print(exc, file=sys.stderr)
         return 1

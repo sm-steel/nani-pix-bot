@@ -18,7 +18,7 @@
     "mochi": {
       "name": "Mochi",
       "appearance": "A rice-cake cat with a squat round ivory mochi body, two small pointed ears, pale rose inner ears, tiny apricot paws, a curved dumpling tail and plum eyes. Use a low, pillowy silhouette with one crease above each paw.",
-      "special": "stretch into a soft mochi arch and spring back, tiny paws planted",
+      "special": "stretch into a soft mochi arch with tiny paws planted, captured at maximum stretch in one pose. Only one cat in the image",
       "bond": "toasted mochi, with golden seared patches and caramel edges"
     },
     "mikan": {
@@ -37,7 +37,7 @@
       "name": "Glitch",
       "appearance": "A low, squat pixel creature assembled from stepped indigo blocks, a bright cyan square eye, a smaller magenta square eye, two blocky feet and one offset square pixel hovering near the right cheek. Use crisp stair-step edges and a lively asymmetric silhouette.",
       "special": "briefly split into three small offset channel echoes while keeping the primary face sharp",
-      "bond": "rainbow pixel, with short orderly chromatic accents along the same stepped edges"
+      "bond": "rainbow pixel, with short red, amber, lime and cyan bands built into its existing block edges. Keep the two original eye colors. Leave the top of its head bare and preserve the original outline"
     },
     "kotatsu": {
       "name": "Kotatsu",

@@ -6,12 +6,10 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
 from scripts.ny27_art.companions import RUNTIME as COMPANIONS
 from scripts.ny27_art.manifest import ImageJob
 from scripts.ny27_art.platform import image_fields
-from scripts.ny27_art.registration import export_png
-from scripts.ny27_art.review import candidate_path, contact_sheet, save_new
-
 from scripts.ny27_art.props import (
     RUNTIME,
     accessory_targets,
@@ -21,6 +19,8 @@ from scripts.ny27_art.props import (
 )
 from scripts.ny27_art.props_alpha import clear_alpha_noise
 from scripts.ny27_art.props_sheets import persist_crops, sheet_request
+from scripts.ny27_art.registration import export_png
+from scripts.ny27_art.review import candidate_path, contact_sheet, save_new
 
 _REVIEW = Path(".ny27-art") / "props-review"
 _POSES = (

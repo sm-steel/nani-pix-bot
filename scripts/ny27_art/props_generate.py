@@ -6,11 +6,10 @@ from pathlib import Path
 
 from scripts.ny27_art.manifest import ImageJob
 from scripts.ny27_art.platform import generate
-from scripts.ny27_art.review import candidate_path, save_new, validated_png
-
 from scripts.ny27_art.props import object_batches, props_jobs
 from scripts.ny27_art.props_alpha import clear_alpha_noise
 from scripts.ny27_art.props_sheets import sheet_request
+from scripts.ny27_art.review import candidate_path, save_new, validated_png
 
 
 def _request(job: ImageJob, root: Path, references: Path) -> Path:

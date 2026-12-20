@@ -4,11 +4,11 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
-from scripts.ny27_art.manifest import ImageJob
-from scripts.ny27_art.review import CANDIDATES, validated_png
 
+from scripts.ny27_art.manifest import ImageJob
 from scripts.ny27_art.props import object_batches
 from scripts.ny27_art.props_alpha import clear_alpha_noise
+from scripts.ny27_art.review import CANDIDATES, validated_png
 
 
 def sheet_request(batch: str) -> ImageJob:
