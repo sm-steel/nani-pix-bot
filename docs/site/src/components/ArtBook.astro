@@ -1,0 +1,82 @@
+---
+import works from '../artbook.json';
+import '../styles/artbook.css';
+
+interface Props { lang: 'en' | 'ru' }
+const { lang } = Astro.props;
+const ru = lang === 'ru';
+const root = import.meta.env.BASE_URL.replace(/\/$/, '') + '/';
+const media = root + 'artbook/';
+const groups = [...new Set(works.map(work => work.section))];
+const videos = works.filter(work => work.file.endsWith('.mp4')).length;
+const hero = works.find(work => work.file.endsWith('-key-visual.webp'))!;
+const names: Record<string, string> = {
+  Announcements: 'Анонсы', Transitions: 'Переходы', 'Win effects': 'Эффекты победы',
+  'Key art': 'Главные иллюстрации', 'Ending cards': 'Эндкарты', Episodes: 'Эпизоды',
+  Friendship: 'Дружба', 'Model sheets': 'Листы персонажей', Costumes: 'Костюмы',
+  Companions: 'Спутники', Clubroom: 'Клубная комната', 'In game': 'В игре',
+  Stickers: 'Стикеры', Achievements: 'Достижения', Trophies: 'Трофеи', Gifts: 'Подарки',
+  'Profile banners': 'Баннеры профиля', Frames: 'Рамки', 'Sleepy Glitches': 'Сонные сбои',
+  Fortunes: 'Предсказания', 'Room layers': 'Интерьер', Overlays: 'Слои', 'Contact sheets': 'Обзорные листы',
+};
+const label = (name: string) => ru ? names[name] ?? name : name;
+const tiles = ['Companions','Achievements','Trophies','Gifts','Stickers','Costumes','Friendship'];
+---
+  <div id="artbook" class="not-content">
+    <header style={{backgroundImage: `linear-gradient(90deg,rgba(13,13,35,.98),rgba(17,17,40,.64) 43%,transparent 84%),url("${media + hero.file}")`}}>
+      <div>
+        <small>✦ &nbsp; Nani Pix &nbsp; / &nbsp; {ru ? 'Новый год 2027' : 'New Year 2027'}</small>
+        <h1>One More Episode!</h1>
+        <p>{works.length - videos} {ru ? 'изображений' : 'images'} • {videos} {ru ? 'роликов' : 'playable clips'} • {groups.length} {ru ? 'коллекции' : 'collections'}</p>
+      </div>
+    </header>
+    <nav>
+      <button id="all" aria-pressed="true">{ru ? 'Все' : 'All'}</button>
+      <button id="motion" aria-pressed="false">▶ {ru ? 'Анимации' : 'Animations'}</button>
+      <select id="category" aria-label={ru ? 'Коллекция' : 'Collection'}>
+        <option value="">{ru ? 'Все коллекции' : 'All collections'}</option>
+        {groups.map(name => <option value={name}>{label(name)}</option>)}
+      </select>
+      <input id="search" type="search" placeholder={ru ? 'Персонаж или название…' : 'Search art, characters, or titles…'} aria-label={ru ? 'Поиск' : 'Search art'} />
+      <button id="mat" data-other={ru ? 'Тёмный фон' : 'Dark canvas'}>{ru ? 'Светлый фон' : 'Light canvas'}</button>
+      <button id="size" data-other={ru ? 'Мельче' : 'Smaller tiles'}>{ru ? 'Крупнее' : 'Larger tiles'}</button>
+      <output id="count">{works.length}</output>
+    </nav>
+    <div class="works">
+      <h2 id="empty" hidden>{ru ? 'Ничего не найдено. Попробуйте другое название.' : 'No matches. Try another title.'}</h2>
+      {groups.map(name => {
+        const members = works.filter(work => work.section === name);
+        return <div data-group={name}>
+          <h2>{label(name)} <span>{members.length}</span></h2>
+          <section class:list={{wide: !tiles.includes(name)}}>
+            {members.map(({file,title,detail}) => {
+              const video = file.endsWith('.mp4');
+              const thumb = media + 'thumb/' + file.replace(/\.mp4$/, '.webp');
+              const local = ru && detail && name !== 'Stickers';
+              const caption = local ? detail : title;
+              return <article data-detail={local ? title : detail} data-section={label(name)}>
+                {video ?
+                  <video controls playsinline preload="none" loop muted aria-label={title} poster={thumb} src={media + file}></video> :
+                  <button aria-label={caption}><img alt={caption} loading="lazy" decoding="async" src={thumb} /></button>}
+                <footer>
+                  <button>{caption}</button>
+                  <a href={media + file} target="_blank" rel="noopener" aria-label={(ru ? 'Открыть файл' : 'Open file') + ' · ' + caption}>↗</a>
+                </footer>
+              </article>
+            })}
+          </section>
+        </div>
+      })}
+    </div>
+    <dialog aria-labelledby="title">
+      <div id="screen"></div>
+      <footer>
+        <div id="caption"><small></small><b id="title"></b><div></div></div>
+        <button id="prev" aria-label={ru ? 'Назад' : 'Previous'}>←</button>
+        <button id="next" aria-label={ru ? 'Далее' : 'Next'}>→</button>
+        <a class="link" target="_blank" rel="noopener">{ru ? 'Открыть файл' : 'Open file'} ↗</a>
+        <button id="dismiss" autofocus>{ru ? 'Закрыть' : 'Close'} ✕</button>
+      </footer>
+    </dialog>
+    <script src="../artbook.ts"></script>
+  </div>

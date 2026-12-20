@@ -38,6 +38,7 @@ export default defineConfig({
           items: [
             { autogenerate: { directory: 'players' } },
             { label: 'Seasons', translations: { ru: 'Сезоны' }, items: [{ autogenerate: { directory: 'seasons' } }] },
+            { label: 'One More Episode! Gallery', translations: { ru: 'Галерея «Ещё одну серию!»' }, link: '/gallery/' },
           ],
         },
         { label: 'Group admins', translations: { ru: 'Админам группы' }, items: [{ autogenerate: { directory: 'admins' } }] },
