@@ -24,6 +24,7 @@ class Post:
     # Rich-message markdown sent right after (the season guide). Only a post
     # with a batch_id joins an album, so a post with `rich` is always sent alone.
     rich: str | None = None
+    prepared_image: bytes | None = None
 
 
 class Where(TypedDict, total=False):

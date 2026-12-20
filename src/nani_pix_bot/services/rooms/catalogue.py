@@ -113,3 +113,12 @@ def inventory_items(slot: CosmeticSlot) -> tuple[Item, ...]:
 def participation_unlocks(completed: int) -> frozenset[str]:
     """Cumulative furniture entitlements for distinct New Year participations."""
     return frozenset(key for key, item in FURNITURE.items() if 0 < item.participations <= completed)
+
+
+def room_rewards() -> tuple[Item, ...]:
+    """Starter furniture, participation rewards and the photo for the New Year run."""
+    return tuple(
+        item
+        for item in inventory_items(CosmeticSlot.ROOM_FURNITURE)
+        if ItemSource.STORY in item.grant_sources
+    )

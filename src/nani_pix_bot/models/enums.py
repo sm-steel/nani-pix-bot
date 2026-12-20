@@ -483,6 +483,7 @@ class OutboxKind(enum.StrEnum):
     # Halloween: the boss game announcement, a Bone Collector find
     GOAL_BOSS = "goal_boss"
     BONE_FOUND = "bone_found"
+    SOCIAL_SUMMARY = "social_summary"
 
 
 class PeriodType(enum.StrEnum):
@@ -532,8 +533,15 @@ class CosmeticSlot(enum.StrEnum):
     NAME_FLAIR = "name_flair"
     GUESS_REACTION = "guess_reaction"
     PROFILE_BANNER = "profile_banner"
+    COMPANION = "companion"
+    PET_ACCESSORY = "pet_accessory"
+    PET_LOOK = "pet_look"
+    PET_INTERACTION = "pet_interaction"
+    PORTRAIT = "portrait"
+    TROPHY = "trophy"
     TITLE = "title"
     MASCOT_COSTUME = "mascot_costume"  # 🎭 Halloween: how Nani Pix looks on game pictures
+    ROOM_FURNITURE = "room_furniture"
 
 
 class ItemSource(enum.StrEnum):

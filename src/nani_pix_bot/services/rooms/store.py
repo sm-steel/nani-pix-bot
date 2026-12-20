@@ -12,6 +12,8 @@ from nani_pix_bot.models.enums import ItemSource, SeasonStatus
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.services.cosmetics import inventory
+from nani_pix_bot.services.ny27_social import art, display
+from nani_pix_bot.services.ny27_social.state import item_id as social_item_id
 from nani_pix_bot.services.rooms.catalogue import FURNITURE, RUN_ID, Slot
 from nani_pix_bot.services.rooms.clubroom import ParticipantPet
 from nani_pix_bot.services.rooms.layout import STARTER_ITEMS, EditError, Room, validate_save
@@ -170,13 +172,10 @@ class RoomStore:
     def participant_pet(self, session: Session, player_id: int) -> ParticipantPet | None:
         """Resolve the currently equipped, visible companion and accessory."""
         state = self.progress.get_progress(session, player_id, "equipment", "companion")
-        if state is None or state.data.get("hidden") or not (item_id := state.data.get("item_id")):
+        if state is None or (look := display.from_equipment(state.data)) is None:
             return None
-        pet = item_id.rsplit(".", 1)[-1].rsplit("/", 1)[-1]
-        art = f"companions/{pet}/sleeping.png"
-        selected = state.data.get("accessory")
-        accessory = f"companions/accessories/{selected}.png" if selected else None
-        return ParticipantPet(player_id, item_id, art, accessory)
+        body, accessory = art.asset_keys(look)
+        return ParticipantPet(player_id, social_item_id("companion", look.key), body, accessory)
 
     def view(
         self, session: Session, owner_id: int, lang: str, *, initialize: bool = False

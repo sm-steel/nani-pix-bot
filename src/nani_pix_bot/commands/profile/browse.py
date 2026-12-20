@@ -30,6 +30,7 @@ from nani_pix_bot.commands.profile.data import (
     list_data,
     parse,
 )
+from nani_pix_bot.commands.social_views import links
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.models.enums import ShowcaseKind
 from nani_pix_bot.services import i18n, players, settings
@@ -81,6 +82,7 @@ def card_keyboard(order: list[int], viewing: Viewing, lang: str) -> InlineKeyboa
     if owner == target:
         rows.append([someone_else.button(SOMEONE_ELSE_PREFIX, "profile", owner, lang)])
     if viewing.editable:
+        rows.append(links(owner, lang))
         edit_button = InlineKeyboardButton(
             i18n.t("profile.edit", lang), callback_data=edit_data(owner, ShowcaseKind.STAMP, 0)
         )
