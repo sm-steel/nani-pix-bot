@@ -11,6 +11,7 @@ on:
       - "docs/site/**"
       - "scripts/gen_docs_stages.py"
       - "scripts/gen_docs_cards.py"
+      - "scripts/gen_docs_newyear_life.py"
       - "src/nani_pix_bot/services/pixelate/**"
       - "src/nani_pix_bot/services/settings/stage_config.py"
       - "src/nani_pix_bot/services/cards/**"
@@ -18,6 +19,7 @@ on:
       - "src/nani_pix_bot/services/economy/config.py"
       - "src/nani_pix_bot/services/cosmetics/**"
       - "src/nani_pix_bot/services/reveal/**"
+      - "src/nani_pix_bot/services/rooms/**"
       - "src/nani_pix_bot/services/seasons/**"
       - "src/nani_pix_bot/seasons/**"
       - "src/nani_pix_bot/assets/**"
@@ -26,6 +28,7 @@ on:
       - "src/nani_pix_bot/app.py"
       - "src/nani_pix_bot/commands/helpers/bot_menu.py"
       - "tests/docs/**"
+      - "tests/scripts/test_gen_docs_*.py"
       - "mise.toml"
       - "mise.lock"
       - ".github/workflows/docs.yml"
@@ -58,15 +61,19 @@ jobs:
       - name: Install project dependencies
         run: uv sync
 
-      - name: Guide tests (page parity, command table, stage generator)
-        run: uv run pytest -q tests/docs tests/scripts/test_gen_docs_stages.py tests/scripts/test_gen_docs_cards.py
+      - name: Guide and media generator tests
+        run: >-
+          uv run pytest -q tests/docs
+          tests/scripts/test_gen_docs_stages.py
+          tests/scripts/test_gen_docs_cards.py
+          tests/scripts/test_gen_docs_newyear.py
+          tests/scripts/test_gen_docs_newyear_life.py
 
       - name: Install site dependencies
         working-directory: docs/site
         run: npm ci
 
-      # prebuild regenerates the pixelation-stage images, the cards and the cosmetic
-      # clips first (the clips need the ffmpeg installed above).
+      # prebuild generates the guide images and cosmetic clips.
       - name: Build site
         working-directory: docs/site
         run: npm run build
