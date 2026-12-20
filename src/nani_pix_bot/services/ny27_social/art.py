@@ -97,20 +97,34 @@ def gallery_art(look: CompanionArt, *, portrait: bool = False) -> bytes | None:
     return png(canvas)
 
 
-def puzzle_still(data: bytes, look: CompanionArt | None) -> bytes:
-    """Put the pet in a footer entirely outside the screenshot pixels."""
-    if look is None:
+def puzzle_still(
+    data: bytes, look: CompanionArt | None, *, reaction: Image.Image | None = None
+) -> bytes:
+    """Put optional art in a shared footer outside the screenshot pixels."""
+    if look is None and reaction is None:
         return data
     with Image.open(BytesIO(data)) as original:
         width, height = original.size
         strip = min(max(1, round(height * 0.20)), max(1, width // 3))
         inset = strip // 10
-        pet = sprite(look, (min(width - inset, strip * 2), strip - 2 * inset))
-        if pet is None:
+        bounds = (min(width - inset, strip * 2), strip - 2 * inset)
+        if reaction is not None and width > 2 * inset + 1:
+            reaction = ImageOps.contain(
+                reaction, (width // 2 - inset, bounds[1]), Image.Resampling.LANCZOS
+            )
+            bounds = (min(bounds[0], width // 2 - inset), bounds[1])
+        else:
+            reaction = None
+        pet = sprite(look, bounds) if look is not None else None
+        if pet is None and reaction is None:
             return data
         canvas = Image.new("RGBA", (width, height + strip), (39, 36, 61))
         canvas.paste(original, (0, 0))
-        canvas.alpha_composite(pet, (width - pet.width - inset, height + (strip - pet.height) // 2))
+        if reaction is not None:
+            canvas.alpha_composite(reaction, (inset, height + (strip - reaction.height) // 2))
+        if pet is not None:
+            position = (width - pet.width - inset, height + (strip - pet.height) // 2)
+            canvas.alpha_composite(pet, position)
     return png(canvas)
 
 

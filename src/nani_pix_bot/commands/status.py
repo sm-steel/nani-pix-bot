@@ -180,18 +180,12 @@ def _idle_text(session: Session, game: Game | None, lang: str) -> str:
 
 def _render(repost: _Repost) -> list[bytes]:
     def dress(image: bytes) -> bytes:
-        dressed = mascot.add_to_png(
-            stage_cosmetics.stage_png_with(
-                image,
-                repost.width,
-                repost.algorithm,
-                repost.frame,
-                repost.look,
-            ),
-            repost.pose,
-            repost.costume,
+        png = stage_cosmetics.stage_png_with(
+            image, repost.width, repost.algorithm, repost.frame, repost.look
         )
-        return companion_art.puzzle_still(dressed, repost.companion)
+        return stage_cosmetics.decorate_stage(
+            png, repost.look, repost.pose, repost.costume, repost.companion
+        )
 
     return [dress(image) for image in repost.images]
 

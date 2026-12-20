@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from nani_pix_bot.models.enums import CosmeticSlot, PixelAlgorithm
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.seasons.mechanics import HauntTwist
+from nani_pix_bot.seasons.newyear_glitches import WINTER_STYLE
 from nani_pix_bot.services import game as game_service
 from nani_pix_bot.services import mascot
 from nani_pix_bot.services import pixelate as pixelate_service
@@ -22,12 +23,14 @@ from nani_pix_bot.services.mascot import Pose
 from nani_pix_bot.services.ny27_social import art as companion_art
 from nani_pix_bot.services.ny27_social import display as companion_display
 from nani_pix_bot.services.seasons import (
+    glitch_art,
     glitch_games,
     haunting,
     modifiers,
     multipliers,
     sleepy_glitch,
     styles,
+    winter_grade,
 )
 
 
@@ -67,15 +70,23 @@ def stage_png_with(
     png = pixelate_service.pixelate(image_bytes, width, algorithm)
     if look is not None and look.haunt is not None:
         png = haunting.apply_twists(png, look.haunt.twists)
-    if look is not None and look.style is not None:
-        logger.debug("styling the stage image with {style!r}", style=look.style)
-        png = styles.apply_style(png, look.style)
+    if look is not None:
+        png = _apply_style(png, look)
     if look is not None and look.glitch is not None:
         png = sleepy_glitch.apply(png, look.glitch, look.glitch_stage)
     if frame is None:
         return png
     logger.debug("framing the stage image with {frame!r}", frame=frame)
     return frames.apply_frame(png, frame)
+
+
+def _apply_style(png: bytes, look: SeasonLook) -> bytes:
+    if look.style is None:
+        return png
+    logger.debug("styling the stage image with {style!r}", style=look.style)
+    if look.style == WINTER_STYLE and look.glitch and look.glitch_stage < sleepy_glitch.CLEAN_STAGE:
+        return winter_grade.apply_art(png)
+    return styles.apply_style(png, look.style)
 
 
 def _progress(session: Session, game: Game) -> StageProgress | HardModeTurnProgress:
@@ -179,6 +190,21 @@ def costume_for(session: Session, game: Game) -> str | None:
     return key
 
 
+def decorate_stage(
+    png: bytes,
+    look: SeasonLook,
+    pose: Pose,
+    costume: str | None,
+    companion: companion_art.CompanionArt | None,
+) -> bytes:
+    """Finish the current stage with Nani and the optional footer art."""
+    dressed = mascot.add_to_png(png, pose, costume)
+    reaction = (
+        glitch_art.reaction(look.glitch.key) if look.glitch and look.glitch_stage == 1 else None
+    )
+    return companion_art.puzzle_still(dressed, companion, reaction=reaction)
+
+
 def stage_png(
     session: Session,
     game: Game,
@@ -189,13 +215,15 @@ def stage_png(
     """The stage image as posted: twisted, styled, framed, Nani on top in her
     pose and costume."""
     progress = _progress(session, game)
+    look = season_look(session, game, progress)
     png = stage_png_with(
         image_bytes,
         width,
         game.pixel_algorithm,
         frame_for(session, game),
-        season_look(session, game, progress),
+        look,
     )
     pose = mascot.stage_pose(progress.number, progress.total, overthrow=overthrow)
-    dressed = mascot.add_to_png(png, pose, costume_for(session, game))
-    return companion_art.puzzle_still(dressed, companion_display.for_stage(session, game))
+    return decorate_stage(
+        png, look, pose, costume_for(session, game), companion_display.for_stage(session, game)
+    )
