@@ -13,6 +13,7 @@ from nani_pix_bot.services import i18n
 
 START_PREFIX = "ny27_"
 CALLBACK_PREFIX = "ny27:"
+PLAYER_TARGETS = frozenset({"album", "room"})
 PROFILE_DESTINATIONS = ("room", "companions", "trophies", "marathon", "clubroom")
 INVENTORY_DESTINATIONS = ("album", "friends", "gifts", "wrapped")
 
@@ -32,7 +33,7 @@ def route(parts: list[str], viewer_id: int) -> tuple[str, int] | None:
         return None
     if not rest:
         return name, viewer_id
-    if name == "room" and len(rest) == 1 and (target := player_id(rest[0])) is not None:
+    if name in PLAYER_TARGETS and len(rest) == 1 and (target := player_id(rest[0])) is not None:
         return name, target
     return None
 

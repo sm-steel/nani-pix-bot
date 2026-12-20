@@ -158,17 +158,17 @@ async def test_social_module_registers_one_shared_callback(monkeypatch, context)
 
 
 async def test_achievement_catalog_link_checks_membership(monkeypatch, context) -> None:
-    gallery = SimpleNamespace(open_gallery=AsyncMock())
-    monkeypatch.setattr(season_feature_links, "optional_module", lambda _path: gallery)
+    open_gallery = AsyncMock()
+    monkeypatch.setattr(season_feature_links.newyear_gallery, "open_gallery", open_gallery)
     context.args = ["ach_newyear"]
     dm = _update()
     await onboarding.start_command(dm, context)
-    gallery.open_gallery.assert_awaited_once_with(dm.message, context, 1)
+    open_gallery.assert_awaited_once_with(dm.message, context, 1)
 
-    gallery.open_gallery.reset_mock()
+    open_gallery.reset_mock()
     context.bot.get_chat_member.return_value = SimpleNamespace(status=ChatMemberStatus.LEFT)
     await onboarding.start_command(dm, context)
-    gallery.open_gallery.assert_not_awaited()
+    open_gallery.assert_not_awaited()
     dm.message.reply_text.assert_awaited_once_with(i18n.t("dm_start.not_a_member", "EN"))
 
 
@@ -270,7 +270,8 @@ async def test_outsider_cannot_open_from_command_link_or_callback(context, route
         ("ny27:2:album", "profile.not_yours"),
         ("ny27:1:retired", "season_nav.unavailable"),
         ("ny27:1:room:53", "profile.gone"),
-        ("ny27:1:album:53", "season_nav.unavailable"),
+        ("ny27:1:album:53", "profile.gone"),
+        ("ny27:1:clubroom:53", "season_nav.unavailable"),
         (f"ny27:1:room:{MAX_ID + 1}", "season_nav.unavailable"),
     ],
 )

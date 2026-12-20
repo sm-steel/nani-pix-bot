@@ -1,5 +1,7 @@
+from datetime import date
 from unittest.mock import AsyncMock, MagicMock, Mock
 
+from PIL import Image
 from telegram import Message
 from telegram.constants import ChatMemberStatus, ChatType
 
@@ -10,6 +12,7 @@ from nani_pix_bot.models.player import Player
 from nani_pix_bot.services.rooms.catalogue import Slot
 from nani_pix_bot.services.rooms.clubroom import ClubroomProgress, ParticipantPet, clubroom_scene
 from nani_pix_bot.services.rooms.layout import DEFAULT_LAYOUT, Room
+from nani_pix_bot.services.rooms.render import SIZE
 from nani_pix_bot.services.rooms.store import DisplayItem, RoomView
 
 _ITEM = "old/album_card.01"
@@ -45,7 +48,7 @@ def _tap(message, data, actor=5):
     query = Mock(message=message, from_user=Mock(id=actor), data=data)
     query.answer = AsyncMock()
     query.edit_message_media = AsyncMock()
-    return Mock(callback_query=query, effective_chat=message.chat)
+    return Mock(callback_query=query, effective_chat=message.chat, effective_message=message)
 
 
 def _button(markup, action):
@@ -130,12 +133,6 @@ async def test_room_links_from_group_and_refuses_dm_outsiders(session_factory):
 
 async def test_shared_pagination_is_owner_bound(session_factory):
     context = _context(session_factory)
-    from datetime import date
-
-    from PIL import Image
-
-    from nani_pix_bot.services.rooms.render import SIZE
-
     pets = tuple(ParticipantPet(i, "mochi", "pet.png") for i in range(10))
     context.bot_data["clubroom"] = Mock()
     context.bot_data["clubroom"].view.return_value = clubroom_scene(
@@ -152,3 +149,40 @@ async def test_shared_pagination_is_owner_bound(session_factory):
     own = _tap(message, advance)
     await shared.clubroom_callback(own, context)
     own.callback_query.edit_message_media.assert_awaited_once()
+
+
+async def test_clubroom_opens_in_the_game_topic_with_pagination(session_factory):
+    context = _context(session_factory)
+    context.bot_data["season_entries"] = load()
+    context.bot_data["clubroom"] = Mock()
+    pets = tuple(ParticipantPet(i, "mochi", "pet.png") for i in range(10))
+    context.bot_data["clubroom"].view.return_value = clubroom_scene(
+        ClubroomProgress(80, pets), date(2027, 1, 2)
+    )
+    context.bot_data["room_assets"] = lambda _: Image.new("RGBA", SIZE)
+    message = _message()
+    message.chat.type = ChatType.SUPERGROUP
+    message.chat.id = -42
+    message.message_thread_id = 7
+    update = Mock(
+        message=message,
+        effective_message=message,
+        effective_chat=message.chat,
+        effective_user=Mock(id=5),
+    )
+    await season_navigation._command("clubroom", update, context)
+    message.reply_photo.assert_awaited_once()
+    message.reply_text.assert_not_awaited()
+    markup = message.reply_photo.await_args.kwargs["reply_markup"]
+    advance = _button(markup, "1")
+    assert advance == "c27:5:1"
+    tap = _tap(message, advance)
+    await shared.clubroom_callback(tap, context)
+    tap.callback_query.edit_message_media.assert_awaited_once()
+    context.bot.get_chat_member.assert_not_awaited()
+
+    message.message_thread_id = 8
+    message.reply_photo.reset_mock()
+    await season_navigation._command("clubroom", update, context)
+    message.reply_photo.assert_not_awaited()
+    message.reply_text.assert_not_awaited()

@@ -3,8 +3,10 @@
 from telegram import Message, Update
 from telegram.ext import ContextTypes
 
+from nani_pix_bot.commands.achievements import newyear_gallery
 from nani_pix_bot.commands.achievements.common import outsider_refusal
 from nani_pix_bot.commands.season_entries import entries, optional_module
+from nani_pix_bot.services.achievements.newyear_catalogue import GALLERY_PAYLOAD
 
 
 async def open_feature_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -13,7 +15,7 @@ async def open_feature_link(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     if message is None or user is None or not args or len(args) != 1:
         return False
     payload = args[0]
-    if payload == "ach_newyear":
+    if payload == GALLERY_PAYLOAD:
         return await _achievements(message, context, user.id)
     if payload.startswith("ny_"):
         return await _story(message, context, user.id)
@@ -23,14 +25,11 @@ async def open_feature_link(update: Update, context: ContextTypes.DEFAULT_TYPE) 
 
 
 async def _achievements(message: Message, context: ContextTypes.DEFAULT_TYPE, viewer: int) -> bool:
-    gallery = optional_module("nani_pix_bot.commands.achievements.newyear_gallery")
-    if gallery is None:
-        return False
     refusal = await outsider_refusal(context, viewer, "season achievements deep link")
     if refusal is not None:
         await message.reply_text(refusal)
     else:
-        await gallery.open_gallery(message, context, viewer)
+        await newyear_gallery.open_gallery(message, context, viewer)
     return True
 
 

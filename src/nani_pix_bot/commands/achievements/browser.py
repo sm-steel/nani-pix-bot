@@ -192,7 +192,7 @@ async def open_top(message: Message, context: ContextTypes.DEFAULT_TYPE) -> None
 
 
 def _valid_tap(query: CallbackQuery) -> tuple[str, list] | None:
-    parsed = parse(query.data or "")
+    parsed = parse(query.data) if isinstance(query.data, str) else None
     if parsed is None or query.message is None or query.from_user is None:
         logger.warning("ignored a malformed or stale achievements tap {data!r}", data=query.data)
         return None

@@ -39,6 +39,11 @@ class _Entry:
     def hidden(self) -> bool:
         return self.slot.definition.hidden and not self.grants
 
+    @property
+    def latest(self) -> AchievementGrant | None:
+        """The highest earned tier, if any."""
+        return max(self.grants, key=lambda grant: grant.tier) if self.grants else None
+
 
 def season_id(session: Session) -> int | None:
     """The New Year schedule, including its archived gallery once ended."""
@@ -71,6 +76,12 @@ def button(lang: str) -> InlineKeyboardButton:
     )
 
 
+def _back_button(owner_id: int, lang: str) -> InlineKeyboardButton:
+    return InlineKeyboardButton(
+        i18n.t("newyear_achievements.back", lang), callback_data=f"{PREFIX}v:{owner_id}:a:0"
+    )
+
+
 def _keyboard(owner_id: int, category: str, lang: str) -> InlineKeyboardMarkup:
     tabs = [
         tab_button(_label(key, lang), current=key == category, callback_data=f"{PREFIX}n:{i}")
@@ -88,12 +99,7 @@ def _keyboard(owner_id: int, category: str, lang: str) -> InlineKeyboardMarkup:
                     callback_data=f"{PREFIX}y:{index}",
                 )
             ],
-            [
-                InlineKeyboardButton(
-                    i18n.t("newyear_achievements.back", lang),
-                    callback_data=f"{PREFIX}v:{owner_id}:a:0",
-                )
-            ],
+            [_back_button(owner_id, lang)],
         ]
     )
 
@@ -127,7 +133,8 @@ def _row(entry: _Entry, lang: str) -> str:
     if entry.hidden:
         return f"- ◼ {md_escape(i18n.t('achievement.hidden', lang))}"
     defn = entry.slot.definition
-    tier = max((grant.tier for grant in entry.grants), default=0)
+    latest = entry.latest
+    tier = latest.tier if latest is not None else 0
     name = md_escape(names.name(defn, tier, lang))
     condition = md_escape(names.description(defn, tier, lang))
     showcase = i18n.t("newyear_achievements.showcase", lang) if defn.pays_currency else ""
@@ -140,10 +147,10 @@ def _row(entry: _Entry, lang: str) -> str:
 def view(session: Session, owner: int, index: int, lang: str) -> tuple[str, InlineKeyboardMarkup]:
     """Render one gallery category, hiding names, art keys and unearned secret conditions."""
     category = _category(index)
-    markup = _keyboard(owner, category, lang)
     schedule_id = season_id(session)
     if schedule_id is None:
-        return md_escape(i18n.t("newyear_achievements.unavailable", lang)), markup
+        text = md_escape(i18n.t("newyear_achievements.unavailable", lang))
+        return text, InlineKeyboardMarkup([[_back_button(owner, lang)]])
     entries, grants = _entries(session, schedule_id, owner, category)
     total = sum(len(slot.definition.tiers) for slot in SLOTS)
     title = i18n.t("newyear_achievements.title", lang)
@@ -156,7 +163,9 @@ def view(session: Session, owner: int, index: int, lang: str) -> tuple[str, Inli
         md_escape(f"{count} · {_actual(grants, lang)}"),
         f"## {md_escape(_label(category, lang))}",
     ]
-    return "\n".join([*headers, *(_row(entry, lang) for entry in entries)]), markup
+    return "\n".join([*headers, *(_row(entry, lang) for entry in entries)]), _keyboard(
+        owner, category, lang
+    )
 
 
 def tap(
@@ -183,7 +192,7 @@ def _emblem(entry: _Entry) -> Image.Image:
     if entry.hidden:
         draw.ellipse((26, 26, 118, 118), fill="#171724")
         return tile
-    latest = max(entry.grants, key=lambda grant: grant.tier, default=None)
+    latest = entry.latest
     color = _COLORS.get(Rarity(latest.rarity), "#797990") if latest is not None else "#797990"
     draw.ellipse((15, 15, 129, 129), outline=color, width=4)
     path = SEASON_ART_DIR / RUN_ID / "achievements" / f"{entry.slot.emblem}.png"
@@ -206,6 +215,17 @@ def _sheet(entries: Sequence[_Entry]) -> bytes:
     return output.getvalue()
 
 
+def _emblem_label(entry: _Entry, lang: str) -> str:
+    if entry.hidden:
+        return i18n.t("achievement.hidden", lang)
+    latest = entry.latest
+    title = names.name(entry.slot.definition, latest.tier if latest is not None else 0, lang)
+    if latest is None:
+        return title
+    rarity = i18n.t(f"achievement.rarity.{Rarity(latest.rarity).value}", lang)
+    return f"{title} ({rarity})"
+
+
 async def show_emblems(
     query: CallbackQuery, context: ContextTypes.DEFAULT_TYPE, fields: list[int | str]
 ) -> None:
@@ -213,17 +233,15 @@ async def show_emblems(
     owner, index = query.from_user.id, cast(int, fields[0])
     category = _category(index)
     with session_scope(context.bot_data["session_factory"]) as session:
-        schedule_id = season_id(session)
-        if schedule_id is None:
-            return
         lang = settings.get_language(session)
-        entries, _ = _entries(session, schedule_id, owner, category)
-        tiles = [
-            i18n.t("achievement.hidden", lang)
-            if entry.hidden
-            else names.name(entry.slot.definition, 0, lang)
-            for entry in entries
-        ]
+        schedule_id = season_id(session)
+        entries = _entries(session, schedule_id, owner, category)[0] if schedule_id else None
+    if entries is None:
+        await context.bot.send_message(
+            chat_id=owner, text=i18n.t("newyear_achievements.unavailable", lang)
+        )
+        return
+    tiles = [_emblem_label(entry, lang) for entry in entries]
     image = await asyncio.to_thread(_sheet, entries)
     await context.bot.send_photo(
         chat_id=query.from_user.id,
