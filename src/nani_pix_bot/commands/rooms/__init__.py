@@ -13,9 +13,13 @@ PERSONAL_CALLBACKS = (
 SHARED_CALLBACKS = (CallbackQueryHandler(shared.clubroom_callback, pattern=rf"^{shared.PREFIX}"),)
 
 
-def navigation_entry(opener, callbacks: tuple[CallbackQueryHandler, ...]) -> SeasonEntry | None:
+def navigation_entry(
+    opener, callbacks: tuple[CallbackQueryHandler, ...], *, in_game_topic: bool = False
+) -> SeasonEntry | None:
     """Provide an entry for the permanent season navigation registry."""
-    return SeasonEntry(opener, callbacks) if core_clubroom() is not None else None
+    if core_clubroom() is None:
+        return None
+    return SeasonEntry(opener, callbacks, in_game_topic=in_game_topic)
 
 
 def install(application: Application) -> None:

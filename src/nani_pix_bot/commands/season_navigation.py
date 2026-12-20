@@ -11,6 +11,7 @@ from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
 from nani_pix_bot.commands.season_entries import DESTINATIONS, entries, load
 from nani_pix_bot.commands.season_links import (
     CALLBACK_PREFIX,
+    PLAYER_TARGETS,
     START_PREFIX,
     dm_button,
     player_id,
@@ -26,7 +27,7 @@ def _lang(context: ContextTypes.DEFAULT_TYPE) -> str:
         return settings.get_language(session)
 
 
-def _room_owner(context: ContextTypes.DEFAULT_TYPE, viewer_id: int, args: list[str]) -> int | None:
+def _owner(context: ContextTypes.DEFAULT_TYPE, viewer_id: int, args: list[str]) -> int | None:
     with session_scope(context.bot_data["session_factory"]) as session:
         return resolve_owner(session, viewer_id, args)
 
@@ -105,7 +106,8 @@ async def _direct(
     if private and (refusal := await outsider_refusal(context, viewer_id, f"/{name}")):
         await message.reply_text(refusal)
         return
-    if name not in entries(context):
+    entry = entries(context).get(name)
+    if entry is None:
         logger.warning("requested an unavailable season destination", destination=name)
         await message.reply_text(i18n.t("season_nav.unavailable", _lang(context)))
         return
@@ -113,14 +115,14 @@ async def _direct(
         logger.warning("refused /wrapped with arguments")
         await message.reply_text(i18n.t("wrapped.self_only", _lang(context)))
         return
-    args = (context.args or []) if name == "room" else []
-    target = _room_owner(context, viewer_id, args) if args else viewer_id
+    args = (context.args or []) if name in PLAYER_TARGETS else []
+    target = _owner(context, viewer_id, args) if args else viewer_id
     if target is None:
-        logger.warning("asked for the /room of an unknown player")
+        logger.warning("asked for /{destination} of an unknown player", destination=name)
         await message.reply_text(
             i18n.t("profile.unknown", _lang(context), username=args[0].lstrip("@"))
         )
-    elif private:
+    elif private or entry.in_game_topic:
         await _open(update, context, name, target)
     else:
         await _redirect(message, context, name, target if target != viewer_id else None)

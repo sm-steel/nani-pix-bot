@@ -25,7 +25,8 @@ DESTINATIONS = (
 class SeasonEntry:
     """A feature opener and its callback handlers.
 
-    The opener receives a checked member and a resolved player ID. Use
+    The opener receives a resolved player ID after the router checks DM
+    membership or, when enabled, the configured game topic. Use
     update.effective_message for commands, deep links and navigation taps.
     Navigation taps are already answered before the opener runs. Feature
     callbacks must check membership, ownership and current state.
@@ -33,6 +34,7 @@ class SeasonEntry:
 
     open: Callable[[Update, ContextTypes.DEFAULT_TYPE, int], Awaitable[None]]
     callbacks: tuple[CallbackQueryHandler, ...] = ()
+    in_game_topic: bool = False
 
 
 def optional_module(name: str) -> ModuleType | None:

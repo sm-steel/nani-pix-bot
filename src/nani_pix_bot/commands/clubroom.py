@@ -13,4 +13,4 @@ async def _open(update: Update, context: ContextTypes.DEFAULT_TYPE, viewer_id: i
         await shared.show_clubroom(message, context, viewer_id)
 
 
-season_entry = navigation_entry(_open, SHARED_CALLBACKS)
+season_entry = navigation_entry(_open, SHARED_CALLBACKS, in_game_topic=True)
