@@ -1,3 +1,8 @@
+## v1.22.1 · 2026-11-19
+
+### 🛠 Fixed
+- `/help` now arrives in separate messages so you can read the full guide.
+
 ## v1.22.0 · 2026-10-29
 
 ### ✨ New
@@ -19,8 +24,3 @@
 - ☠️ Win 7 haunted rounds to collect all the bones and earn the Mini Skeleton name flair.
 - 📖 When a season is announced and when it starts, Nani Pix follows the banner with a guide to everything the season brings: what you earn, each new mechanic with its numbers in tables, the commands to try, and links to the matching pages of the user's guide.
 - 👮 Admins start the season with `/season schedule yokai_1 <start> <end>`.
-
-## v1.20.0 · 2026-10-19
-
-### ✨ New
-- 🧙‍♀️ Meet **Nani Pix**, the game's host: a pixel mage who now speaks as herself in every message and watches every round from the corner of the picture, reacting to how it goes, from a sly grin when she steals a turn to a cheer when someone gets it.

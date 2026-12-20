@@ -25,6 +25,8 @@ def _set_required_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     monkeypatch.delenv("LOG_FORMAT", raising=False)
     monkeypatch.delenv("TELEGRAM_PROXY_URL", raising=False)
+    monkeypatch.delenv("SHIKIMORI_PROXY_URL", raising=False)
+    monkeypatch.delenv("SHIKIMORI_FALLBACK_PROXY_URL", raising=False)
 
 
 def test_load_config_reads_all_required_values(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -40,6 +42,47 @@ def test_load_config_reads_all_required_values(monkeypatch: pytest.MonkeyPatch) 
     assert loaded.log_level == "INFO"
     assert loaded.log_format == "text"
     assert loaded.telegram_proxy_url is None
+    assert loaded.shikimori_proxy_url is None
+    assert loaded.shikimori_fallback_proxy_url is None
+
+
+def test_shikimori_proxy_credentials_are_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    _set_required_env(monkeypatch)
+    primary = "http://primary-user:example%40credential@primary.example:8888"
+    fallback = "http://fallback-user:backup%40credential@fallback.example:8888"
+    monkeypatch.setenv("SHIKIMORI_PROXY_URL", primary)
+    monkeypatch.setenv("SHIKIMORI_FALLBACK_PROXY_URL", fallback)
+
+    loaded = config.load_config()
+    assert loaded.shikimori_proxy_url == primary
+    assert loaded.shikimori_fallback_proxy_url == fallback
+    assert {"primary-user", "fallback-user", "example@credential", "backup@credential"}.issubset(
+        loaded.secret_values()
+    )
+    assert "credential" not in repr(loaded)
+
+
+@pytest.mark.parametrize(
+    ("name", "url", "message"),
+    [
+        ("SHIKIMORI_PROXY_URL", "http://example.invalid", "authenticated http proxy url"),
+        ("SHIKIMORI_PROXY_URL", "socks5://example-user:sample@example.invalid", "authenticated"),
+        (
+            "SHIKIMORI_FALLBACK_PROXY_URL",
+            "http://example-user:sample@example.invalid",
+            "requires SHIKIMORI_PROXY_URL",
+        ),
+    ],
+)
+def test_invalid_shikimori_proxy_settings_hide_url(
+    monkeypatch: pytest.MonkeyPatch, name: str, url: str, message: str
+) -> None:
+    _set_required_env(monkeypatch)
+    monkeypatch.setenv(name, url)
+    with pytest.raises(RuntimeError, match=message) as exc:
+        config.load_config()
+    assert str(exc.value).startswith(name)
+    assert url not in str(exc.value)
 
 
 def test_load_config_parses_admin_user_ids(monkeypatch: pytest.MonkeyPatch) -> None:

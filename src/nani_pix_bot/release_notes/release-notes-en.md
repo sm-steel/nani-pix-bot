@@ -1,2 +1,2 @@
 ### 🛠 Fixed
-- `/help` now arrives in separate messages so you can read the full guide.
+- Shikimori searches and screenshots are back when I need help finding your next round.
