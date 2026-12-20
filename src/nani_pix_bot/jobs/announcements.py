@@ -164,8 +164,10 @@ def _collect(session_factory: sessionmaker[Session]) -> list[Post]:
 
 
 def _event_key(post: Post) -> object:
-    """Posts of one event share a key; one without an event is its own."""
-    return post.batch_id if post.batch_id is not None else ("row", post.row_ids)
+    """Keep expiring posts separate so each gets a delivery-time check."""
+    if post.batch_id is not None and post.expires_at is None:
+        return post.batch_id
+    return ("row", post.row_ids)
 
 
 def _albums(group: list[Post]) -> list[list[Post]]:
@@ -261,10 +263,14 @@ async def _send_each(
 ) -> tuple[list[int], list[int], set[int]]:
     """One message per post, reusing the bytes already rendered (a card that
     failed to draw goes out as text). A failure stops here: the posts before
-    it stay posted, it and the rest are reported failed. The third value is the
-    rows of DMs given up on: settled like posted, but not actually sent."""
+    it stay posted, it and the rest are reported failed. The third value is
+    undeliverable or expired rows, which are settled without sending."""
     given_up: set[int] = set()
     for done, (post, image) in enumerate(zip(group, images, strict=True)):
+        if post.expires_at is not None and datetime.now(UTC) >= post.expires_at:
+            logger.info("expired announcement {outbox_ids} was dropped", outbox_ids=post.row_ids)
+            given_up.update(post.row_ids)
+            continue
         try:
             await send_one(context, post, image)
         except Forbidden as exc:

@@ -2,6 +2,7 @@
 and how one goes out (the card or text, then its rich message if it has one)."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TypedDict
 
 from loguru import logger
@@ -24,6 +25,7 @@ class Post:
     # Rich-message markdown sent right after (the season guide). Only a post
     # with a batch_id joins an album, so a post with `rich` is always sent alone.
     rich: str | None = None
+    expires_at: datetime | None = None  # exclusive UTC delivery deadline
 
 
 class Where(TypedDict, total=False):
