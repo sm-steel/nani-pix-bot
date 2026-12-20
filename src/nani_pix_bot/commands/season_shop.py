@@ -13,18 +13,24 @@ from nani_pix_bot.commands.achievements.common import MAX_ID, outsider_refusal
 from nani_pix_bot.commands.helpers import item_preview
 from nani_pix_bot.commands.helpers.dm_view import DmCommand, reply_with_view
 from nani_pix_bot.db import session_scope
-from nani_pix_bot.models.enums import ConsumableKind, SeasonStatus
+from nani_pix_bot.models.enums import ConsumableKind, CosmeticSlot, SeasonStatus
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.seasons import registry
-from nani_pix_bot.seasons.definition import SeasonRun
+from nani_pix_bot.seasons.definition import MAX_SHOP_CHARMS, SeasonRun
 from nani_pix_bot.seasons.registry import ResolvedItem
 from nani_pix_bot.services import i18n, players, settings
 from nani_pix_bot.services.cosmetics import consumable_card
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.seasons import schedule, season_shop
-from nani_pix_bot.services.seasons.season_shop import ShopRefusal, ShopRefusedError, Stock
+from nani_pix_bot.services.seasons.season_shop import (
+    Selection,
+    ShopRefusal,
+    ShopRefusedError,
+    Stock,
+)
 
 PREFIX = "sshop:"
+_PURCHASE_STATES = MAX_SHOP_CHARMS + 1
 
 
 def _button(
@@ -155,7 +161,12 @@ def _offer(
     buttons = []
     if row.left > 0:
         buy_label = i18n.t("season_shop.buy", lang, price=row.offer.price)
-        buttons.append(_button(buy_label, "b", season_id, index))
+        if consumable is None:
+            buttons.append(_button(buy_label, "b", season_id, index))
+        else:
+            buttons.append(
+                _button(buy_label, "c", season_id, index * _PURCHASE_STATES + row.bought)
+            )
     buttons.append(_button(i18n.t("season_shop.back", lang), "m", season_id))
     return _Offer(text, InlineKeyboardMarkup([buttons]), _resolved(row), consumable)
 
@@ -235,7 +246,11 @@ async def _on_menu(
 
 
 def _purchase(
-    session: Session, user: User, season_id: int, index: int, lang: str
+    session: Session,
+    user: User,
+    season_id: int,
+    selection: Selection,
+    lang: str,
 ) -> tuple[str, InlineKeyboardMarkup] | None:
     """Buys the offer; returns the result page, or None when the season isn't the open one."""
     open_run = _open(session, season_id)
@@ -243,17 +258,25 @@ def _purchase(
         return None
     season, run = open_run
     player = players.get_or_create_player(session, user.id, username=user.username)
-    row = season_shop.buy(session, season, run, player, index)
+    row = season_shop.buy(session, season, run, player, selection)
     text = i18n.t(
         "season_shop.bought",
         lang,
         name=_name(row, lang),
         balance=wallet.balance(session, user.id, season_id=season.id),
     )
-    if row.item_id is not None:
-        text += "\n" + i18n.t("season_shop.equip_hint", lang)
+    resolved = _resolved(row)
+    if resolved is not None:
+        hint = _EQUIP_HINTS.get(resolved.item.slot, "season_shop.equip_hint")
+        text += "\n" + i18n.t(hint, lang)
     back = _button(i18n.t("season_shop.back", lang), "m", season_id)
     return text, InlineKeyboardMarkup([[back]])
+
+
+_EQUIP_HINTS = {
+    CosmeticSlot.ROOM_FURNITURE: "cosmetics.room_hint",
+    CosmeticSlot.PET_ACCESSORY: "cosmetics.companion_hint",
+}
 
 
 def _refusal_numbers(
@@ -272,19 +295,25 @@ def _refusal_numbers(
 
 
 async def _on_buy(
-    query: CallbackQuery, context: ContextTypes.DEFAULT_TYPE, season_id: int, index: int
+    query: CallbackQuery,
+    context: ContextTypes.DEFAULT_TYPE,
+    season_id: int,
+    selection: int | Selection,
 ) -> None:
+    selected = Selection(selection) if isinstance(selection, int) else selection
     lang = _language(context)
     try:
         with session_scope(context.bot_data["session_factory"]) as session:
-            done = _purchase(session, query.from_user, season_id, index, lang)
+            done = _purchase(session, query.from_user, season_id, selected, lang)
     except ShopRefusedError as error:
-        numbers = _refusal_numbers(context, query.from_user.id, season_id, index)
+        numbers = _refusal_numbers(context, query.from_user.id, season_id, selected.index)
         await _refuse(query, context, error.refusal, **numbers)
         return
     except Exception:
         logger.opt(exception=True).error(
-            "buying offer {index} of the season shop failed", index=index, season_id=season_id
+            "buying offer {index} of the season shop failed",
+            index=selected.index,
+            season_id=season_id,
         )
         await query.answer(i18n.t("season_shop.failed", lang), show_alert=True)
         return
@@ -295,8 +324,15 @@ async def _on_buy(
     await query.edit_message_text(done[0], reply_markup=done[1])
 
 
-_TAPS = MappingProxyType({"i": _on_offer, "b": _on_buy, "m": _on_menu})
-_INDEXED = frozenset({"i", "b"})  # taps that name an offer as well as a season
+async def _on_confirm(
+    query: CallbackQuery, context: ContextTypes.DEFAULT_TYPE, season_id: int, selection: int
+) -> None:
+    index, expected = divmod(selection, _PURCHASE_STATES)
+    await _on_buy(query, context, season_id, Selection(index, expected))
+
+
+_TAPS = MappingProxyType({"i": _on_offer, "b": _on_buy, "c": _on_confirm, "m": _on_menu})
+_INDEXED = frozenset({"i", "b", "c"})
 
 
 def _numbers(args: list[str]) -> list[int] | None:

@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping
 from types import MappingProxyType
 
 from nani_pix_bot.models.enums import CurrencyReason, EventType
-from nani_pix_bot.seasons.definition import Goal, GoalKind
+from nani_pix_bot.seasons.definition import Goal, GoalKind, SnapshotGoalKind
 from nani_pix_bot.services import events, i18n
 from nani_pix_bot.services.achievements.definitions import History
 
@@ -80,6 +80,8 @@ _COUNTS: Mapping[GoalKind, Callable[[History], int]] = MappingProxyType(
 
 def progress(goal: Goal, history: History) -> int:
     """The raw count toward `goal`, not capped at its target."""
+    if isinstance(goal.kind, SnapshotGoalKind):
+        raise ValueError(f"goal {goal.kind.value!r} requires feature progress")
     if goal.kind is GoalKind.WINS:
         return _wins(goal.max_stage, history)
     return _COUNTS[goal.kind](history)
@@ -87,6 +89,8 @@ def progress(goal: Goal, history: History) -> int:
 
 def describe(goal: Goal, lang: str) -> str:
     key = f"season_objective.goal.{goal.kind.value}"
+    if isinstance(goal.kind, SnapshotGoalKind):
+        return i18n.t(key, lang, n=goal.target)
     if goal.kind is GoalKind.WINS and goal.max_stage is not None:
         key += "_by_stage"
     key += f".{i18n.plural(goal.target, lang)}"
