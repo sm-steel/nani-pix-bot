@@ -8,6 +8,7 @@ body:has(#artbook dialog[open]) { overflow: hidden; }
   color-scheme: dark;
   & :is(h1, h2) { color: inherit; font-family: inherit; }
   & article { margin: 0; }
+  .notice { margin-top: 6px; font-size: 14px; }
   * {
     box-sizing:border-box;
   }
