@@ -10,5 +10,6 @@ __pycache__/
 .claude/
 docs/site/node_modules/
 docs/site/dist/
+docs/site/public/artbook/
 docs/site/.astro/
 docs/site/src/assets/generated/
