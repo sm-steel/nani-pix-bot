@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.enums import ConsumableKind, CurrencyReason, ItemSource, SeasonStatus
 from nani_pix_bot.models.player import Player
-from nani_pix_bot.models.season import SeasonSchedule, SeasonShopPurchase
+from nani_pix_bot.models.season import SeasonBalance, SeasonSchedule, SeasonShopPurchase
 from nani_pix_bot.seasons.definition import CONSUMABLE_REWARDS, RewardKind, SeasonRun, ShopOffer
 from nani_pix_bot.services import settings
 from nani_pix_bot.services.achievements import engine, newyear, newyear_actions, newyear_events
@@ -20,7 +20,7 @@ from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.cosmetics import consumables, inventory
 from nani_pix_bot.services.cosmetics.inventory import ItemGrant
 from nani_pix_bot.services.economy import wallet
-from nani_pix_bot.services.economy.wallet import InsufficientCurrencyError, LedgerEntry
+from nani_pix_bot.services.economy.wallet import LedgerEntry
 from nani_pix_bot.services.events import as_utc
 from nani_pix_bot.services.seasons.progress import lock_season
 
@@ -31,6 +31,7 @@ class ShopRefusal(StrEnum):
     OWNED = "owned"
     SOLD_OUT = "sold_out"
     INSUFFICIENT = "insufficient"
+    STALE = "stale"
 
 
 class ShopRefusedError(Exception):
@@ -53,33 +54,49 @@ class Stock:
         return max(0, self.offer.limit - self.bought)
 
 
+@dataclass(frozen=True)
+class Selection:
+    """The offer and purchase count shown at confirmation."""
+
+    index: int
+    expected_bought: int | None = None
+
+
 def _item_id(run: SeasonRun, offer: ShopOffer) -> str | None:
     return f"{run.run_id}/{offer.item_key}" if offer.kind is RewardKind.ITEM else None
-
-
-def _bought(session: Session, season_id: int, player_id: int, key: str) -> int:
-    stmt = (
-        select(func.count())
-        .select_from(SeasonShopPurchase)
-        .where(
-            SeasonShopPurchase.season_id == season_id,
-            SeasonShopPurchase.player_id == player_id,
-            SeasonShopPurchase.offer_key == key,
-        )
-    )
-    return session.scalar(stmt) or 0
 
 
 def _stock_of(
     session: Session, season: SeasonSchedule, run: SeasonRun, player_id: int, offer: ShopOffer
 ) -> Stock:
     item_id = _item_id(run, offer)
-    owned = item_id is not None and inventory.owns(session, player_id, item_id)
-    return Stock(offer, item_id, _bought(session, season.id, player_id, offer.key), owned)
+    owned = item_id is not None and inventory.owns(session, player_id, item_id, for_update=True)
+    purchases = (
+        select(SeasonShopPurchase.id)
+        .where(
+            SeasonShopPurchase.season_id == season.id,
+            SeasonShopPurchase.player_id == player_id,
+            SeasonShopPurchase.offer_key == offer.key,
+        )
+        .with_for_update()
+    )
+    return Stock(offer, item_id, len(session.scalars(purchases).all()), owned)
 
 
 def stock(session: Session, season: SeasonSchedule, run: SeasonRun, player_id: int) -> list[Stock]:
-    return [_stock_of(session, season, run, player_id, offer) for offer in run.shop]
+    """The full menu, with ownership and purchase totals read in two queries."""
+    stmt = (
+        select(SeasonShopPurchase.offer_key, func.count())
+        .where(SeasonShopPurchase.season_id == season.id, SeasonShopPurchase.player_id == player_id)
+        .group_by(SeasonShopPurchase.offer_key)
+    )
+    bought = dict(session.execute(stmt).tuples().all())
+    owned = {entry.item_id for entry in inventory.owned(session, player_id)}
+    rows = []
+    for offer in run.shop:
+        item_id = _item_id(run, offer)
+        rows.append(Stock(offer, item_id, bought.get(offer.key, 0), item_id in owned))
+    return rows
 
 
 def _refuse(refusal: ShopRefusal, season: SeasonSchedule, run: SeasonRun, **fields) -> NoReturn:
@@ -139,12 +156,14 @@ def _settle_purchase(
     pid = player.telegram_user_id
     offer = before.offer
     entry = LedgerEntry(CurrencyReason.SEASON_SHOP, season_id=season.id, coins=True)
-    try:
-        charge = wallet.debit(session, player, offer.price, entry)
-    except InsufficientCurrencyError:
+    balance = session.get(
+        SeasonBalance, (season.id, pid), populate_existing=True, with_for_update=True
+    )
+    if balance is None or balance.coins < offer.price:
         _refuse(
             ShopRefusal.INSUFFICIENT, season, run, index=index, offer=offer.key, price=offer.price
         )
+    charge = wallet.debit(session, player, offer.price, entry)
     remaining = wallet.balance(session, pid, season.id) if run.run_id == RUN_ID else None
     _deliver(session, season, run, pid, before)
     session.add(
@@ -170,15 +189,21 @@ def _settle_purchase(
 
 
 def buy(
-    session: Session, season: SeasonSchedule, run: SeasonRun, player: Player, index: int
+    session: Session,
+    season: SeasonSchedule,
+    run: SeasonRun,
+    player: Player,
+    selection: int | Selection,
 ) -> Stock:
-    """Debit, deliver and credit achievements for one completed purchase."""
+    """Debit, deliver and grant achievements once for the confirmed offer state."""
     pid = player.telegram_user_id
+    selected = Selection(selection) if isinstance(selection, int) else selection
+    index = selected.index
     lock_season(session, season.id)
     session.get(Player, pid, with_for_update=True)
     before = _check_buyable(session, season, run, pid, index)
-    if before.item_id is not None and inventory.owns(session, pid, before.item_id, for_update=True):
-        _refuse(ShopRefusal.OWNED, season, run, offer=before.offer.key)
+    if selected.expected_bought is not None and before.bought != selected.expected_bought:
+        _refuse(ShopRefusal.STALE, season, run, index=index)
     with engine.digest(session, None) if run.run_id == RUN_ID else nullcontext():
         _settle_purchase(session, season, run, player, (index, before))
     return _stock_of(session, season, run, pid, before.offer)

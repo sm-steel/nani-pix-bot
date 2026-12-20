@@ -20,22 +20,22 @@ from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonResult, SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons.definition import Item
+from nani_pix_bot.seasons.runs.newyear_1 import RUN
 from nani_pix_bot.services import ny27_gift_store, ny27_reward_events
 from nani_pix_bot.services.achievements import newyear, newyear_games, outbox
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.game import state
 from nani_pix_bot.services.ny27_gifts import EXHAUSTED_COIN_AWARD, gift_items
-from nani_pix_bot.services.ny27_trophies import trophy_items
-from nani_pix_bot.services.seasons import dispatch, lifecycle, progress
+from nani_pix_bot.services.seasons import dispatch, lifecycle, progress, season_shop
 
 pytestmark = pytest.mark.achievements
 _NOW = datetime.now(UTC)
+_FURNITURE = ("room_furniture.screen.projector", "room_furniture.table.kotatsu")
 
 
 @pytest.fixture
 def integrated_season(session, fake_runs, monkeypatch):
-    template = fake_runs["demo_1"]
     album = tuple(
         Item(
             f"album_card.{i:02}",
@@ -45,9 +45,7 @@ def integrated_season(session, fake_runs, monkeypatch):
         )
         for i in range(1, 37)
     )
-    run = replace(
-        template, run_id="newyear_1", items=template.items + gift_items() + trophy_items() + album
-    )
+    run = replace(RUN, items=(*RUN.items, *album))
     fake_runs[run.run_id] = run
     season = SeasonSchedule(
         run_id=run.run_id,
@@ -181,6 +179,16 @@ def test_owned_album_and_saved_room_share_live_achievement_progress(session, int
     room = {"revision": 0, "starter_items": [starter], "placements": {"wallpaper": starter}}
     progress.save_progress(session, 1, "room", "personal", room)
     assert _keys(session, season, 1) == initial
+    selections = [
+        (i, offer.price) for i, offer in enumerate(RUN.shop) if offer.item_key in _FURNITURE
+    ]
+    assert len(selections) == 2
+    player = session.get_one(Player, 1)
+    coins = wallet.LedgerEntry(CurrencyReason.SEASON_GOAL, season_id=season.id, coins=True)
+    wallet.credit(session, player, 1 + sum(price for _, price in selections), coins)
+    for index, _ in selections:
+        season_shop.buy(session, season, RUN, player, season_shop.Selection(index, 0))
+    assert wallet.balance(session, 1, season.id) == 1
     placements = {
         "screen": "newyear_1/room_furniture.screen.projector",
         "table": "newyear_1/room_furniture.table.kotatsu",

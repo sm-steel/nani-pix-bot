@@ -133,6 +133,11 @@ def _concurrent(engine, operation, keys):
 
 
 def _check_completion_constraints(engine, season_id):
+    db = inspect(engine)
+    participant_indices = db.get_indexes("season_game_participants")
+    gift_indices = db.get_indexes("season_gifts")
+    assert any(index["column_names"] == ["player_id", "season_id"] for index in participant_indices)
+    assert any(index["column_names"] == ["recipient_id", "opened_at"] for index in gift_indices)
     with Session(engine) as session, session.begin():
         ordinals = select(SeasonGameCompletion.ordinal).order_by(SeasonGameCompletion.ordinal)
         assert list(session.scalars(ordinals)) == [1, 2, 3]

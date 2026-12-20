@@ -13,6 +13,7 @@ from nani_pix_bot.services.reveal.effects import (
     gashadokuro_rise,
     glitch,
     iris,
+    newyear_transitions,
     night_parade,
     ripple,
     shatter,
@@ -34,5 +35,6 @@ EFFECTS: Mapping[
         RevealEffect.CANDLE_SNUFF: candle_snuff.render_part1,
         RevealEffect.NIGHT_PARADE: night_parade.render_part1,
         RevealEffect.GASHADOKURO_RISE: gashadokuro_rise.render_part1,
+        **newyear_transitions.RENDERERS,
     }
 )

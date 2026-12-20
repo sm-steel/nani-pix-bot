@@ -5,6 +5,7 @@ caption show."""
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -148,7 +149,14 @@ def _banner(session: Session, player_id: int, played: list[str]) -> bytes | None
     """The equipped banner, else the key visual of the last season played."""
     equipped = inventory.equipped(session, player_id, CosmeticSlot.PROFILE_BANNER)
     if equipped is not None:
-        return looks.banner_path(equipped.run.run_id, equipped.item.look).read_bytes()
+        try:
+            return looks.banner_path(equipped.run.run_id, equipped.item.look).read_bytes()
+        except OSError as exc:
+            logger.warning(
+                "banner {item_id} could not be read: {error}",
+                item_id=equipped.item_id,
+                error=exc,
+            )
     return season_background(played[0]) if played else None
 
 

@@ -6,7 +6,7 @@ import enum
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from loguru import logger
@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from nani_pix_bot.models.enums import CurrencyReason, EventType
+from nani_pix_bot.models.enums import CurrencyReason, EventType, SeasonStatus
 from nani_pix_bot.models.halloween import Hex, OmikujiDraw
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
@@ -26,7 +26,7 @@ from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.cosmetics import consumables
 from nani_pix_bot.services.cosmetics.looks import SEASON_ART_DIR
 from nani_pix_bot.services.economy import wallet
-from nani_pix_bot.services.seasons import hexes, schedule
+from nani_pix_bot.services.seasons import hexes, newyear_progress, schedule
 from nani_pix_bot.services.seasons.hex_marks import naive_utc
 from nani_pix_bot.services.settings import get_group_timezone
 
@@ -36,6 +36,7 @@ _RNG = random.SystemRandom()
 class OmikujiRefusal(enum.StrEnum):
     CLOSED = "closed"  # no ACTIVE season, or its run has omikuji == ()
     ALREADY = "already"  # drew this local day
+    PARTICIPATION_REQUIRED = "participation_required"
 
 
 class OmikujiRefusedError(Exception):
@@ -51,6 +52,7 @@ class Draw:
     local_date: date
     prank: Hex | None  # None: no prank (not KYO, or spared)
     spared: bool  # KYO whose prank was skipped (opted out / already hexed)
+    next_draw: datetime | None = None
 
 
 def local_day(now: datetime, tz: ZoneInfo) -> date:
@@ -91,6 +93,20 @@ def _insert_row(session: Session, row: OmikujiDraw) -> None:
         raise _refuse(OmikujiRefusal.ALREADY) from None
 
 
+def _check_participant(
+    session: Session, season: SeasonSchedule, player_id: int, now: datetime
+) -> None:
+    current = session.get(SeasonSchedule, season.id, populate_existing=True, with_for_update=True)
+    if (
+        current is None
+        or current.status != SeasonStatus.ACTIVE
+        or now >= events.as_utc(current.end_at)
+    ):
+        raise _refuse(OmikujiRefusal.CLOSED)
+    if not newyear_progress.participated(session, current.id, player_id):
+        raise _refuse(OmikujiRefusal.PARTICIPATION_REQUIRED)
+
+
 def _pay(
     session: Session, player: Player, season: SeasonSchedule, run: SeasonRun, o: OmikujiOutcome
 ) -> None:
@@ -110,7 +126,10 @@ def _prank(session: Session, player: Player, run: SeasonRun, now: datetime) -> H
 
 def draw(session: Session, player: Player, now: datetime, rng: random.Random = _RNG) -> Draw:
     season, run = _resolve(session)
-    day = local_day(now, get_group_timezone(session))
+    tz = get_group_timezone(session)
+    day = local_day(now, tz)
+    if run.participant_fortunes:
+        _check_participant(session, season, player.telegram_user_id, now)
     earlier = drawn_today(session, season.id, player.telegram_user_id, day)
     if earlier is not None:
         raise _refuse(OmikujiRefusal.ALREADY, drawn_at=earlier.drawn_at.isoformat())
@@ -143,7 +162,9 @@ def draw(session: Session, player: Player, now: datetime, rng: random.Random = _
         **fields,
     )
     logger.info("drew omikuji {outcome}", **fields)
-    return Draw(run=run, outcome=outcome, local_date=day, prank=prank, spared=spared)
+    tomorrow = datetime.combine(day + timedelta(days=1), time.min, tz)
+    next_draw = tomorrow if tomorrow < events.as_utc(season.end_at) else None
+    return Draw(run, outcome, day, prank, spared, next_draw)
 
 
 def slip_png(run_id: str, kind: OmikujiKind) -> bytes | None:
