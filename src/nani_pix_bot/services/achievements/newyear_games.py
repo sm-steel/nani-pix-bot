@@ -196,8 +196,6 @@ def _player_facts(
     if player_id in clues.shared:
         distinct(facts, "helping_hand", (ordinal,))
     won = settled.game.status is GameStatus.WON and settled.game.winner_id == player_id
-    if won:
-        _win_facts(facts, settled, player_id, day, clues)
     _companion_facts(facts, player, settled.glitch, won=won)
     return facts
 
@@ -221,5 +219,9 @@ def on_game_completed(session: Session, settled: Settlement) -> list[Achievement
     evidence = {
         player.player_id: _player_facts(player, settled, day, clues, guessers) for player in players
     }
+    winner = game.winner_id
+    if event.event_type is EventType.GAME_WON and winner is not None:
+        # A manual result can name a winner without a recorded guess.
+        _win_facts(evidence.setdefault(winner, {}), settled, winner, day, clues)
     action = Action(game.season_id, "game", game.id, game.id, settled.completion.ordinal)
     return record_action(session, action, evidence)
