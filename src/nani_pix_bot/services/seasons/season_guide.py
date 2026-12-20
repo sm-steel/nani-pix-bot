@@ -24,6 +24,12 @@ def _url(page: str, lang: str) -> str:
     return f"{GUIDE_URL}{'ru/' if lang == 'RU' else ''}seasons/{page}/"
 
 
+def _rules_page(run: SeasonRun, fallback: str) -> str:
+    if run.run_id == RUN_ID and run.guide_page is not None:
+        return run.guide_page
+    return fallback
+
+
 def _section(title: str, blocks: list[str], page: str, lang: str) -> list[str]:
     link = f"📖 [{_t('more', lang)}]({_url(page, lang)})"
     return [f"## {title}", *blocks, link]
@@ -71,7 +77,7 @@ def _earning(run: SeasonRun, lang: str) -> list[str]:
     if run.shop:
         lines.append(_t("earn.shop", lang))
     lines.append(_t("earn.conversion", lang, rate=run.coins_per_currency))
-    return _section(_t("earn.title", lang), lines, "season-pass", lang)
+    return _section(_t("earn.title", lang), lines, _rules_page(run, "season-pass"), lang)
 
 
 def _haunt(run: SeasonRun, lang: str) -> list[str]:
@@ -96,7 +102,7 @@ def _event_day(run: SeasonRun, lang: str) -> list[str]:
     title = _t("event.title", lang, name=name, date=f"{event.day:02d}.{event.month:02d}")
     if run.run_id == RUN_ID:
         rules = md_escape(i18n.t("all_nighter.guide", lang, multiplier=event.coin_multiplier))
-        return [f"## {title}", rules]
+        return _section(title, [rules], _rules_page(run, "haunted-rounds"), lang)
     lines = []
     if event.all_haunted and run.haunt is not None:
         lines.append(_t("event.haunted", lang))
@@ -184,7 +190,7 @@ def _omikuji(run: SeasonRun, lang: str) -> list[str]:
         for outcome in run.omikuji
     ]
     lines = [_t("omikuji.body", lang), _table(head, rows)]
-    return _section(_t("omikuji.title", lang), lines, "omikuji-and-charms", lang)
+    return _section(_t("omikuji.title", lang), lines, _rules_page(run, "omikuji-and-charms"), lang)
 
 
 def _omamori_sources(run: SeasonRun, lang: str) -> list[str]:

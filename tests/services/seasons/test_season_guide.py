@@ -10,6 +10,7 @@ from nani_pix_bot.services.seasons import season_guide
 from nani_pix_bot.services.seasons.season_guide import GUIDE_URL
 
 YOKAI = registry.discover("nani_pix_bot.seasons.runs")["yokai_1"]
+NEW_YEAR = registry.discover("nani_pix_bot.seasons.runs")["newyear_1"]
 DEMO = registry.discover("tests.seasons.fake_runs")["demo_1"]  # no optional mechanics
 DOCS = Path(__file__).parents[3] / "docs" / "site" / "src" / "content" / "docs"
 LINK = re.compile(r"\]\((https://[^)]+)\)")
@@ -29,6 +30,15 @@ def test_every_link_points_at_a_real_guide_page(lang, started) -> None:
         path = url.removeprefix(GUIDE_URL).split("#")[0].strip("/")
         assert (DOCS / f"{path}.mdx").is_file(), url
         assert ("/ru/" in url) == (lang == "RU"), url
+
+
+@pytest.mark.parametrize(("lang", "localized"), [("EN", ""), ("RU", "ru/")])
+@pytest.mark.parametrize("started", [True, False])
+def test_new_year_announcements_use_the_localized_marathon_page(lang, localized, started) -> None:
+    text = _guide(NEW_YEAR, lang, started=started)
+    expected = f"{GUIDE_URL}{localized}seasons/one-more-episode/"
+    assert set(LINK.findall(text)) == {expected}
+    assert (DOCS / f"{localized}seasons/one-more-episode.mdx").is_file()
 
 
 @pytest.mark.parametrize("lang", ["EN", "RU"])
