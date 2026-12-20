@@ -544,6 +544,12 @@ class ItemSource(enum.StrEnum):
     SHOP = "shop"
     GOAL = "goal"  # the 100 Candles group goal: every contributor gets it
     BONES = "bones"  # a completed bone set
+    STORY = "story"
+    ALBUM = "album"
+    GIFT = "gift"
+    FRIENDSHIP = "friendship"
+    TROPHY = "trophy"
+    BOND = "bond"
 
 
 class PreviewKind(enum.StrEnum):

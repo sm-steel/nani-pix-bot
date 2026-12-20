@@ -1,7 +1,6 @@
 """Use the stored Sleepy Glitch throughout a New Year game."""
 
 from random import Random
-from typing import Protocol, cast
 
 from loguru import logger
 from sqlalchemy.orm import Session
@@ -14,23 +13,17 @@ from nani_pix_bot.services.seasons import modifiers, sleepy_glitch
 _RNG = Random()  # noqa: S311 - game variety
 
 
-class _GlitchFields(Protocol):
-    glitch_key: str | None
-    glitch_seed: int | None
-
-
 def on_activation(session: Session, game: Game, rng: sleepy_glitch.RollRng = _RNG) -> None:
     """Select and store the effect after tagging and event-day marking."""
     run = modifiers.season_of(session, game)
     if run is None or run.run_id != RUN_ID:
         return
     pick = sleepy_glitch.roll(rng, forced=game.event_day)
-    fields: _GlitchFields = cast("_GlitchFields", game)
-    fields.glitch_key = pick.key.value if pick else None
-    fields.glitch_seed = pick.seed if pick else None
+    game.glitch_key = pick.key.value if pick else None
+    game.glitch_seed = pick.seed if pick else None
     logger.info(
         "sleepy glitch at activation: {glitch_key}",
-        glitch_key=fields.glitch_key,
+        glitch_key=game.glitch_key,
         event_day=game.event_day,
         game_id=game.id,
     )
@@ -38,8 +31,7 @@ def on_activation(session: Session, game: Game, rng: sleepy_glitch.RollRng = _RN
 
 def stored(game: Game) -> sleepy_glitch.Glitch | None:
     """Read the activation snapshot, including on reposts and corrections."""
-    key = getattr(game, "glitch_key", None)
-    seed = getattr(game, "glitch_seed", None)
+    key, seed = game.glitch_key, game.glitch_seed
     if key is None or seed is None:
         return None
     try:

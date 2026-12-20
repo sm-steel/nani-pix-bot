@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 from loguru import logger
 from sqlalchemy.orm import Session
-from telegram import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, Update
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.achievements.common import MAX_ID, outsider_refusal
@@ -22,6 +22,7 @@ from nani_pix_bot.services import i18n, settings
 from nani_pix_bot.services.cosmetics import inventory
 
 PREFIX = "cos:"
+DEEPLINK = "cosmetics"
 _MENU = f"{PREFIX}m"
 _EQUIPPED_MARK = "✅ "
 # Titles are owned like any cosmetic but shown through /title (Player.title_key), so
@@ -108,13 +109,20 @@ async def cosmetics_command(update: Update, context: ContextTypes.DEFAULT_TYPE) 
     message, user = update.message, update.effective_user
     if not is_private_chat(update) or message is None or user is None:
         return
-    refusal = await outsider_refusal(context, user.id, "/cosmetics")
+    await open_cosmetics(message, context, user.id)
+
+
+async def open_cosmetics(
+    message: Message, context: ContextTypes.DEFAULT_TYPE, user_id: int
+) -> None:
+    """Open the caller's cosmetics menu after checking current group membership."""
+    refusal = await outsider_refusal(context, user_id, "/cosmetics")
     if refusal is not None:
         await message.reply_text(refusal)
         return
     with session_scope(context.bot_data["session_factory"]) as session:
         lang = settings.get_language(session)
-        text, markup = _menu(session, user.id, lang)
+        text, markup = _menu(session, user_id, lang)
     logger.info("opened /cosmetics{empty}", empty="" if markup else " (nothing owned)")
     if markup is None:
         await message.reply_text(text)

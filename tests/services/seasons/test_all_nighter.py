@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import pytest
 from PIL import Image, ImageDraw
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from nani_pix_bot.commands import status
 from nani_pix_bot.jobs import season_posts
@@ -145,17 +146,23 @@ def test_status_matches_posted_glitch(
     assert "\u00d73" in status.caption(repost.live, "RU")
 
 
-@pytest.mark.skipif(not hasattr(Game, "glitch_seed"), reason="requires core's game columns")
 def test_game_snapshot_survives_reload(session, untagged_game, newyear_season, monkeypatch):
     game = untagged_game
+    game.original_image = _screenshot()
     _activate(session, game, monkeypatch, MIDNIGHT)
     game_id = game.id
+    before = status._repost(session, game, MIDNIGHT)
+    assert before is not None
+    image = status._render(before)
     session.commit()
-    session.expunge_all()
-    reloaded = session.get(Game, game_id)
-    assert reloaded is not None
-    assert reloaded.event_day
-    assert glitch_games.stored(reloaded) == PICK
+    with Session(session.get_bind()) as restarted:
+        reloaded = restarted.get(Game, game_id)
+        assert reloaded is not None
+        assert reloaded.event_day
+        assert glitch_games.stored(reloaded) == PICK
+        after = status._repost(restarted, reloaded, DAY_END)
+        assert after is not None
+    assert status._render(after) == image
 
 
 @pytest.mark.parametrize("factor", [2, 3])
