@@ -6,7 +6,7 @@ from telegram import Message, Update, User
 from telegram.error import Forbidden
 from telegram.ext import ContextTypes
 
-from nani_pix_bot.commands import cosmetics, social
+from nani_pix_bot.commands import cosmetics, gifts, social, trophies
 from nani_pix_bot.commands.achievements.browser import Browse, open_browser
 from nani_pix_bot.commands.achievements.common import DEEP_LINK_PREFIX, MAX_ID, outsider_refusal
 from nani_pix_bot.commands.helpers.scoping import is_game_topic, is_private_chat
@@ -34,6 +34,7 @@ def _achievements_owner(args: list[str] | None) -> int | None:
 
 
 _STANDINGS_VIEWS = {(RULES_PAYLOAD,): open_rules, (RECENT_PAYLOAD,): open_recent}
+_REWARD_VIEWS = {("gifts",): gifts.open_menu, ("trophies",): trophies.open_menu}
 
 
 async def _members_only(
@@ -44,6 +45,17 @@ async def _members_only(
     if refusal is not None:
         await message.reply_text(refusal)
     return refusal is None
+
+
+async def _open_reward_link(
+    message: Message, context: ContextTypes.DEFAULT_TYPE, user: User
+) -> bool:
+    view = _REWARD_VIEWS.get(tuple(context.args or ()))
+    if view is None:
+        return False
+    if await _members_only(message, context, user.id, "New Year rewards deep link"):
+        await view(message, context, user.id)
+    return True
 
 
 async def _open_deep_link(message: Message, context: ContextTypes.DEFAULT_TYPE, user: User) -> bool:
@@ -75,7 +87,7 @@ async def _open_collection(
     elif payload in social.DESTINATIONS:
         await social.open_menu(message, context, user.id, payload)
     else:
-        return False
+        return await _open_reward_link(message, context, user)
     return True
 
 

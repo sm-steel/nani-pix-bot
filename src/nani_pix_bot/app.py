@@ -34,6 +34,7 @@ from nani_pix_bot.commands import (
     dm_start,
     game_flow,
     gamesenabled,
+    gifts,
     grant_item,
     grant_item_picker,
     hexes,
@@ -63,6 +64,7 @@ from nani_pix_bot.commands import (
     status,
     tip,
     title,
+    trophies,
     version,
 )
 from nani_pix_bot.commands.achievements import browser as achievements_browser
@@ -88,9 +90,9 @@ from nani_pix_bot.jobs.seasons import schedule_season_job
 from nani_pix_bot.jobs.timers import rearm_pending_timeouts
 from nani_pix_bot.logging_config import setup_logging
 from nani_pix_bot.models.enums import Provider
-from nani_pix_bot.services import settings
+from nani_pix_bot.services import ny27_reward_events, settings
 from nani_pix_bot.services.ny27_social import progress as social_progress
-from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as SOCIAL_RUN
+from nani_pix_bot.services.ny27_social.catalogue import RUN_ID as NEW_YEAR_RUN_ID
 from nani_pix_bot.services.seasons import dispatch
 from nani_pix_bot.services.version import installed_version
 
@@ -188,6 +190,8 @@ def _run_jobs_however_late(job_queue: JobQueue | None) -> None:
 
 
 def build_application(config: Config) -> Application:
+    dispatch.register(NEW_YEAR_RUN_ID, social_progress.on_season_event)
+    dispatch.register(NEW_YEAR_RUN_ID, ny27_reward_events.on_event)
     builder = ApplicationBuilder().token(config.bot_token)
     builder = builder.get_updates_connection_pool_size(GET_UPDATES_CONNECTION_POOL_SIZE)
     if config.telegram_proxy_url:
@@ -436,6 +440,12 @@ def build_application(config: Config) -> Application:
     application.add_handler(CommandHandler("profile", profile.profile_command))
     application.add_handler(CommandHandler(["companions", "friends"], social.social_command))
     application.add_handler(CallbackQueryHandler(social.callback, pattern=rf"^{social.PREFIX}"))
+    application.add_handler(CommandHandler("gifts", gifts.gifts_command))
+    application.add_handler(CommandHandler("trophies", trophies.trophies_command))
+    application.add_handler(CallbackQueryHandler(gifts.gifts_callback, pattern=rf"^{gifts.PREFIX}"))
+    application.add_handler(
+        CallbackQueryHandler(trophies.trophies_callback, pattern=rf"^{trophies.PREFIX}")
+    )
     application.add_handler(CommandHandler("shop", shop.shop_command))
     application.add_handler(CommandHandler("seasonpass", season_pass.season_pass_command))
     application.add_handler(CommandHandler("seasonshop", season_shop.season_shop_command))
@@ -504,7 +514,6 @@ async def _start_reveal(application: Application) -> None:
 
 
 async def _post_init(application: Application) -> None:
-    dispatch.register(SOCIAL_RUN, social_progress.on_season_event)
     session_factory = application.bot_data["session_factory"]
     await rearm_pending_timeouts(application.job_queue, session_factory)
     # The reveal worker (#295) before the reload: reloading may re-render a
