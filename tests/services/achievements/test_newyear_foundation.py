@@ -22,7 +22,7 @@ from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonResult, SeasonSchedule, SeasonXp
-from nani_pix_bot.models.season_progress import SeasonGameCompletion
+from nani_pix_bot.models.season_progress import SeasonGameCompletion, SeasonGameParticipant
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.mechanics import OmikujiKind, OmikujiOutcome
 from nani_pix_bot.services import events
@@ -114,6 +114,28 @@ def test_finalization_preserves_ordinary_payouts_in_one_digest(session, newyear_
     )
     assert {(grant.player_id, grant.reward) for grant in grants} == {(1, 500), (2, 500)}
     assert len(list(session.scalars(select(SeasonResult)))) == 2
+
+
+def test_manual_win_without_recorded_guess_awards_only_win_progress(session, newyear_season):
+    season = newyear_season
+    game = Game(
+        starter_id=1,
+        season_id=season.id,
+        status=GameStatus.ACTIVE,
+        glitch_key="dream_sequence",
+        current_stage=PixelStage.STAGE_1,
+    )
+    session.add(game)
+    session.flush()
+    state.force_unsolved(game, cause="timeout")
+    refinish(session, game, winner_id=2)
+    assert session.get(SeasonGameParticipant, (season.id, game.id, 2)) is None
+    progress = newyear.progress_for(session, season.id, 2)
+    assert progress["wide_awake"] == 1
+    assert progress.get("marathon_runner", 0) == 0
+    assert any(
+        grant.key == "newyear_1.color_theory" for grant in newyear.grants_for(session, season.id, 2)
+    )
 
 
 def test_original_gift_run_ships_after_close_without_standings_changes(session, newyear_season):

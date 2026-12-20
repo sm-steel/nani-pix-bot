@@ -8,9 +8,15 @@ from nani_pix_bot.models.enums import SeasonStatus
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.services.achievements import engine, names, newyear
-from nani_pix_bot.services.achievements.newyear_catalogue import SLOTS
+from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID, SLOTS
+from nani_pix_bot.services.cards.backgrounds import SEASON_ART_DIR
 
 _START = datetime(2026, 12, 26, tzinfo=UTC)
+
+
+def test_gallery_emblems_match_the_shipped_artwork():
+    folder = SEASON_ART_DIR / RUN_ID / "achievements"
+    assert {slot.emblem for slot in SLOTS} == {path.stem for path in folder.glob("*.png")}
 
 
 @pytest.mark.parametrize("lang", ["en", "ru"])
