@@ -287,6 +287,8 @@
   "commands.balance": "Show your pixel balance",
   "commands.inventory": "Your clue tokens and charms",
   "inventory.header": "🎒 Your inventory:",
+  "inventory.cosmetics": "Season cosmetics",
+  "inventory.no_consumables": "🎒 You have no clue tokens or charms.",
   "inventory.line.clue_token": "🎟 Clue tokens: {count}",
   "inventory.line.ofuda": "📜 Ofuda: {count}",
   "inventory.line.omamori": "🧿 Omamori: {count}",

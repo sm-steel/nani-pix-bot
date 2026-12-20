@@ -17,7 +17,7 @@ from nani_pix_bot.seasons import registry
 from nani_pix_bot.services import events, players
 from nani_pix_bot.services.achievements import outbox
 from nani_pix_bot.services.events import LoggedEvent, as_utc
-from nani_pix_bot.services.seasons import conversion, event_day, hexes, schedule, xp
+from nani_pix_bot.services.seasons import conversion, dispatch, event_day, hexes, schedule, xp
 
 _RUNNING = (GameStatus.ACTIVE, GameStatus.VOTING)
 
@@ -29,9 +29,12 @@ class Transition:
     status: SeasonStatus
 
 
-def _running_games(session: Session, season_id: int) -> int:
-    stmt = select(func.count(Game.id)).where(Game.season_id == season_id, Game.status.in_(_RUNNING))
-    return session.scalar(stmt) or 0
+def _running_games(session: Session, row: SeasonSchedule) -> int:
+    conditions = (Game.season_id == row.id, Game.status.in_(_RUNNING))
+    if dispatch.tracks(row.run_id):
+        # A concurrent completion may have committed after our first read.
+        return len(session.scalars(select(Game.id).where(*conditions).with_for_update()).all())
+    return session.scalar(select(func.count(Game.id)).where(*conditions)) or 0
 
 
 def _move(row: SeasonSchedule, status: SeasonStatus) -> Transition:
@@ -100,7 +103,7 @@ def _convert_coins(session: Session, row: SeasonSchedule) -> None:
             season_id=row.id,
         )
         return
-    done = conversion.convert(session, row, run)
+    done = conversion.convert(session, row, run, for_update=dispatch.tracks(row.run_id))
     logger.info(
         "season {run_id} converted {coins} 🪙 into {currency} 💠 for {players} player(s)",
         run_id=row.run_id,
@@ -112,7 +115,7 @@ def _convert_coins(session: Session, row: SeasonSchedule) -> None:
 
 
 def _finalize(session: Session, row: SeasonSchedule, now: datetime) -> Transition:
-    standings = xp.standings(session, row.id)
+    standings = xp.standings(session, row.id, for_update=dispatch.tracks(row.run_id))
     for placed in standings:
         session.add(
             SeasonResult(
@@ -134,7 +137,7 @@ def _finalize(session: Session, row: SeasonSchedule, now: datetime) -> Transitio
 
 
 def advance(session: Session, now: datetime) -> list[Transition]:
-    row = schedule.current(session)
+    row = schedule.current(session, for_update=True)
     done: list[Transition] = []
     if row is None:
         return done
@@ -147,7 +150,7 @@ def advance(session: Session, now: datetime) -> list[Transition]:
     if row.status in (SeasonStatus.ACTIVE, SeasonStatus.CLOSING):
         event_day.enqueue_due(session, row, now)
     if row.status == SeasonStatus.CLOSING:
-        running = _running_games(session, row.id)
+        running = _running_games(session, row)
         if running:
             logger.info(
                 "season {run_id} waits for {running} running game(s) before it ends",
