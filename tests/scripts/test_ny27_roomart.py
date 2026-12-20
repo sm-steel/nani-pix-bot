@@ -12,6 +12,7 @@ from scripts.ny27_art.roomart import (
 )
 from scripts.ny27_art.roomart_manifest import (
     CANVAS,
+    FURNITURE_ORDER,
     RUNTIME,
     WALL_END,
     request_manifest,
@@ -87,9 +88,13 @@ def test_room_art_matches_renderer_when_integrated():
         {item.asset_key for item in catalogue.FURNITURE.values()}
         | {f"clubroom/{stage}.webp" for stage in clubroom.STAGES}
     )
+    assert manifest["canvas"] == render.SIZE
     assert manifest["room_anchors"] == render.ANCHORS
-    assert manifest["club_pet_anchors"] == render._CLUB_PETS
+    assert manifest["club_pet_anchors"] == render.CLUB_PET_ANCHORS
+    assert manifest["club_trophy_anchors"] == render.CLUB_TROPHY_ANCHORS
     catalogue_items = tuple(catalogue.FURNITURE.values())
+    slots = {item.slot for item in catalogue_items}
+    assert tuple(slot for slot in render.ROOM_LAYER_ORDER if slot in slots) == FURNITURE_ORDER
     assert sum(not (item.price or item.participations) for item in catalogue_items) == 10
     assert sum(bool(item.price) for item in catalogue_items) == 12
     assert sum(bool(item.participations) for item in catalogue_items) == 20
