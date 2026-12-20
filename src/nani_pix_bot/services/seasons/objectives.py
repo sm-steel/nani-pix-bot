@@ -140,7 +140,7 @@ def _check_finished_game(session: Session, event: LoggedEvent) -> list[Objective
     for pid in sorted(newyear_progress.players_in(session, game)):
         player = session.get(Player, pid)
         if player is not None:
-            counts = newyear_progress.game_counts(session, season, pid)
+            counts = newyear_progress.objective_counts(session, season, pid)
             awarded.extend(sync_progress(session, season, player, Progress(counts, game.id)))
     return awarded
 
@@ -227,7 +227,7 @@ def status(
     completed = _completed(session, season.id, player_id)
     history = season_history.for_player(session, season, player_id)
     if counts is None and run.uses_snapshot_goals:
-        counts = newyear_progress.game_counts(session, season, player_id)
+        counts = newyear_progress.objective_counts(session, season, player_id)
     rows = []
     for o in run.objectives:
         at = completed.get(o.key)

@@ -176,6 +176,7 @@ def test_bonds_follow_activation_and_continue_after_the_run(session, social_run)
     _end(session, tagged)
     assert companions.collection(session, 1).bonds == {"mochi": 1}
     social_run.status = SeasonStatus.ENDED
+    social_run.end_at = datetime.now(UTC)
     later_run = SeasonSchedule(
         run_id="sakura_1",
         start_at=social_run.end_at,

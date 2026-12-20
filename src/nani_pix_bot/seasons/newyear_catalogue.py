@@ -154,7 +154,9 @@ _STOCK = (
         ),
     ),
 )
-SHOP_ITEMS = tuple(item for _, items in _STOCK for item in items)
+SHOP_ITEMS = tuple(
+    replace(item, sources=frozenset({ItemSource.SHOP})) for _, items in _STOCK for item in items
+)
 SHOP = (
     *(ShopOffer.item(item.key, price) for price, items in _STOCK for item in items),
     ShopOffer.clue_ticket(45, 2),

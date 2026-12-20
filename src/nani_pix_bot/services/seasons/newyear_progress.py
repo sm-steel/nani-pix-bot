@@ -11,7 +11,7 @@ from nani_pix_bot.seasons.definition import SnapshotGoalKind
 from nani_pix_bot.services import events, settings
 from nani_pix_bot.services.ny27_social import friendship
 from nani_pix_bot.services.ny27_social.catalogue import FRIENDSHIP
-from nani_pix_bot.services.seasons import season_history
+from nani_pix_bot.services.seasons import progress, season_history
 from nani_pix_bot.services.seasons.album_ownership import owned_cards
 
 
@@ -59,7 +59,7 @@ def _won_games(session: Session, season_id: int, player_id: int) -> dict[int, st
     return dict(session.execute(stmt).tuples().all())
 
 
-def game_counts(
+def objective_counts(
     session: Session, season: SeasonSchedule, player_id: int
 ) -> dict[SnapshotGoalKind, int]:
     """Read participation and companion counts from settled game receipts."""
@@ -87,6 +87,7 @@ def game_counts(
     timezone = settings.get_group_timezone(session)
     days = {events.as_utc(at).astimezone(timezone).date() for at, _, _ in games}
     history = season_history.for_player(session, season, player_id)
+    room = progress.get_progress(session, player_id, "objectives", f"{season.id}/room_saves")
     wins = _won_games(session, season.id, player_id)
     early = {
         e.game_id
@@ -100,6 +101,7 @@ def game_counts(
         SnapshotGoalKind.GLITCH_WINS: sum(glitch is not None for glitch in wins.values()),
         SnapshotGoalKind.COMPLETED_DAYS: len(days),
         SnapshotGoalKind.PET_GAMES: sum(companion is not None for _, _, companion in games),
+        SnapshotGoalKind.ROOM_SAVES: int(room is not None and room.data.get("count") == 1),
         SnapshotGoalKind.ALBUM_CARDS: len(owned_cards(session, season.id, player_id)),
         SnapshotGoalKind.FRIENDSHIPS: sum(
             points >= FRIENDSHIP[2] for points in friendship.scores(session, player_id).values()

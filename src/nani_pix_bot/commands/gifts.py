@@ -21,6 +21,7 @@ from nani_pix_bot.services.ny27_gift_store import (
     GiftTarget,
     envelopes,
     get_envelope,
+    next_milestone,
     open_received,
     recipients,
     send,
@@ -53,15 +54,20 @@ def _line(session: Session, player_id: int, gift: SeasonGift, lang: str) -> tupl
 
 def _menu(session: Session, player_id: int, lang: str, page: int) -> ui.Reply:
     gifts = envelopes(session, player_id)
+    progress = next_milestone(session, player_id)
+    text = t("gifts.title" if gifts else "gifts.empty", lang)
+    if progress is not None:
+        games, target = progress
+        text += "\n" + t("gifts.progress", lang, games=games, target=target)
     if not gifts:
-        return ui.Reply(t("gifts.empty", lang))
+        return ui.Reply(text)
     page = min(page, (len(gifts) - 1) // ui.PAGE_SIZE)
     start = page * ui.PAGE_SIZE
     rows = tuple(
         _line(session, player_id, gift, lang) for gift in gifts[start : start + ui.PAGE_SIZE]
     )
     nav = ui.pager(len(gifts), page, f"{PREFIX}list:")
-    return ui.Reply(t("gifts.title", lang), rows + ((nav,) if nav else ()))
+    return ui.Reply(text, rows + ((nav,) if nav else ()))
 
 
 async def _pick(

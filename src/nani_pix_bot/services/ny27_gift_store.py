@@ -7,7 +7,7 @@ from functools import partial
 from typing import Any
 
 from loguru import logger
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.cosmetics import OwnedItem
@@ -21,12 +21,13 @@ from nani_pix_bot.services.events import as_utc
 from nani_pix_bot.services.ny27_gifts import (
     EXHAUSTED_COIN_AWARD,
     GIFT_REWARDS,
+    GIFT_THRESHOLDS,
     RUN_ID,
     GiftPrize,
     gift_milestones,
     pick_prize,
 )
-from nani_pix_bot.services.seasons import gift_envelopes, progress
+from nani_pix_bot.services.seasons import gift_envelopes, progress, schedule
 
 _SOURCE = "ny27_mystery"
 _COINS = "coins"
@@ -110,6 +111,21 @@ def envelopes(session: Session, player_id: int) -> list[SeasonGift]:
             .order_by(SeasonGift.id.desc())
         )
     )
+
+
+def next_milestone(session: Session, player_id: int) -> tuple[int, int] | None:
+    """Completed games and the next free envelope threshold during the New Year run."""
+    season = schedule.active(session)
+    if season is None or season.run_id != RUN_ID:
+        return None
+    participants = SeasonGameParticipant
+    count = (
+        select(func.count())
+        .select_from(participants)
+        .where(participants.season_id == season.id, participants.player_id == player_id)
+    )
+    games = session.scalar(count) or 0
+    return next(((games, threshold) for threshold in GIFT_THRESHOLDS if games < threshold), None)
 
 
 def get_envelope(session: Session, gift_id: int) -> SeasonGift | None:

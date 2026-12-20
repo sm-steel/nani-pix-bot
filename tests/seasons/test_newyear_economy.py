@@ -1,12 +1,20 @@
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
 from random import Random
+from threading import Barrier
 
 import pytest
-from sqlalchemy import select
+from PIL import Image
+from sqlalchemy import URL, create_engine, select
+from sqlalchemy.orm import Session
 
+from nani_pix_bot.commands import gifts as gifts_command
 from nani_pix_bot.commands import omikuji as omikuji_command
+from nani_pix_bot.models.base import Base
 from nani_pix_bot.models.bot_settings import BotSettings
+from nani_pix_bot.models.cosmetics import OwnedItem
 from nani_pix_bot.models.enums import (
     ConsumableKind,
     CurrencyReason,
@@ -20,7 +28,7 @@ from nani_pix_bot.models.enums import (
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.halloween import Hex, OmikujiDraw
 from nani_pix_bot.models.player import Player
-from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
+from nani_pix_bot.models.season import SeasonObjective, SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons import registry
 from nani_pix_bot.seasons.definition import Reward, RewardKind, SnapshotGoalKind, run_problems
 from nani_pix_bot.seasons.mechanics import OmikujiKind
@@ -28,9 +36,11 @@ from nani_pix_bot.seasons.newyear_visuals import ITEMS as VISUAL_ITEMS
 from nani_pix_bot.seasons.runs.newyear_1 import RUN
 from nani_pix_bot.services import events
 from nani_pix_bot.services.achievements import season_progress
-from nani_pix_bot.services.cosmetics import consumables, inventory, previews
+from nani_pix_bot.services.cosmetics import consumables, inventory, looks, previews
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.game import refinish, state, vote
+from nani_pix_bot.services.ny27_gifts import gift_items
+from nani_pix_bot.services.ny27_trophies import trophy_items
 from nani_pix_bot.services.seasons import (
     conversion,
     objectives,
@@ -50,6 +60,10 @@ MIDNIGHT = datetime(2026, 12, 31, 21, tzinfo=UTC)
 
 @pytest.fixture
 def marathon(session):
+    return _marathon(session)
+
+
+def _marathon(session):
     row = SeasonSchedule(
         run_id=RUN.run_id,
         start_at=MIDNIGHT - timedelta(days=6),
@@ -287,6 +301,68 @@ def test_objective_replay_and_multi_tier_crossing(session, marathon):
     assert objectives.sync_progress(session, season, player, progress) == []
 
 
+def test_gifts_and_trophies_resolve_with_exclusive_sources():
+    for catalogue, source in ((gift_items(), ItemSource.GIFT), (trophy_items(), ItemSource.TROPHY)):
+        for item in catalogue:
+            resolved = registry.item(f"{RUN.run_id}/{item.key}")
+            assert resolved is not None
+            assert resolved.item.grant_sources == {ItemSource.ADMIN, source}
+            assert all(resolved.item.names[lang] for lang in ("EN", "RU"))
+
+
+def test_every_shop_item_has_a_valid_preview_and_purchase_source():
+    for offer in RUN.shop:
+        if offer.kind is RewardKind.ITEM:
+            resolved = registry.item(f"{RUN.run_id}/{offer.key}")
+            assert resolved is not None
+            assert looks.problems(resolved) == []
+            assert resolved.item.grant_sources == {ItemSource.ADMIN, ItemSource.SHOP}
+
+
+def test_story_room_and_social_receipts_drive_objectives_and_free_progress(session, marathon):
+    season, player = marathon
+    pid = player.telegram_user_id
+    session.add_all(
+        OwnedItem(
+            player_id=pid,
+            item_id=f"{RUN.run_id}/album_card.{i:02}",
+            season_id=season.id,
+            source=ItemSource.ALBUM,
+        )
+        for i in range(1, 13)
+    )
+    progress.save_progress(session, pid, "objectives", f"{season.id}/room_saves", {"count": 1})
+    progress.save_progress(session, pid, "friendship", "club", {"nani": 12, "rei": 11})
+    before = {
+        row.objective.key: row.progress for row in objectives.status(session, season, RUN, pid)
+    }
+    assert (before["animation_collector"], before["move_in"], before["club_friends"]) == (12, 1, 1)
+    assert "0/3" in gifts_command._menu(session, pid, "EN", 0).text
+    assert "0/3" in gifts_command._menu(session, pid, "RU", 0).text
+    game = _game(session, season, player, status=GameStatus.ACTIVE)
+    state.force_unsolved(game, cause="timeout")
+    assert {"roll_call", "animation_collector", "move_in", "club_friends"} <= objectives.done_keys(
+        session, season.id, pid
+    )
+    assert "1/3" in gifts_command._menu(session, pid, "EN", 0).text
+
+
+def test_last_objective_grants_registered_platinum_mandarin(session, marathon):
+    season, player = marathon
+    pid = player.telegram_user_id
+    session.add_all(
+        SeasonObjective(season_id=season.id, player_id=pid, objective_key=objective.key)
+        for objective in RUN.objectives
+        if objective.key != "move_in"
+    )
+    saved_layout = objectives.Progress({SnapshotGoalKind.ROOM_SAVES: 1})
+    assert [o.key for o in objectives.sync_progress(session, season, player, saved_layout)] == [
+        "move_in"
+    ]
+    assert inventory.owns(session, pid, "newyear_1/trophy.platinum_mandarin")
+    assert objectives.sync_progress(session, season, player, saved_layout) == []
+
+
 def test_completed_game_and_correction_pay_distinct_entitlements(session, marathon):
     season, host = marathon
     guesser = Player(telegram_user_id=102)
@@ -382,3 +458,46 @@ def test_racing_fortune_insert_cannot_pay_twice(session, marathon, monkeypatch):
         omikuji.draw(session, player, MIDNIGHT, _Boundary(0.0))
     assert wallet.balance(session, player.telegram_user_id, season_id=season.id) == 30
     assert consumables.count(session, player.telegram_user_id, ConsumableKind.CLUE_TICKET) == 1
+
+
+@pytest.mark.parametrize("kind", list(OmikujiKind))
+def test_each_new_year_fortune_has_a_readable_illustration(kind):
+    slip = omikuji.slip_png(RUN.run_id, kind)
+    assert slip is not None
+    with Image.open(BytesIO(slip)) as picture:
+        assert picture.format == "PNG"
+        picture.verify()
+
+
+def test_concurrent_fortune_requests_pay_once(tmp_path):
+    engine = create_engine(URL.create("sqlite", database=str(tmp_path / "fortunes.sqlite")))
+    try:
+        Base.metadata.create_all(engine)
+        with Session(engine) as session:
+            season, player = _marathon(session)
+            _participation_receipt(session, season, player)
+            sid, pid = season.id, player.telegram_user_id
+            session.commit()
+        start = Barrier(2)
+
+        def draw_once() -> str:
+            with Session(engine) as session:
+                player = session.get(Player, pid)
+                assert player is not None
+                start.wait(timeout=10)
+                try:
+                    omikuji.draw(session, player, MIDNIGHT, _Boundary(0.0))
+                except omikuji.OmikujiRefusedError as rejected:
+                    return rejected.refusal.value
+                session.commit()
+                return "paid"
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            requests = [workers.submit(draw_once) for _ in range(2)]
+            assert sorted(request.result(timeout=15) for request in requests) == ["already", "paid"]
+        with Session(engine) as session:
+            assert len(session.scalars(select(OmikujiDraw)).all()) == 1
+            assert wallet.balance(session, pid, season_id=sid) == 30
+            assert consumables.count(session, pid, ConsumableKind.CLUE_TICKET) == 1
+    finally:
+        engine.dispose()
