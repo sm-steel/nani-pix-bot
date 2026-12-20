@@ -88,16 +88,20 @@ def awards(
     return found
 
 
-def _is_first_guess(session: Session, game_id: int, player_id: int | None) -> bool:
+def _is_first_guess(
+    session: Session, game_id: int, player_id: int | None, for_update: bool
+) -> bool:
     if player_id is None:
         return False
     stmt = select(func.count(GameGuess.id)).where(
         GameGuess.game_id == game_id, GameGuess.player_id == player_id
     )
-    return session.scalar(stmt) == 1
+    return session.scalar(stmt.with_for_update() if for_update else stmt) == 1
 
 
-def _ended_unsolved_before(session: Session, event: LoggedEvent, game_id: int) -> bool:
+def _ended_unsolved_before(
+    session: Session, event: LoggedEvent, game_id: int, for_update: bool
+) -> bool:
     """A GAME_WON for a game that already ended unsolved: a /setwinner."""
     if event.event_type != EventType.GAME_WON:
         return False
@@ -106,7 +110,7 @@ def _ended_unsolved_before(session: Session, event: LoggedEvent, game_id: int) -
         EventLog.event_type == EventType.GAME_UNSOLVED,
         EventLog.id < event.id,
     )
-    return bool(session.scalar(stmt))
+    return bool(session.scalar(stmt.with_for_update() if for_update else stmt))
 
 
 @dataclass(frozen=True)
@@ -122,7 +126,7 @@ class Tagged:
     host_paid_unsolved: bool = False
 
 
-def tagged(session: Session, event: LoggedEvent) -> Tagged | None:
+def tagged(session: Session, event: LoggedEvent, *, for_update: bool = False) -> Tagged | None:
     """The season `event` pays into, or None (not a paying event, untagged game,
     unloadable run, or the season already over — each logged as today)."""
     if event.event_type not in _HANDLED or event.game_id is None:
@@ -151,9 +155,11 @@ def tagged(session: Session, event: LoggedEvent) -> Tagged | None:
         )
         return None
     first = event.event_type == EventType.GUESS and _is_first_guess(
-        session, game.id, event.actor_id
+        session, game.id, event.actor_id, for_update
     )
-    return Tagged(game, season, run, first, _ended_unsolved_before(session, event, game.id))
+    return Tagged(
+        game, season, run, first, _ended_unsolved_before(session, event, game.id, for_update)
+    )
 
 
 def pay(session: Session, event: LoggedEvent, found: Tagged) -> list[Award]:
@@ -193,15 +199,16 @@ def pay(session: Session, event: LoggedEvent, found: Tagged) -> list[Award]:
     return paid
 
 
-def standings(session: Session, season_id: int) -> list[Placed]:
+def standings(session: Session, season_id: int, *, for_update: bool = False) -> list[Placed]:
     """Competition ranks by total XP (1, 1, 3); ties keep player-id order."""
     total = func.sum(SeasonXp.amount)
-    rows = session.execute(
+    stmt = (
         select(SeasonXp.player_id, total)
         .where(SeasonXp.season_id == season_id)
         .group_by(SeasonXp.player_id)
         .order_by(total.desc(), SeasonXp.player_id)
-    ).all()
+    )
+    rows = session.execute(stmt.with_for_update() if for_update else stmt).all()
     placed: list[Placed] = []
     for index, (player_id, amount) in enumerate(rows):
         rank = placed[-1].rank if placed and placed[-1].xp == amount else index + 1

@@ -1,8 +1,6 @@
 """Persistence for Marathon chapters and album ownership through Core."""
 
 from datetime import datetime, time
-from importlib import import_module
-from typing import Protocol
 
 from loguru import logger
 from sqlalchemy import select
@@ -13,12 +11,18 @@ from nani_pix_bot.models.cosmetics import OwnedItem
 from nani_pix_bot.models.enums import CurrencyReason, ItemSource, OutboxKind, SeasonStatus
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
+from nani_pix_bot.models.season_progress import (
+    SeasonGameCompletion,
+    SeasonGameParticipant,
+    SeasonSnapshot,
+)
 from nani_pix_bot.services import settings
 from nani_pix_bot.services.cosmetics import inventory
 from nani_pix_bot.services.economy import wallet
-from nani_pix_bot.services.events import LoggedEvent, as_utc
+from nani_pix_bot.services.events import as_utc
+from nani_pix_bot.services.seasons import dispatch, marathon, progress, story_awards
 from nani_pix_bot.services.seasons import ending_album as album
-from nani_pix_bot.services.seasons import marathon, story_awards
+from nani_pix_bot.services.seasons.dispatch import SeasonEvent
 from nani_pix_bot.services.seasons.story_content import RUN_ID
 
 _REWARD_ITEMS = {
@@ -37,28 +41,6 @@ _CHAPTER = "marathon_chapter"
 _NATURAL = "marathon_natural"
 
 
-class _Result(Protocol):
-    ordinal: int
-    completed_at: datetime
-    game_id: int
-
-
-class _SeasonEvent(Protocol):
-    season: SeasonSchedule
-    event: LoggedEvent
-    completion: _Result | None
-    new_participants: tuple[int, ...]
-    first_completion: bool
-
-
-def _core_models():
-    return import_module("nani_pix_bot.models.season_progress")
-
-
-def _core_progress():
-    return import_module("nani_pix_bot.services.seasons.progress")
-
-
 def archives(session: Session) -> tuple[SeasonSchedule, ...]:
     """List started schedules with the newest first, including closed ones."""
     statement = (
@@ -71,8 +53,7 @@ def archives(session: Session) -> tuple[SeasonSchedule, ...]:
 
 def read_progress(session: Session, season_id: int, *, lock: bool = False) -> marathon.Progress:
     """Read the real completion count and permanent chapter grants."""
-    models = _core_models()
-    result, scene = models.SeasonGameCompletion, models.SeasonSnapshot
+    result, scene = SeasonGameCompletion, SeasonSnapshot
     count = (
         select(result.ordinal)
         .where(result.season_id == season_id)
@@ -117,8 +98,7 @@ def _holdings(
 
 
 def _contributors(session: Session, season_id: int, through: int) -> tuple[int, ...]:
-    models = _core_models()
-    result, person = models.SeasonGameCompletion, models.SeasonGameParticipant
+    result, person = SeasonGameCompletion, SeasonGameParticipant
     statement = (
         select(person.player_id)
         .join(result, (result.season_id == person.season_id) & (result.game_id == person.game_id))
@@ -134,12 +114,12 @@ def _grant(
     inventory.grant(session, player_id, inventory.ItemGrant(item_id, ItemSource(source), season.id))
 
 
-def _natural(session: Session, season: SeasonSchedule, result: _Result) -> None:
+def _natural(session: Session, season: SeasonSchedule, result: SeasonGameCompletion) -> None:
     if result.ordinal not in (80, 150):
         return
     players = _contributors(session, season.id, result.ordinal)
     snapshot = {"games": result.ordinal, "game_id": result.game_id, "contributors": list(players)}
-    if not _core_progress().snapshot(session, season.id, _NATURAL, str(result.ordinal), snapshot):
+    if not progress.snapshot(session, season.id, _NATURAL, str(result.ordinal), snapshot):
         return
     award = marathon.natural_award(result.ordinal, players)
     if award is None:
@@ -163,9 +143,7 @@ def _release(
     posts = marathon.releases(status, day)
     for post in posts:
         for chapter in post.chapters:
-            _core_progress().snapshot(
-                session, season_id, _CHAPTER, str(chapter), {"games": status.games}
-            )
+            progress.snapshot(session, season_id, _CHAPTER, str(chapter), {"games": status.games})
         session.add(
             AnnouncementOutbox(
                 kind=OutboxKind.MARATHON_STORY,
@@ -191,9 +169,10 @@ def advance(
     """Settle calendar releases and album grants in the caller's transaction."""
     if season.run_id != RUN_ID:
         return
-    season = _core_progress().lock_season(session, season.id)
-    if season is None or season.status not in (SeasonStatus.ACTIVE, SeasonStatus.CLOSING):
+    locked = progress.lock_season(session, season.id)
+    if locked is None or locked.status not in (SeasonStatus.ACTIVE, SeasonStatus.CLOSING):
         return
+    season = locked
     status = read_progress(session, season.id, lock=True)
     released = _release(session, season.id, status, now)
     new_chapters = frozenset(chapter for post in released for chapter in post.chapters)
@@ -201,10 +180,10 @@ def advance(
     players = (
         _contributors(session, season.id, status.games) if album.shared_cards(new_chapters) else ()
     )
-    progress = marathon.Progress(status.games, status.chapters | new_chapters)
+    updated = marathon.Progress(status.games, status.chapters | new_chapters)
     holdings = _holdings(session, season.id, tuple(sorted(set(players) | newcomers)), lock=True)
     for player_id, award in story_awards.card_awards(
-        progress, released, holdings, completion
+        updated, released, holdings, completion
     ).items():
         for number in award.shared + award.personal:
             _grant(session, season, player_id, card_id(number), "album")
@@ -212,7 +191,7 @@ def advance(
             _grant(session, season, player_id, f"{RUN_ID}/{_REWARD_ITEMS[item]}", "album")
 
 
-def on_event(session: Session, event: _SeasonEvent) -> None:
+def on_event(session: Session, event: SeasonEvent) -> None:
     """Apply Core's new completion and participation entitlements."""
     result = event.completion
     if result is None:
@@ -230,7 +209,6 @@ def on_event(session: Session, event: _SeasonEvent) -> None:
 
 def register() -> None:
     """Register this story handler once with the seasonal dispatcher."""
-    dispatch = import_module("nani_pix_bot.services.seasons.dispatch")
     dispatch.register(RUN_ID, on_event)
 
 
