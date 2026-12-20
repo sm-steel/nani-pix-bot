@@ -7,7 +7,7 @@ This list covers the Telegram entry points and locale checks for the New Year ru
 | `/marathon`, `/album` | `commands.marathon.season_entry`, `commands.album.season_entry` | `newyear_archive.archive_callback` handles `ny:` once through Marathon. `newyear_archive_links.open_deep_link` handles published archive links. |
 | `/room`, `/clubroom` | `commands.room.season_entry`, `commands.clubroom.season_entry` | `rooms.install` initializes the stores and event consumer. Personal editor, visitor picker and clubroom routes are `r27:`, `r27p:` and `c27:`. |
 | `/gifts`, `/trophies` | `gifts.open_menu`, `trophies.open_menu` | The shared registry adapts their `nyg:` and `nyt:` callbacks. Trophy display comes from `ny27_cabinet.displayed` with `TrophySlot.PROFILE`. |
-| `/wrapped` | `wrapped.open_wrapped` | Its menu buttons use DM links so Telegram delivers a message to the recap opener. |
+| `/wrapped` | `wrapped.season_entry` | `finale_archive.archive_callback` handles `nyf:`. Archive collection buttons use the same registry as the profile and inventory. |
 | `/companions`, `/friends` | `social.open_menu` | The shared registry adapts their single `ny-social:` callback. The profile label uses `ny27_social.display.active`. |
 | New Year achievements | `achievements.newyear_gallery.open_gallery` | `ach_newyear` opens the gallery. `achievements.browser` handles its buttons. `services.achievements.catalogue` resolves the feature's `BY_KEY` definitions. |
 

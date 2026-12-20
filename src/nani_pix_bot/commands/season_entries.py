@@ -37,7 +37,6 @@ class SeasonEntry:
     open: Callable[[Update, ContextTypes.DEFAULT_TYPE, int], Awaitable[None]]
     callbacks: tuple[CallbackQueryHandler, ...] = ()
     profile_label: Callable[[Session, int, str], str | None] | None = None
-    message_only: bool = False
 
 
 def optional_module(name: str) -> ModuleType | None:
@@ -69,15 +68,6 @@ def _reward_entry(name: str, module: ModuleType) -> SeasonEntry:
     return SeasonEntry(open_rewards, (handler,), _trophy_label if name == "trophies" else None)
 
 
-def _wrapped_entry(module: ModuleType) -> SeasonEntry:
-    async def open_wrapped(
-        update: Update, context: ContextTypes.DEFAULT_TYPE, _target: int
-    ) -> None:
-        await module.open_wrapped(update, context)
-
-    return SeasonEntry(open_wrapped, message_only=True)
-
-
 def _companion_label(session: Session, player_id: int, lang: str) -> str | None:
     display = optional_module("nani_pix_bot.services.ny27_social.display")
     if display is None or (companion := display.active(session, player_id)) is None:
@@ -105,8 +95,6 @@ def _entry(name: str, module: ModuleType) -> SeasonEntry | None:
         return entry
     if name in {"gifts", "trophies"}:
         return _reward_entry(name, module)
-    if name == "wrapped":
-        return _wrapped_entry(module)
     return None
 
 

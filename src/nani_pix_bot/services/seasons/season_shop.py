@@ -17,6 +17,7 @@ from nani_pix_bot.services.cosmetics import consumables, inventory
 from nani_pix_bot.services.cosmetics.inventory import ItemGrant
 from nani_pix_bot.services.economy import wallet
 from nani_pix_bot.services.economy.wallet import InsufficientCurrencyError, LedgerEntry
+from nani_pix_bot.services.seasons.progress import lock_season
 
 
 class ShopRefusal(StrEnum):
@@ -113,7 +114,8 @@ def _deliver(
     session: Session, season: SeasonSchedule, run: SeasonRun, pid: int, row: Stock
 ) -> None:
     if row.item_id is not None:
-        inventory.grant(session, pid, ItemGrant(row.item_id, ItemSource.SHOP, season.id))
+        if not inventory.grant(session, pid, ItemGrant(row.item_id, ItemSource.SHOP, season.id)):
+            _refuse(ShopRefusal.OWNED, season, run, offer=row.offer.key)
     else:
         kind = consumable_of(row.offer)
         if kind is None:
@@ -125,8 +127,12 @@ def buy(
     session: Session, season: SeasonSchedule, run: SeasonRun, player: Player, index: int
 ) -> Stock:
     pid = player.telegram_user_id
+    lock_season(session, season.id)
+    session.get(Player, pid, with_for_update=True)
     before = _check_buyable(session, season, run, pid, index)
     offer = before.offer
+    if before.item_id is not None and inventory.owns(session, pid, before.item_id, for_update=True):
+        _refuse(ShopRefusal.OWNED, season, run, offer=offer.key)
     entry = LedgerEntry(CurrencyReason.SEASON_SHOP, season_id=season.id, coins=True)
     try:
         charge = wallet.debit(session, player, offer.price, entry)

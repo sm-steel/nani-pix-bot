@@ -20,7 +20,6 @@ from nani_pix_bot.commands.helpers.bot_menu import refresh_command_menu
 from nani_pix_bot.commands.helpers.ids import MAX_ID
 from nani_pix_bot.commands.profile import browse, card
 from nani_pix_bot.commands.season_entries import DESTINATIONS, SeasonEntry
-from nani_pix_bot.commands.season_links import Navigation
 from nani_pix_bot.models.enums import SeasonStatus
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
@@ -133,22 +132,6 @@ async def test_standalone_reward_menu_and_callback_are_wired(monkeypatch, contex
     tap = _update(data=f"{feature.PREFIX}list:0")
     assert handler.check_update(tap)
     assert handler.callback is callback
-
-
-async def test_wrapped_standalone_entry_uses_a_dm_link(monkeypatch, context) -> None:
-    wrapped = SimpleNamespace(open_wrapped=AsyncMock())
-    monkeypatch.setattr(
-        season_entries,
-        "optional_module",
-        lambda path: wrapped if path.endswith(".wrapped") else None,
-    )
-    context.bot_data["season_entries"] = season_entries.load()
-    [[button]] = Navigation(1, private=True).rows(context, ["wrapped"], "RU")
-    assert button.url == "https://t.me/nani_example_bot?start=ny27_wrapped"
-    update = _update()
-    context.args = ["ny27_wrapped"]
-    await onboarding.start_command(update, context)
-    wrapped.open_wrapped.assert_awaited_once_with(update, context)
 
 
 async def test_social_module_registers_one_shared_callback(monkeypatch, context) -> None:

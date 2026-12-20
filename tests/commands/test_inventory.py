@@ -8,11 +8,11 @@ from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands import inventory as inventory_module
 from nani_pix_bot.commands.inventory import inventory_text
-from nani_pix_bot.models.enums import ConsumableKind, GameStatus, PixelStage
+from nani_pix_bot.models.enums import ConsumableKind, GameStatus, ItemSource, PixelStage
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.halloween import ArmedOfuda
 from nani_pix_bot.models.player import Player
-from nani_pix_bot.services.cosmetics import consumables
+from nani_pix_bot.services.cosmetics import consumables, inventory
 from nani_pix_bot.services.i18n import t
 
 NONE = dict.fromkeys(ConsumableKind, 0)
@@ -66,6 +66,7 @@ def _make_context(session_factory) -> MagicMock:
         "session_factory": session_factory,
         "group_chat_id": 555,
         "game_topic_id": 7,
+        "bot_username": "test_nani_pix_bot",
     }
     return context
 
@@ -127,3 +128,18 @@ async def test_inventory_is_logged_at_info(session_factory, log_records) -> None
         "INFO",
         {"clue_token": 0, "ofuda": 2, "omamori": 0},
     )
+
+
+async def test_inventory_links_to_historical_cosmetics_in_dm(session_factory, fake_runs) -> None:
+    with session_factory.begin() as session:
+        session.add(Player(telegram_user_id=1))
+        session.flush()
+        inventory.grant(
+            session, 1, inventory.ItemGrant("demo_1/name_flair.blossom", ItemSource.STORY)
+        )
+    update = _make_update(chat_type=ChatType.SUPERGROUP)
+    await _run(update, session_factory)
+    reply = update.message.reply_text.await_args
+    assert reply.args[0] == t("inventory.no_consumables", "EN")
+    (button,) = reply.kwargs["reply_markup"].inline_keyboard[0]
+    assert button.url == "https://t.me/test_nani_pix_bot?start=cosmetics"

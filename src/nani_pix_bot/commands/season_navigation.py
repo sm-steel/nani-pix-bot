@@ -66,11 +66,7 @@ async def _private_route(
     elif refusal is not None:
         await message.reply_text(refusal)
     if refusal is None and destination is not None:
-        name, target = destination
-        if query is not None and entries(context)[name].message_only:
-            await _redirect(message, context, name, None)
-        else:
-            await _open(update, context, name, target)
+        await _open(update, context, *destination)
 
 
 def _route_refusal(
