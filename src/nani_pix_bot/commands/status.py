@@ -29,6 +29,8 @@ from nani_pix_bot.services.cosmetics import stage as stage_cosmetics
 from nani_pix_bot.services.economy import bounty
 from nani_pix_bot.services.game import turns
 from nani_pix_bot.services.mascot import Pose
+from nani_pix_bot.services.ny27_social import art as companion_art
+from nani_pix_bot.services.ny27_social import display as companion_display
 from nani_pix_bot.services.seasons import glitch_games, haunting, modifiers, multipliers
 from nani_pix_bot.services.settings import stage_config
 
@@ -61,6 +63,7 @@ class _Repost:
     look: stage_cosmetics.SeasonLook
     pose: Pose  # the current stage's (an overthrow game's turn 1 shows the usual cast)
     costume: str | None
+    companion: companion_art.CompanionArt | None = None
 
 
 def caption(live: LiveStatus, lang: str) -> str:
@@ -149,6 +152,7 @@ def _repost(session: Session, game: Game, now: datetime) -> _Repost | None:
         look,
         mascot.stage_pose(progress.number, progress.total),
         stage_cosmetics.costume_for(session, game),
+        companion_display.for_stage(session, game),
     )
 
 
@@ -175,8 +179,8 @@ def _idle_text(session: Session, game: Game | None, lang: str) -> str:
 
 
 def _render(repost: _Repost) -> list[bytes]:
-    return [
-        mascot.add_to_png(
+    def dress(image: bytes) -> bytes:
+        dressed = mascot.add_to_png(
             stage_cosmetics.stage_png_with(
                 image,
                 repost.width,
@@ -187,8 +191,9 @@ def _render(repost: _Repost) -> list[bytes]:
             repost.pose,
             repost.costume,
         )
-        for image in repost.images
-    ]
+        return companion_art.puzzle_still(dressed, repost.companion)
+
+    return [dress(image) for image in repost.images]
 
 
 async def _send(context: ContextTypes.DEFAULT_TYPE, repost: _Repost, lang: str) -> None:

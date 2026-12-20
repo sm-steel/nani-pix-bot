@@ -31,7 +31,13 @@ _PICKED_IN_TITLE = CosmeticSlot.TITLE
 _MANAGED_ELSEWHERE = {
     _PICKED_IN_TITLE: "cosmetics.title_hint",
     CosmeticSlot.ROOM_FURNITURE: "cosmetics.room_hint",
+    CosmeticSlot.DECOR: "cosmetics.room_hint",
+    CosmeticSlot.PORTRAIT: "cosmetics.room_hint",
+    CosmeticSlot.COMPANION: "cosmetics.companion_hint",
     CosmeticSlot.PET_ACCESSORY: "cosmetics.companion_hint",
+    CosmeticSlot.PET_LOOK: "cosmetics.companion_hint",
+    CosmeticSlot.PET_INTERACTION: "cosmetics.companion_hint",
+    CosmeticSlot.TROPHY: "cosmetics.trophy_hint",
 }
 _BROWSE_SLOTS = tuple(
     slot for slot in CosmeticSlot if slot not in {CosmeticSlot.ALBUM_CARD, CosmeticSlot.TROPHY}

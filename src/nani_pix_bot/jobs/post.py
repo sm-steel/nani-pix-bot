@@ -28,6 +28,7 @@ class Post:
     rich: str | None = None
     photo: bytes | None = None
     deep_links: tuple[tuple[str, str], ...] = ()
+    prepared_image: bytes | None = None
 
 
 class Where(TypedDict, total=False):

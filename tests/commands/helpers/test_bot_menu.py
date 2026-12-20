@@ -30,6 +30,10 @@ async def test_refresh_command_menu_sets_private_and_group_scopes() -> None:
         "seasonshop",
         "marathon",
         "album",
+        "companions",
+        "friends",
+        "gifts",
+        "trophies",
         "achievements",
         "standings",
         "leaderboard",
@@ -86,6 +90,10 @@ async def test_refresh_command_menu_sets_private_and_group_scopes() -> None:
         "help",
         "marathon",
         "album",
+        "companions",
+        "friends",
+        "gifts",
+        "trophies",
         "version",
     }
 
