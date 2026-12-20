@@ -26,8 +26,9 @@ const tiles = ['Companions','Achievements','Trophies','Gifts','Stickers','Costum
     <header style={{backgroundImage: `linear-gradient(90deg,rgba(13,13,35,.98),rgba(17,17,40,.64) 43%,transparent 84%),url("${media + hero.file}")`}}>
       <div>
         <small>✦ &nbsp; Nani Pix &nbsp; / &nbsp; {ru ? 'Новый год 2027' : 'New Year 2027'}</small>
-        <h1>One More Episode!</h1>
+        <h1>{ru ? 'Ещё одну серию!' : 'One More Episode!'}</h1>
         <p>{works.length - videos} {ru ? 'изображений' : 'images'} • {videos} {ru ? 'роликов' : 'playable clips'} • {groups.length} {ru ? 'коллекции' : 'collections'}</p>
+        <p class="notice">{ru ? 'В галерее есть иллюстрации финала сезона.' : 'This gallery includes artwork from the season finale.'}</p>
       </div>
     </header>
     <nav>
@@ -49,12 +50,13 @@ const tiles = ['Companions','Achievements','Trophies','Gifts','Stickers','Costum
         return <div data-group={name}>
           <h2>{label(name)} <span>{members.length}</span></h2>
           <section class:list={{wide: !tiles.includes(name)}}>
-            {members.map(({file,title,detail}) => {
+            {members.map(work => {
+              const {file,title,detail} = work;
               const video = file.endsWith('.mp4');
               const thumb = media + 'thumb/' + file.replace(/\.mp4$/, '.webp');
-              const local = ru && detail && name !== 'Stickers';
-              const caption = local ? detail : title;
-              return <article data-detail={local ? title : detail} data-section={label(name)}>
+              const translation = 'ru' in work && typeof work.ru === 'string' ? work.ru : undefined;
+              const caption = ru ? translation ?? detail ?? title : title;
+              return <article data-detail={ru ? title : detail ?? translation} data-section={label(name)}>
                 {video ?
                   <video controls playsinline preload="none" loop muted aria-label={title} poster={thumb} src={media + file}></video> :
                   <button aria-label={caption}><img alt={caption} loading="lazy" decoding="async" src={thumb} /></button>}

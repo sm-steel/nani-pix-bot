@@ -1,11 +1,12 @@
-const find = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+const artbook = document.querySelector<HTMLElement>('#artbook')!;
+const find = <T extends HTMLElement = HTMLElement>(selector: string) => artbook.querySelector<T>(selector)!;
 const category = find<HTMLSelectElement>('#category');
 const search = find<HTMLInputElement>('#search');
 const motion = find('#motion');
 const all = find('#all');
 const viewer = find<HTMLDialogElement>('dialog');
 const screen = find('#screen');
-const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')];
+const groups = [...artbook.querySelectorAll<HTMLElement>('[data-group]')];
 const cards = groups.map(group => [...group.querySelectorAll('article')].map(card => {
   const title = card.querySelector('footer button')!.textContent!;
   const link = card.querySelector('a')!;
@@ -17,8 +18,8 @@ const cards = groups.map(group => [...group.querySelectorAll('article')].map(car
 let selection = cards.flat();
 let index = 0;
 
-document.addEventListener('play', event => {
-  for (const clip of document.querySelectorAll('video')) {
+artbook.addEventListener('play', event => {
+  for (const clip of artbook.querySelectorAll('video')) {
     if (clip !== event.target) clip.pause();
   }
 }, true);
@@ -26,7 +27,7 @@ document.addEventListener('play', event => {
 function openAt(position: number) {
   index = (position + selection.length) % selection.length;
   const { card, title, video, link } = selection[index];
-  document.querySelectorAll('video').forEach(clip => clip.pause());
+  artbook.querySelectorAll('video').forEach(clip => clip.pause());
   const display = video ? video.cloneNode(true) as HTMLVideoElement : new Image();
   if (display instanceof HTMLVideoElement) {
     display.muted = true;
@@ -60,7 +61,7 @@ function filter(animations: boolean) {
   });
   find('#count').textContent = String(selection.length);
   find('#empty').hidden = !!selection.length;
-  window.scrollTo(0, find('#artbook header').offsetHeight);
+  window.scrollTo(0, find('header').offsetHeight);
 }
 
 for (const button of [all, motion]) {
@@ -74,7 +75,7 @@ search.oninput = () => filter(motion.ariaPressed === 'true');
 for (const [id, name] of [['#mat', 'light'], ['#size', 'large']]) {
   const button = find(id);
   button.onclick = () => {
-    find('#artbook').classList.toggle(name);
+    artbook.classList.toggle(name);
     [button.textContent, button.dataset.other] = [button.dataset.other!, button.textContent!];
   };
 }
