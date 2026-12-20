@@ -45,23 +45,26 @@ def _read(path: Path) -> Image.Image | None:
         return None
 
 
-def _body(look: CompanionArt) -> Image.Image | None:
-    directory = ART / "companions" / look.key
-    if look.appearance and look.pose is Pose.IDLE:
-        variant = _read(directory / "bond.png")
-        if variant is not None:
-            return variant
-    body = _read(directory / f"{look.pose}.png")
-    return body if body is not None or look.pose is Pose.IDLE else _read(directory / "idle.png")
+def asset_keys(look: CompanionArt) -> tuple[str, str | None]:
+    """Resolve the packaged sprite and fitted accessory paths."""
+    pose = "bond" if look.appearance and look.pose is Pose.IDLE else look.pose
+    accessory = _accessory_key(look.key, look.accessory) if look.accessory else None
+    return f"companions/{look.key}/{pose}.png", accessory
+
+
+def _accessory_key(pet: str, accessory: str) -> str:
+    fitted = f"companions/{pet}/accessories/{accessory}.png"
+    return fitted if (ART / fitted).is_file() else f"companions/accessories/{accessory}.png"
 
 
 def sprite(look: CompanionArt, size: tuple[int, int]) -> Image.Image | None:
     """Fit a registered pet and accessory together within the allocated bounds."""
-    body = _body(look)
+    body_key, accessory_key = asset_keys(look)
+    body = _read(ART / body_key) or _read(ART / "companions" / look.key / "idle.png")
     if body is None:
         return None
-    if look.accessory:
-        accessory = _read(ART / "companions" / "accessories" / f"{look.accessory}.png")
+    if accessory_key:
+        accessory = _read(ART / accessory_key)
         if accessory is not None:
             body = Image.alpha_composite(
                 body, accessory.resize(body.size, Image.Resampling.LANCZOS)

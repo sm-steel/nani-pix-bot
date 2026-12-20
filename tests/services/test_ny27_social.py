@@ -314,7 +314,9 @@ def test_real_objectives_and_mystery_gift_use_social_progress(session, social_ru
     opened = ny27_gift_store.open_received(session, gift.id, 2, now)
     assert opened == ny27_gift_store.open_received(session, gift.id, 2, now)
     assert isinstance(opened, ny27_gift_store.GiftOpened)
-    assert opened.prize.key == item_id("pet_accessory", "gift_scarf")
+    scarf = item_id("pet_accessory", "scarf")
+    assert opened.prize.key == scarf
+    assert inventory.owns(session, 2, scarf)
     assert companions.set_look(session, 2, "scarf", special=False)
     look = display.active(session, 2)
     assert look is not None

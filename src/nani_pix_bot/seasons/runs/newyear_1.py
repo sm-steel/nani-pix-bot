@@ -18,6 +18,7 @@ from nani_pix_bot.seasons.newyear_story import STORY_CONTENT, STORY_ITEMS
 from nani_pix_bot.seasons.ny27_social_items import social_items
 from nani_pix_bot.services.ny27_gifts import gift_items
 from nani_pix_bot.services.ny27_trophies import trophy_items
+from nani_pix_bot.services.rooms.catalogue import room_rewards
 
 TIERS = (
     Tier(15, Reward.item("name_flair.mandarin"), Reward.item("mascot_costume.magical_girl")),
@@ -117,6 +118,7 @@ RUN = SeasonRun(
         + social_items()
         + gift_items()
         + trophy_items(excluding=frozenset(item.key for item in STORY_ITEMS))
+        + room_rewards()
     ),
     tiers=TIERS,
     premium_price=300,

@@ -8,7 +8,6 @@ from functools import cache
 from importlib.util import find_spec
 from types import MappingProxyType
 
-from nani_pix_bot.models.enums import CosmeticSlot
 from nani_pix_bot.seasons.definition import MAX_RUN_ID_LENGTH, Item, SeasonRun, run_problems
 
 RUNS_PACKAGE = "nani_pix_bot.seasons.runs"
@@ -70,9 +69,6 @@ def _new_year_items() -> tuple[Item, ...]:
         if find_spec(module_name) is not None:
             catalog = getattr(importlib.import_module(module_name), provider)
             items.extend(catalog() if callable(catalog) else catalog)
-    if find_spec("nani_pix_bot.services.rooms") is not None:
-        rooms = importlib.import_module("nani_pix_bot.services.rooms.catalogue")
-        items.extend(rooms.inventory_items(CosmeticSlot("room_furniture")))
     return tuple(items)
 
 
