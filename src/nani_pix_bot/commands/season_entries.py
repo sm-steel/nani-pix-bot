@@ -63,7 +63,7 @@ def _reward_entry(name: str, module: ModuleType) -> SeasonEntry:
         if isinstance(message, Message):
             await module.open_menu(message, context, target)
 
-    callback = getattr(module, f"{name}_callback")
+    callback = module.gifts_callback if name == "gifts" else module.trophies_callback
     handler = CallbackQueryHandler(callback, pattern=rf"^{module.PREFIX}")
     return SeasonEntry(open_rewards, (handler,), _trophy_label if name == "trophies" else None)
 

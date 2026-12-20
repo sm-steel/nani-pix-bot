@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from nani_pix_bot.models.enums import CosmeticSlot, SeasonStatus
+from nani_pix_bot.models.enums import CosmeticSlot, ItemSource, SeasonStatus
 from nani_pix_bot.seasons.definition import Item
 from nani_pix_bot.services.i18n import t
 
@@ -73,6 +73,7 @@ def gift_items() -> tuple[Item, ...]:
             _SLOTS[reward.category],
             _LOOKS.get(reward.key, reward.asset_key),
             {lang: t(f"gifts.prize.{reward.key}", lang) for lang in ("EN", "RU")},
+            frozenset({ItemSource.GIFT}),
         )
         for reward in GIFT_REWARDS
     )

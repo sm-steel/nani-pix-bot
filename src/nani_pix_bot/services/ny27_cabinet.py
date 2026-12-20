@@ -116,14 +116,9 @@ def cabinet(session: Session, player_id: int) -> list[Trophy]:
 
 def _owns(session: Session, player_id: int, key: str, *, lock: bool = False) -> bool:
     read = progress.lock_progress if lock else progress.get_progress
+    item_id = f"{RUN_ID}/trophy.{key}"
     return read(session, player_id, _TROPHY, key) is not None or (
-        key in TROPHY_KEYS
-        and inventory.owns(
-            session,
-            player_id,
-            f"{RUN_ID}/trophy.{key}",
-            for_update=lock,
-        )
+        item_id in _ITEM_KEYS and inventory.owns(session, player_id, item_id, for_update=lock)
     )
 
 

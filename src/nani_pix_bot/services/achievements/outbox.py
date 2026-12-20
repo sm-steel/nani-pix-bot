@@ -72,6 +72,23 @@ def enqueue_goal(session: Session, kind: OutboxKind, payload: dict) -> Announcem
     return _add(session, AnnouncementOutbox(kind=kind, payload=payload))
 
 
+def enqueue_social(session: Session, kind: OutboxKind, game_id: int, changes: dict) -> None:
+    """Keep one public social summary per game, merging corrections while queued."""
+    row = session.scalars(
+        select(AnnouncementOutbox)
+        .where(AnnouncementOutbox.kind == kind, AnnouncementOutbox.batch_id == -game_id)
+        .with_for_update()
+    ).one_or_none()
+    if row is None:
+        _add(session, AnnouncementOutbox(kind=kind, batch_id=-game_id, payload=changes))
+    elif row.posted_at is None:
+        payload = dict(row.payload)
+        for player, new in changes.items():
+            old = payload.get(player, {})
+            payload[player] = {key: old.get(key, []) + value for key, value in new.items()}
+        row.payload = payload
+
+
 def pending(session: Session, limit: int) -> list[AnnouncementOutbox]:
     stmt = (
         select(AnnouncementOutbox)

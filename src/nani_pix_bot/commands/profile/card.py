@@ -17,17 +17,20 @@ from nani_pix_bot.services.cosmetics import flair, profile
 def _caption(view: profile.ProfileView, headline: str, lang: str) -> str:
     if view.title:
         headline = f"{headline} · {view.title}"
-    caption = i18n.t(
+    text = i18n.t(
         "profile.caption",
         lang,
         headline=headline,
         seasons=view.seasons_played,
         owned=view.cosmetics_owned,
     )
+    if view.companion is not None:
+        name = i18n.t(f"social.pet.{view.companion.key}.name", lang)
+        text += "\n" + i18n.t("social.profile_pet", lang, name=name)
     if view.trophy:
         name = i18n.t(f"trophies.name.{view.trophy}", lang)
-        return f"{caption}\n{i18n.t('trophies.pin', lang, trophy=name)}"
-    return caption
+        text += "\n" + i18n.t("trophies.pin", lang, trophy=name)
+    return text
 
 
 def load(session: Session, player_id: int, lang: str) -> tuple[profile.ProfileView, str]:
