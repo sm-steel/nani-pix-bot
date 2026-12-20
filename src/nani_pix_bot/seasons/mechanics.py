@@ -221,7 +221,12 @@ def _outcome_problems(outcome: OmikujiOutcome, has_prank_hex: bool) -> list[str]
 
 def _omikuji_problems(run: "SeasonRun") -> list[str]:
     has_prank_hex = any(rule.kind in PRANK_HEXES for rule in run.hexes)
-    return [p for outcome in run.omikuji for p in _outcome_problems(outcome, has_prank_hex)]
+    problems = [p for outcome in run.omikuji for p in _outcome_problems(outcome, has_prank_hex)]
+    outcomes = Counter(outcome.kind for outcome in run.omikuji)
+    problems.extend(
+        f"omikuji: {kind.value!r} appears twice" for kind, n in outcomes.items() if n > 1
+    )
+    return problems
 
 
 def _bone_set_problems(run: "SeasonRun") -> list[str]:
