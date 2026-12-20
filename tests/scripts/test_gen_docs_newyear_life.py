@@ -25,6 +25,7 @@ def test_room_previews_use_the_production_room_compositor() -> None:
 def test_generate_exports_the_room_views_and_six_ordered_bilingual_sets(tmp_path: Path) -> None:
     gen_docs_newyear_life.generate(tmp_path)
     index = json.loads((tmp_path / "newyear-album.json").read_text(encoding="utf-8"))
+    descriptions = json.loads(gen_docs_newyear_life.ALBUM_DESCRIPTIONS.read_text(encoding="utf-8"))
     assert len(index) == len(ALBUM) == 6
     for group, entry in zip(ALBUM, index, strict=True):
         assert entry["title"] == {
@@ -36,6 +37,7 @@ def test_generate_exports_the_room_views_and_six_ordered_bilingual_sets(tmp_path
             assert preview["title"] == {
                 lang: i18n.t(f"album.card.{card.number}", lang) for lang in ("en", "ru")
             }
+            assert preview["description"] == descriptions[f"{card.number:02}"]
             with Image.open(tmp_path / preview["image"]) as image:
                 assert image.size == (480, 270)
                 assert image.format == "WEBP"
@@ -44,3 +46,16 @@ def test_generate_exports_the_room_views_and_six_ordered_bilingual_sets(tmp_path
         with Image.open(tmp_path / name) as image:
             assert image.size == (1200, 675)
             image.verify()
+
+
+def test_album_descriptions_are_distinct_bilingual_scene_text() -> None:
+    descriptions = json.loads(gen_docs_newyear_life.ALBUM_DESCRIPTIONS.read_text(encoding="utf-8"))
+    cards = [card for group in ALBUM for card in group.cards]
+    assert set(descriptions) == {f"{card.number:02}" for card in cards}
+    assert all(set(localized) == {"en", "ru"} for localized in descriptions.values())
+    for lang in ("en", "ru"):
+        titles = {i18n.t(f"album.card.{card.number}", lang) for card in cards}
+        scenes = {localized[lang] for localized in descriptions.values()}
+        assert len(scenes) == len(cards)
+        assert all(scene.strip() for scene in scenes)
+        assert scenes.isdisjoint(titles)

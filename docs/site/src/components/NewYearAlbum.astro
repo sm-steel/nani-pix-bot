@@ -31,8 +31,8 @@ function cardImage(name: string) {
         {set.cards.map((card) => (
           <li>
             <figure>
-              <Image src={cardImage(card.image)} alt={card.title[lang]} loading="lazy" />
-              <figcaption aria-hidden="true">{card.title[lang]}</figcaption>
+              <Image src={cardImage(card.image)} alt={card.description[lang]} loading="lazy" />
+              <figcaption>{card.title[lang]}</figcaption>
             </figure>
           </li>
         ))}

@@ -21,6 +21,7 @@ from nani_pix_bot.services.seasons.ending_album import ALBUM
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "docs/site/src/assets/generated"
+ALBUM_DESCRIPTIONS = ROOT / "docs/site/src/newyear-album-descriptions.json"
 LANGS = ("en", "ru")
 _FURNISHINGS = {
     Slot.WALLPAPER: "indigo",
@@ -85,6 +86,7 @@ def _names(key: str) -> dict[str, str]:
 
 
 def _album_gallery(out_dir: Path) -> None:
+    descriptions = json.loads(ALBUM_DESCRIPTIONS.read_text(encoding="utf-8"))
     sets = []
     for group in ALBUM:
         cards = []
@@ -92,7 +94,13 @@ def _album_gallery(out_dir: Path) -> None:
             name = f"newyear-card-{card.number:02}.webp"
             with Image.open(SEASON_ART_DIR / RUN_ID / card.asset) as image:
                 _thumbnail(image, out_dir / name, (480, 270))
-            cards.append({"image": name, "title": _names(f"album.card.{card.number}")})
+            cards.append(
+                {
+                    "image": name,
+                    "title": _names(f"album.card.{card.number}"),
+                    "description": descriptions[f"{card.number:02}"],
+                }
+            )
         sets.append({"title": _names(f"album.set.{group.key}"), "cards": cards})
     (out_dir / "newyear-album.json").write_text(
         json.dumps(sets, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
