@@ -2,7 +2,7 @@
 pick and again, authoritatively, at the preview's Confirm."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 from unittest.mock import ANY, AsyncMock, MagicMock
 
@@ -32,7 +32,6 @@ from nani_pix_bot.services.seasons import gate as gate_service
 from nani_pix_bot.services.seasons.gate import Verdict
 from nani_pix_bot.services.seasons.tags import TagsUnavailableError
 
-NOW = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
 ROMANCE = [AnimeTag("genre", "Romance", 22), AnimeTag("genre", "Drama", 8)]
 GURREN = [AnimeTag("genre", "Sci-Fi", 24), AnimeTag("theme", "Mecha", 18)]
 _GURREN_TENRAI = TenraiResult(
@@ -52,12 +51,13 @@ def fake_runs(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def active_season(session_factory) -> None:
+    now = datetime.now(UTC)
     with session_factory() as session:
         session.add(
             SeasonSchedule(
                 run_id="demo_1",
-                start_at=NOW,
-                end_at=NOW,
+                start_at=now - timedelta(days=1),
+                end_at=now + timedelta(days=1),
                 status=SeasonStatus.ACTIVE,
                 created_by=7,
             )
