@@ -79,7 +79,7 @@ def test_finale_waits_for_late_group_game_and_freezes_one_card_per_participant(s
     assert postcard["friend"] == "hina"
     assert postcard["companion"]["item_id"] == "newyear_1/companion.mochi"
     assert postcard["equipped"]["mascot_costume"].endswith("winter_kotatsu")
-    assert postcard["keepsake"] == "newyear_1/trophy.marathon_medal"
+    assert postcard["keepsake"] == "newyear_1/trophy.engraved_clapperboard"
     assert guest["companion"] == {}
     assert finale.snapshot_for_player(session, 1, 9) is None
 
@@ -92,4 +92,8 @@ def test_finale_waits_for_late_group_game_and_freezes_one_card_per_participant(s
     assert lifecycle.advance(session, closed_at) == []
     assert finale.snapshot_for_player(session, 1, 7) == postcard
     assert postcard["name"] == "Before"
-    assert set(session.scalars(select(SeasonSnapshot.key))) == {"7", "8"}
+    postcard_keys = select(SeasonSnapshot.key).where(
+        SeasonSnapshot.season_id == season.id, SeasonSnapshot.kind == "finale_postcard"
+    )
+    assert set(session.scalars(postcard_keys)) == {"7", "8"}
+    assert session.get(SeasonSnapshot, (season.id, "clubroom", "final")) is not None

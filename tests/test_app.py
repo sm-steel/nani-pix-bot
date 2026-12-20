@@ -41,6 +41,7 @@ from nani_pix_bot.commands.dm_start import (
 )
 from nani_pix_bot.commands.helpers import log_scope, paging, player_tracking
 from nani_pix_bot.commands.profile import someone_else_picker as profile_someone_else_picker
+from nani_pix_bot.commands.season_entries import DESTINATIONS
 from nani_pix_bot.config import Config
 from nani_pix_bot.jobs.reveal import RevealCache
 from nani_pix_bot.models.enums import Provider
@@ -149,11 +150,24 @@ def test_build_application_registers_every_command() -> None:
     }
 
 
-def test_wrapped_and_its_finale_callback_are_registered_once() -> None:
+def test_season_commands_and_callbacks_are_registered_once() -> None:
     application = app.build_application(_config())
     handlers = [handler for group in application.handlers.values() for handler in group]
+    assert set(application.bot_data["season_entries"]) == set(DESTINATIONS)
+    assert application.bot_data["rooms"] is not None
+    assert application.bot_data["clubroom"] is not None
     assert application.bot_data["season_entries"]["wrapped"] is wrapped.season_entry
-    assert sum("wrapped" in getattr(handler, "commands", ()) for handler in handlers) == 1
+    for name in DESTINATIONS:
+        assert sum(name in getattr(handler, "commands", ()) for handler in handlers) == 1
+    for prefix in ("ny27:", "ny:", "ny-social:", "nyg:", "nyt:", "nyf:", "r27:", "r27p:", "c27:"):
+        assert (
+            sum(
+                isinstance(handler, CallbackQueryHandler)
+                and getattr(handler.pattern, "pattern", None) == f"^{prefix}"
+                for handler in handlers
+            )
+            == 1
+        )
     assert sum(handler.callback is finale_archive.archive_callback for handler in handlers) == 1
 
 

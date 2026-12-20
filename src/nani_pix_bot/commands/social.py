@@ -16,7 +16,6 @@ from nani_pix_bot.services import i18n, players, settings
 from nani_pix_bot.services.ny27_social.art import CompanionArt, frame_portrait, gallery_art
 
 PREFIX = views.PREFIX
-DESTINATIONS = views.DESTINATIONS
 _CALLBACK = re.compile(r"ny-social:([0-9]{1,20}):([a-z_]+)(?::([a-z_]+))?(?::([1-5]))?")
 
 

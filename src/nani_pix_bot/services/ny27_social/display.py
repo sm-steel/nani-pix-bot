@@ -1,5 +1,8 @@
 """Translate equipped companions into presentation-only render requests."""
 
+from collections.abc import Mapping
+from typing import Any
+
 from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.game import Game
@@ -10,7 +13,11 @@ from nani_pix_bot.services.ny27_social.art import CompanionArt, Pose
 
 def active(session: Session, player_id: int, pose: Pose = Pose.SLEEPING) -> CompanionArt | None:
     """Resolve the current visible pet, sleeping by default for rooms."""
-    selected = companions.equipment(session, player_id)
+    return from_equipment(companions.equipment(session, player_id), pose)
+
+
+def from_equipment(selected: Mapping[str, Any], pose: Pose = Pose.SLEEPING) -> CompanionArt | None:
+    """Resolve visible art from a stored wardrobe selection."""
     key = companions.key_for(selected.get("item_id"))
     if key is None or selected.get("hidden"):
         return None
