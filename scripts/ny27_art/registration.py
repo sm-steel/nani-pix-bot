@@ -10,16 +10,18 @@ from .review import validated_png
 
 def export_png(job: ImageJob, data: bytes, anchor: tuple[int, int] | None) -> bytes:
     """Preserve masters and resize derivatives after safe pixel registration."""
-    image = validated_png(job, data)
+    image, cleaned = validated_png(job, data)
     if job.accessory_pivot is not None:
         image = _register(job, image, anchor)
     elif anchor is not None:
         raise ValueError(f"{job.key} does not use a registration anchor")
-    if job.runtime_size is None:
+    if job.runtime_size is None and not cleaned:
         return data
-    size = (job.runtime_size, job.runtime_size)
+    if job.runtime_size is not None:
+        size = (job.runtime_size, job.runtime_size)
+        image = image.resize(size, Image.Resampling.LANCZOS)
     stream = BytesIO()
-    image.resize(size, Image.Resampling.LANCZOS).save(stream, format="PNG", optimize=True)
+    image.save(stream, format="PNG", optimize=True)
     return stream.getvalue()
 
 

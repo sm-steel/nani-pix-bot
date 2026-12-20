@@ -49,6 +49,20 @@ def test_generate_requires_approved_reference(tmp_path, monkeypatch):
         workflow._generate(job)
 
 
+def test_generate_retains_candidate_on_review_failure(tmp_path, monkeypatch):
+    job = club_jobs()[0]
+    original = _png((1024, 1536), opaque=True)
+    monkeypatch.setattr(workflow, "ROOT", tmp_path)
+    monkeypatch.setattr(workflow, "generate", lambda *_: original)
+
+    with pytest.raises(ValueError, match="touching the canvas edge"):
+        workflow._generate(job)
+
+    assert (tmp_path / candidate_path(job)).read_bytes() == original
+    with pytest.raises(ValueError, match="already has an image"):
+        workflow._generate(job)
+
+
 def test_mocked_reference_generation_uses_platform_and_every_input(tmp_path, monkeypatch):
     job = club_jobs()[-1]
     expected = _png((1536, 1024))
@@ -99,3 +113,15 @@ def test_review_rejects_opaque_and_reports_missing_tiles(tmp_path):
         validated_png(job, _png((256, 256), opaque=True))
     sheet = contact_sheet((job,), tmp_path)
     assert sheet.size == (800, 124)
+
+
+def test_review_removes_faint_canvas_edge_noise(tmp_path):
+    job = ImageJob("club/test", Path("test.png"), "original art", "256x256")
+    with Image.open(BytesIO(_png((256, 256)))) as original:
+        original.putpixel((0, 0), (128, 128, 128, 6))
+        candidate = tmp_path / "candidate.png"
+        original.save(candidate)
+    cleaned, changed = validated_png(job, candidate.read_bytes())
+    assert changed
+    assert cleaned.getchannel("A").getpixel((0, 0)) == 0
+    assert cleaned.getpixel((50, 50)) == (255, 0, 136, 255)

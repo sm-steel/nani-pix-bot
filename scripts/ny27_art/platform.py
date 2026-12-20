@@ -1,6 +1,8 @@
 """Send a single image request to OpenAI Platform."""
 
+import asyncio
 import base64
+import json
 import os
 import re
 from pathlib import Path
@@ -30,19 +32,77 @@ def generate(job: ImageJob, root: Path) -> bytes:
     if not credential:
         raise ValueError("OPENAI_API_KEY is missing from the process environment")
 
-    fields = image_fields(job)
+    proxy = os.environ.get("NY27_OPENAI_PROXY", "").strip()
+    if proxy:
+        response = asyncio.run(_proxy_request(job, root, credential, proxy))
+    else:
+        response = _direct_request(job, root, credential)
+    return _decode(response, credential)
+
+
+def _direct_request(job: ImageJob, root: Path, credential: str) -> httpx.Response:
     with httpx.Client(
         headers={"Authorization": f"Bearer {credential}"},
         timeout=httpx.Timeout(600, connect=20),
         trust_env=False,
     ) as client:
         try:
-            response = _request(client, job, root, fields)
+            return _request(client, job, root, image_fields(job))
         except httpx.RequestError as exc:
             raise ValueError(
                 f"OpenAI image request transport failed ({type(exc).__name__})"
             ) from None
-    return _decode(response, credential)
+
+
+async def _proxy_request(job: ImageJob, root: Path, credential: str, proxy: str) -> httpx.Response:
+    config = f"header = {json.dumps(f'Authorization: Bearer {credential}')}\n"
+    env = {name: value for name, value in os.environ.items() if name.upper() != "OPENAI_API_KEY"}
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *_curl_arguments(job, proxy),
+            cwd=root,
+            env=env,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    except OSError:
+        raise ValueError("curl.exe could not start for the OpenAI proxy request") from None
+    result, _ = await process.communicate(config.encode("utf-8"))
+    if process.returncode:
+        raise ValueError(f"OpenAI image request transport failed (curl exit {process.returncode})")
+    body, _, status = result.rpartition(b"\n")
+    if not re.fullmatch(rb"[1-5][0-9]{2}", status):
+        raise ValueError("OpenAI image request returned no HTTP status")
+    return httpx.Response(int(status), content=body)
+
+
+def _curl_arguments(job: ImageJob, proxy: str) -> list[str]:
+    arguments = [
+        "curl.exe",
+        "--disable",
+        "--silent",
+        "--noproxy",
+        "",
+        "--proxy",
+        proxy,
+        "--connect-timeout",
+        "20",
+        "--max-time",
+        "600",
+        "--config",
+        "-",
+        "--write-out",
+        "\n%{http_code}",
+    ]
+    fields = image_fields(job)
+    if not job.references:
+        return [*arguments, "--json", json.dumps(fields), f"{_API}/generations"]
+    for key, value in fields.items():
+        arguments.extend(("--form-string", f"{key}={value}"))
+    for reference in job.references:
+        arguments.extend(("-F", f"image[]=@{reference.as_posix()};type=image/png"))
+    return [*arguments, f"{_API}/edits"]
 
 
 def _request(

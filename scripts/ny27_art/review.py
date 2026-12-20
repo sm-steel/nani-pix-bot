@@ -15,20 +15,29 @@ def candidate_path(job: ImageJob) -> Path:
     return CANDIDATES / f"{job.key}.png"
 
 
-def validated_png(job: ImageJob, data: bytes) -> Image.Image:
-    """Require the requested dimensions, transparency and an unclipped subject."""
+def validated_png(job: ImageJob, data: bytes) -> tuple[Image.Image, bool]:
+    """Validate the PNG and remove faint alpha noise if it reaches an edge."""
     expected = tuple(map(int, job.size.split("x")))
     with Image.open(BytesIO(data), formats=["PNG"]) as source:
         if source.size != expected or getattr(source, "is_animated", False):
             raise ValueError(f"{job.key} requires one {job.size} PNG")
         image = source.convert("RGBA")
-    bounds = image.getchannel("A").getbbox()
+    alpha = image.getchannel("A")
+    if _has_margin(job, alpha):
+        return image, False
+    clean = alpha.point(lambda value: value if value >= 16 else 0)
+    if not _has_margin(job, clean):
+        raise ValueError(f"{job.key} has artwork touching the canvas edge")
+    image.putalpha(clean)
+    return image, True
+
+
+def _has_margin(job: ImageJob, alpha: Image.Image) -> bool:
+    bounds = alpha.getbbox()
     if bounds is None:
         raise ValueError(f"{job.key} has no visible subject")
     left, top, right, bottom = bounds
-    if min(left, top, image.width - right, image.height - bottom) < 1:
-        raise ValueError(f"{job.key} has artwork touching the canvas edge")
-    return image
+    return min(left, top, alpha.width - right, alpha.height - bottom) >= 1
 
 
 def save_new(path: Path, data: bytes) -> None:
