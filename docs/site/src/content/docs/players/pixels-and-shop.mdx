@@ -70,9 +70,11 @@ your balance and only what you can buy right now:
   <TgMessage
     from="Nani Pix"
     buttons={[
-      ['🔤 Last letter — 60 💠'],
-      ['🔤 First letter — 100 💠'],
-      ['📏 Title shape — 120 💠'],
+      ['🔤 Title Blueprint — 70 💠'],
+      ['🎲 Random letter — 124 💠'],
+      ['📅 Release year — 25 💠'],
+      ['🎭 Genres — 35 💠'],
+      ['🎬 Animation studio — 45 💠'],
       ['🔒 🖼 Extra screenshot — 150 💠'],
       ['🧩 Reveal a tile — 100 💠'],
     ]}
@@ -82,37 +84,25 @@ your balance and only what you can buy right now:
     Clues come to you privately here; you can share any of them with the group for free.
   </TgMessage>
   <TgMessage from="Nani Pix" buttons={[['📣 Share with the group']]}>
-    📏 Title shapes:
-
-    English:
-
-    <code>_ _ _ _ _ _ _ &nbsp; _ _ &nbsp; _ _ _ &nbsp; _ _ _ _ _</code> (7, 2, 3, 5)
-
-    romaji:
-
-    <code>_ _ _ _ &nbsp; _ _ &nbsp; _ _ _ _ _ _ _ _</code> (4, 2, 8)
+    📅 Release year: 2023
   </TgMessage>
 </TelegramChat>
 
 | Clue | Default price | What you get |
 |---|---|---|
-| 🔤 Last letter | 60 | the last letter of the title |
-| 🔤 First letter | 100 | the first letter of the title |
-| 📏 Title shape | 120 | the title with every letter hidden as `_`, so you see how many words and letters it has |
+| 🔤 Title Blueprint | 70 | the first and last letters, plus the shape of the title with hidden letters shown as `_` |
+| 🎲 Random letter | 100–150 | one hidden letter and every position where it appears, once per player per round |
+| 📅 Release year | 25 | the year the anime first aired or premiered |
+| 🎭 Genres | 35 | the genres listed for the anime |
+| 🎬 Animation studio | 45 | the studio credited for the animation |
 | 🖼 Extra screenshot | 150, then 225, then 300 | another screenshot from the same anime, pixelated to the current stage (up to 3 per player per round) |
 | 🧩 Reveal a tile | 100 | one square of the picture shown sharp |
 
 A few details:
 
-- **Letter clues and the title shape** cover several versions of the title (for
-  example English and romaji), each one labelled. Numbers and the word "season"
-  are skipped, because guessing ignores them anyway.
-- **The title shape fills in letters you bought.** If you already have the first
-  or last letter, it shows them in place. Buy a letter after the shape and Nani Pix
-  sends you the updated shape as well.
-- **The title shape leaves the shop** once a guess in the round has been
-  [partly right](/nani-pix-bot/players/guessing/#partly-right), since the shape is
-  then public. If you bought it before, you keep it.
+- **Title clues** can cover several versions of the title (for example English and romaji). Numbers follow the round's [matching rules](/nani-pix-bot/players/guessing/).
+- **Random letter** adds 50–100 💠 to its 50 💠 base price before discounts. The surcharge stays fixed for you throughout the round.
+- **Catalogue clues** appear when the anime's release year, genres or studio are known.
 - **Extra screenshots** come only from Shikimori or TMDB, so the clue is offered
   only when the round was identified on one of them or its screenshot came from
   one of them. Tenrai is never used: its
@@ -158,25 +148,15 @@ The picture shows the round's current stage, with your square shown sharp.
 
 **The group sees that you bought a clue**, but not what it says. Every clue has a
 **📣 Share with the group** button if you want to post it for everyone. Sharing is
-free, works once per clue, and only while the round is still being played. The
-one exception is a title shape that has gained a letter since you shared it: you
-can share that one again. After a share, Telegram shows a short *Shared with the
+free, works once per clue, and only while the round is still being played. After a share, Telegram shows a short *Shared with the
 group.* note and the button disappears.
 
 <TelegramChat label="Example: the game topic after a purchase and a share">
-  <TgMessage from="Nani Pix">🕵️ Mio bought a clue: title shape</TgMessage>
+  <TgMessage from="Nani Pix">🕵️ Mio bought a clue: Release year</TgMessage>
   <TgMessage from="Nani Pix">
     📢 Mio shared a clue:
 
-    📏 Title shapes:
-
-    English:
-
-    <code>_ _ _ _ _ _ _ &nbsp; _ _ &nbsp; _ _ _ &nbsp; _ _ _ _ _</code> (7, 2, 3, 5)
-
-    romaji:
-
-    <code>_ _ _ _ &nbsp; _ _ &nbsp; _ _ _ _ _ _ _ _</code> (4, 2, 8)
+    📅 Release year: 2023
   </TgMessage>
 </TelegramChat>
 
@@ -189,9 +169,7 @@ never costs less than 1 💠. Rounds outside the season pay the usual price.
 
 ### Clue tokens
 
-During a season the pass can give you a clue token 🎟. While you hold one, your next
-clue costs the token instead of 💠, whichever clue it is, and the shop shows 🎟 in place of
-its price. See [Season Coins and the Season Pass](/nani-pix-bot/seasons/season-pass/).
+During a season the pass can give you a clue token 🎟. While you hold a token, select a clue and choose whether to pay its listed 💠 price or spend one token. If you have no tokens, selecting a clue uses pixels.
 While you hold an Ofuda (from [Yōkai Night](/nani-pix-bot/seasons/yokai-night/)) and
 haven't armed one this round, this menu also has the **📜 Arm an Ofuda** button: it
 forgives your next wrong guess, in any round but HARD MODE and your own, while a season

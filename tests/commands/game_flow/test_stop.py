@@ -518,9 +518,9 @@ async def test_stop_confirm_refunds_clue_purchases(session_factory) -> None:
         session.flush()
         game = session.get(Game, game_id)
         assert game is not None
-        shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.FIRST_LETTER))
+        shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.BLUEPRINT))
         session.commit()
-        assert buyer.currency == 200 - config.DEFAULT_AMOUNTS[EconomyKey.CLUE_FIRST_LETTER]
+        assert buyer.currency == 200 - config.DEFAULT_AMOUNTS[EconomyKey.CLUE_BLUEPRINT]
     update = _make_callback_update(data=STOP_CONFIRM_CALLBACK_DATA, user_id=1)
     context = _make_context(session_factory)
 

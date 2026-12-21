@@ -67,6 +67,9 @@ class Game(Base):
     # The identified anime's MAL genres/themes, fetched only during a gated
     # season (services/seasons/gate.py).
     anime_tags: Mapped[list[dict] | None] = mapped_column(JSON, default=None)
+    clue_metadata: Mapped[dict[str, int | list[str] | str] | None] = mapped_column(
+        JSON(none_as_null=True)
+    )
     # Provider URL(s) of the image(s) in play — the extra-screenshot clue never
     # sells one of these. None for an uploaded photo.
     shown_screenshot_urls: Mapped[list[str] | None] = mapped_column(JSON, default=None)

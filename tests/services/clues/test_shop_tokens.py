@@ -38,10 +38,12 @@ def _give(session: Session, buyer: Player) -> None:
     consumables.add(session, buyer.telegram_user_id, TOKEN, why="test")
 
 
-def test_a_token_pays_for_the_next_clue(session, game, buyer) -> None:
+def test_a_token_pays_for_the_selected_clue(session, game, buyer) -> None:
     _give(session, buyer)
     before = buyer.currency
-    bought = shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.FIRST_LETTER))
+    bought = shop.purchase(
+        session, game, buyer, PurchaseRequest(ClueKind.BLUEPRINT, use_ticket=True)
+    )
     assert bought.token_used is True
     assert bought.transfer_id is None
     assert buyer.currency == before
@@ -50,7 +52,7 @@ def test_a_token_pays_for_the_next_clue(session, game, buyer) -> None:
 
 def test_without_a_token_the_clue_costs_currency_as_before(session, game, buyer) -> None:
     before = buyer.currency
-    bought = shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.FIRST_LETTER))
+    bought = shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.BLUEPRINT))
     assert bought.token_used is False
     assert buyer.currency < before
 
@@ -63,7 +65,9 @@ def test_offers_show_the_token(session, game, buyer) -> None:
 def test_refunding_a_token_purchase_returns_the_token(session, game, buyer) -> None:
     _give(session, buyer)
     before = buyer.currency
-    bought = shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.FIRST_LETTER))
+    bought = shop.purchase(
+        session, game, buyer, PurchaseRequest(ClueKind.BLUEPRINT, use_ticket=True)
+    )
     assert shop.refund(session, bought) == 0
     assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 1
     assert buyer.currency == before
@@ -71,17 +75,70 @@ def test_refunding_a_token_purchase_returns_the_token(session, game, buyer) -> N
 
 def test_a_token_purchase_is_not_refundable_by_an_admin(session, game, buyer) -> None:
     _give(session, buyer)
-    shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.FIRST_LETTER))
+    shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.BLUEPRINT, use_ticket=True))
     assert shop.refundable_purchases(session, buyer.telegram_user_id) == []
 
 
 def test_a_token_purchase_adds_nothing_to_the_clue_spend(session, game, buyer) -> None:
     _give(session, buyer)
-    shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.FIRST_LETTER))
+    shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.BLUEPRINT, use_ticket=True))
     assert earning.clue_spend(session, game.id) == {}
 
 
 def test_a_token_purchase_leaves_its_buyer_off_the_refund_list(session, game, buyer) -> None:
     _give(session, buyer)
-    shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.FIRST_LETTER))
+    shop.purchase(session, game, buyer, PurchaseRequest(ClueKind.BLUEPRINT, use_ticket=True))
     assert shop.refundable_player_ids(session) == []
+
+
+def test_random_letter_quote_and_purchase_survive_reload(session, game, buyer):
+    kind = ClueKind.RANDOM_LETTER
+    price = shop.price(session, game, buyer, kind)
+    assert 100 <= price <= 150
+    _give(session, buyer)
+    session.commit()
+    session.expire_all()
+    offer = next(o for o in shop.offers(session, game, buyer, "en") if o.kind == kind)
+    assert offer.price == price
+    row = shop.purchase(session, game, buyer, PurchaseRequest(kind, expected_price=price))
+    assert buyer.currency == 1000 - price
+    assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 1
+    assert row.reveal is not None
+    letter = row.reveal["letter"]
+    assert letter in game.title_romaji.casefold()
+    session.commit()
+    session.expire_all()
+    assert row.reveal is not None
+    assert row.reveal["letter"] == letter
+    assert kind not in {o.kind for o in shop.offers(session, game, buyer, "en")}
+    with pytest.raises(shop.ShopRefusedError) as refused:
+        shop.purchase(session, game, buyer, PurchaseRequest(kind, use_ticket=True))
+    assert refused.value.refusal == shop.Refusal.ALREADY_OWNED
+    assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 1
+    assert shop.refund(session, row) == price
+    assert shop.price(session, game, buyer, kind) == price
+
+
+def test_choice_cannot_switch_payment_on_stale_price_or_empty_inventory(session, game, buyer):
+    kind = ClueKind.BLUEPRINT
+    with pytest.raises(shop.ShopRefusedError) as refused:
+        shop.purchase(session, game, buyer, PurchaseRequest(kind, use_ticket=True))
+    assert refused.value.refusal == shop.Refusal.NO_TICKET
+    _give(session, buyer)
+    with pytest.raises(shop.ShopRefusedError) as refused:
+        shop.purchase(session, game, buyer, PurchaseRequest(kind, expected_price=69))
+    assert refused.value.refusal == shop.Refusal.PRICE_CHANGED
+    assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 1
+    assert buyer.currency == 1000
+    assert not shop.owned_kinds(session, game.id, buyer.telegram_user_id)
+
+
+@pytest.mark.parametrize(
+    "kind", [ClueKind.FIRST_LETTER, ClueKind.LAST_LETTER, ClueKind.TITLE_SHAPE]
+)
+def test_retired_clue_buttons_cannot_spend_a_ticket(session, game, buyer, kind):
+    _give(session, buyer)
+    with pytest.raises(shop.ShopRefusedError) as refused:
+        shop.purchase(session, game, buyer, PurchaseRequest(kind, use_ticket=True))
+    assert refused.value.refusal == shop.Refusal.UNAVAILABLE
+    assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 1

@@ -1,6 +1,8 @@
 """Issue #446: a screenshot handed out in a game is never sold again in it,
 to anyone, refund or not."""
 
+from dataclasses import replace
+
 import pytest
 from sqlalchemy.orm import Session
 
@@ -49,7 +51,9 @@ def test_a_token_paid_screenshot_records_a_handout(session: Session) -> None:
     game, alice, _ = _setup(session)
     consumables.add(session, ALICE, ConsumableKind.CLUE_TICKET, why="test")
 
-    bought = shop.purchase(session, game, alice, _screenshot("https://x/1.jpg"))
+    bought = shop.purchase(
+        session, game, alice, replace(_screenshot("https://x/1.jpg"), use_ticket=True)
+    )
 
     assert bought.token_used
     assert [r.screenshot_url for r in handouts.for_game(session, game.id)] == ["https://x/1.jpg"]
@@ -58,7 +62,7 @@ def test_a_token_paid_screenshot_records_a_handout(session: Session) -> None:
 def test_text_clues_record_no_handout(session: Session) -> None:
     game, alice, _ = _setup(session)
 
-    shop.purchase(session, game, alice, shop.PurchaseRequest(ClueKind.LAST_LETTER))
+    shop.purchase(session, game, alice, shop.PurchaseRequest(ClueKind.BLUEPRINT))
 
     assert handouts.for_game(session, game.id) == []
 

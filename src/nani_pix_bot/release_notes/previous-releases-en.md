@@ -1,3 +1,13 @@
+## v1.24.3 · 2026-12-21
+
+### 🛠 Fixed
+- Private clues, shares, votes, sharpening and bounty contributions now count toward participation when a game ends, and I’ve credited missed marathon rewards and achievements.
+
+## v1.24.2 · 2026-12-21
+
+### 🛠 Fixed
+- Keep editing in `/room` even if Telegram takes too long to confirm a preview update.
+
 ## v1.24.1 · 2026-12-21
 
 ### 🛠 Fixed
@@ -15,13 +25,3 @@
 - After the New Year marathon, open the archive and your finale postcard from `/wrapped`.
 - Open your season cosmetics in DM from `/inventory`.
 - Sleepy Glitches get an opening reaction illustration and winter lights around the puzzle.
-
-## v1.23.0 · 2026-12-20
-
-### 🛠 Fixed
-- I keep your round setup and buttons ready if Telegram takes too long to confirm the preview album, so tap **Retry preview** if the album is missing or send `/newgame` to bring back the buttons.
-
-## v1.22.2 · 2026-12-20
-
-### 🛠 Fixed
-- Shikimori searches and screenshots are back when I need help finding your next round.

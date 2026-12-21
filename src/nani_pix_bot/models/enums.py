@@ -413,11 +413,21 @@ class CurrencyParty(enum.StrEnum):
 class ClueKind(enum.StrEnum):
     """Stored as a plain string, like CurrencyReason."""
 
+    BLUEPRINT = "blueprint"
+    RANDOM_LETTER = "random_letter"
+    YEAR = "year"
+    GENRES = "genres"
+    STUDIO = "studio"
+    # Historical purchases remain readable and refundable.
     FIRST_LETTER = "first_letter"
     LAST_LETTER = "last_letter"
     TITLE_SHAPE = "title_shape"
     SCREENSHOT = "screenshot"
     TILE = "tile"
+
+
+LEGACY_TITLE_CLUES = frozenset({ClueKind.FIRST_LETTER, ClueKind.LAST_LETTER, ClueKind.TITLE_SHAPE})
+SHOP_CLUES = frozenset(ClueKind) - LEGACY_TITLE_CLUES
 
 
 class EventType(enum.StrEnum):

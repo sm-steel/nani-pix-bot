@@ -65,21 +65,21 @@ def test_latest_is_the_newest_row_or_none(session: Session) -> None:
     assert latest.text == "b"
 
 
-def test_has_partial_reveal_only_when_a_row_carries_one(session: Session) -> None:
+def test_partial_reveals_only_when_a_row_carries_one(session: Session) -> None:
     game = _game(session)
-    assert guesses.has_partial_reveal(session, game.id) is False
+    assert guesses.partial_reveals(session, game.id) == set()
 
     guesses.log_guess(
         session, game, guesses.GuessRecord(player_id=2, text="a", stage=1, correct=False)
     )
-    assert guesses.has_partial_reveal(session, game.id) is False
+    assert guesses.partial_reveals(session, game.id) == set()
 
     guesses.log_guess(
         session,
         game,
         guesses.GuessRecord(player_id=2, text="b", stage=1, correct=False, partial_reveal="_ _"),
     )
-    assert guesses.has_partial_reveal(session, game.id) is True
+    assert guesses.partial_reveals(session, game.id) == {"_ _"}
 
 
 def test_guess_texts_and_guessers_follow_first_guess_order(session: Session) -> None:

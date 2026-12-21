@@ -36,7 +36,7 @@ def add(session: Session, player_id: int, kind: ConsumableKind, why: str, n: int
 
 
 def take(session: Session, player_id: int, kind: ConsumableKind) -> bool:
-    row = session.get(Consumable, (player_id, kind))
+    row = session.get(Consumable, (player_id, kind), with_for_update=True, populate_existing=True)
     if row is None or row.count <= 0:
         return False
     row.count -= 1

@@ -16,9 +16,11 @@ def test_get_amounts_returns_spec_defaults_with_no_overrides(session: Session) -
     assert [amounts[k] for k in config.WIN_STAGE_KEYS] == [40, 30, 25, 20, 15]
     assert amounts[EconomyKey.SETTER] == 15
     assert amounts[EconomyKey.PROMPT_TURN] == 10
-    assert amounts[EconomyKey.CLUE_LAST_LETTER] == 60
-    assert amounts[EconomyKey.CLUE_FIRST_LETTER] == 100
-    assert amounts[EconomyKey.CLUE_TITLE_SHAPE] == 120
+    assert amounts[EconomyKey.CLUE_BLUEPRINT] == 70
+    assert amounts[EconomyKey.CLUE_RANDOM_LETTER] == 50
+    assert amounts[EconomyKey.CLUE_YEAR] == 25
+    assert amounts[EconomyKey.CLUE_GENRES] == 35
+    assert amounts[EconomyKey.CLUE_STUDIO] == 45
     assert amounts[EconomyKey.CLUE_SCREENSHOT] == 150
     assert amounts[EconomyKey.CLUE_SCREENSHOT_STEP] == 75
     assert amounts[EconomyKey.CLUE_TILE] == 100
@@ -58,7 +60,7 @@ def test_get_amounts_ignores_unknown_stored_keys(session: Session) -> None:
 
 def test_set_amount_rejects_zero_clue_price(session: Session) -> None:
     with pytest.raises(ValueError, match="at least 1"):
-        config.set_amount(session, EconomyKey.CLUE_LAST_LETTER, 0)
+        config.set_amount(session, EconomyKey.CLUE_BLUEPRINT, 0)
 
 
 def test_set_amount_still_accepts_zero_for_rewards(session: Session) -> None:

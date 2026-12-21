@@ -44,6 +44,8 @@ query ($search: String, $perPage: Int) {
       title { romaji english native }
       synonyms
       startDate { year }
+      genres
+      studios(isMain: true) { nodes { name } }
     }
   }
 }
@@ -57,6 +59,8 @@ query ($id: Int) {
     title { romaji english native }
     synonyms
     startDate { year }
+    genres
+    studios(isMain: true) { nodes { name } }
   }
 }
 """
@@ -73,6 +77,8 @@ query ($idMal: Int) {
     title { romaji english native }
     synonyms
     startDate { year }
+    genres
+    studios(isMain: true) { nodes { name } }
   }
 }
 """
@@ -90,6 +96,7 @@ class AniListResult:
     # and Tenrai's own ids. Defaults to None so every existing keyword
     # construction stays valid.
     mal_id: int | None = None
+    clue_metadata: parsing.ClueMetadata | None = None
 
 
 @cache.cached()
@@ -191,4 +198,9 @@ def _parse_result(raw: dict) -> AniListResult | None:
         synonyms=synonyms,
         year=year,
         mal_id=mal_id,
+        clue_metadata=parsing.clue_metadata(
+            year=year,
+            genres=raw.get("genres"),
+            studios=parsing.entry_names(parsing.field_of(raw.get("studios"), "nodes")),
+        ),
     )

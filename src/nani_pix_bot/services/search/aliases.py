@@ -23,7 +23,7 @@ from loguru import logger
 
 from nani_pix_bot.models.enums import Provider
 from nani_pix_bot.services import matching
-from nani_pix_bot.services.search import anilist, shikimori, tenrai
+from nani_pix_bot.services.search import anilist, parsing, shikimori, tenrai
 
 # Most suggestions shown at once — each is one keyboard row.
 MAX_SUGGESTIONS = 10
@@ -43,12 +43,33 @@ class AliasLookup:
     title: str | None  # searched by title when there's no id to link by
     accepted: tuple[str, ...]  # already accepted answers (match_candidates)
 
+    @property
+    def identified_by_id(self) -> bool:
+        """Whether the identification source supplies a catalogue ID usable for clues."""
+        ids = {
+            Provider.ANILIST: self.anilist_id,
+            Provider.SHIKIMORI: self.shikimori_id,
+            Provider.TENRAI: self.tenrai_id,
+        }
+        return ids.get(self.source) is not None
+
 
 @dataclass(frozen=True)
 class AliasClients:
     anilist: httpx.AsyncClient
     shikimori: httpx.AsyncClient
     tenrai: httpx.AsyncClient
+
+
+@dataclass(frozen=True)
+class AliasResult:
+    """Alias suggestions and metadata from catalogue links for the same anime."""
+
+    names: list[str]
+    clue_metadata: parsing.ClueMetadata | None = None
+
+
+_CatalogueResult = anilist.AniListResult | shikimori.ShikimoriResult | tenrai.TenraiResult
 
 
 def names_of(result: object) -> list[str]:
@@ -94,21 +115,23 @@ async def mal_id(clients: AliasClients, lookup: AliasLookup) -> int | None:
     """The anime's MyAnimeList id: a Shikimori or Tenrai id as is, AniList's
     `idMal`, or an exact Tenrai title match. A lookup by AniList id or by
     title goes over the network and can raise that provider's errors."""
+    if lookup.source == Provider.TENRAI and lookup.tenrai_id is not None:
+        return lookup.tenrai_id
+    if lookup.source == Provider.ANILIST and lookup.anilist_id is not None:
+        result = await anilist.get_by_id(clients.anilist, lookup.anilist_id)
+        return result.mal_id if result is not None else None
     if lookup.shikimori_id is not None:
         return lookup.shikimori_id
     if lookup.tenrai_id is not None:
         return lookup.tenrai_id
-    if lookup.anilist_id is not None:
-        result = await anilist.get_by_id(clients.anilist, lookup.anilist_id)
-        return result.mal_id if result is not None else None
-    if lookup.title:
-        return await _mal_id_by_title(clients, lookup.title)
-    return None
+    return await _mal_id_by_title(clients, lookup.title) if lookup.title else None
 
 
-def _fetches(clients: AliasClients, lookup: AliasLookup, mal_id: int) -> dict[str, Awaitable]:
+def _fetches(
+    clients: AliasClients, lookup: AliasLookup, mal_id: int
+) -> dict[str, Awaitable[_CatalogueResult | None]]:
     """One by-id fetch per provider the game wasn't picked from."""
-    fetches: dict[str, Awaitable] = {}
+    fetches: dict[str, Awaitable[_CatalogueResult | None]] = {}
     if lookup.source != Provider.ANILIST:
         fetches[Provider.ANILIST.display_name] = anilist.get_by_mal_id(clients.anilist, mal_id)
     if lookup.source != Provider.SHIKIMORI:
@@ -118,19 +141,20 @@ def _fetches(clients: AliasClients, lookup: AliasLookup, mal_id: int) -> dict[st
     return fetches
 
 
-async def find_aliases(clients: AliasClients, lookup: AliasLookup) -> list[str]:
+async def find_aliases(clients: AliasClients, lookup: AliasLookup) -> AliasResult:
     """Names the other providers know this anime by that aren't accepted
-    yet. One provider failing doesn't sink the others; finding the MAL
-    id failing does raise, for the caller to treat as "nothing found"."""
+    yet, plus clue fields when the identification is linked by catalogue id."""
     found_id = await mal_id(clients, lookup)
     if found_id is None:
         logger.info("no MAL id to look up more names by")
-        return []
+        return AliasResult([])
     fetches = _fetches(clients, lookup, found_id)
     results = await asyncio.gather(*fetches.values(), return_exceptions=True)
     found: list[str] = []
+    metadata: parsing.ClueMetadata = {}
+    same_anime = lookup.identified_by_id
     for provider, result in zip(fetches, results, strict=True):
-        if isinstance(result, Exception):
+        if isinstance(result, BaseException):
             logger.error(
                 "{provider} lookup of MAL id {mal_id} failed: {error!r}",
                 provider=provider,
@@ -140,4 +164,6 @@ async def find_aliases(clients: AliasClients, lookup: AliasLookup) -> list[str]:
         elif result is not None:
             logger.debug("{provider} knows MAL id {mal_id}", provider=provider, mal_id=found_id)
             found.extend(names_of(result))
-    return merge_suggestions(lookup.accepted, found)
+            if same_anime:
+                metadata = (result.clue_metadata or {}) | metadata
+    return AliasResult(merge_suggestions(lookup.accepted, found), metadata or None)

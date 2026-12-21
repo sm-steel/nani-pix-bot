@@ -1,6 +1,6 @@
 """The per-game guess log (issue #251): every /guess as a `game_guesses`
 row. Read by the hard-mode vote (who can be voted for, and what they
-guessed) and by the clue shop (a partial reveal locks the title-shape clue)."""
+guessed) and by the clue shop (partial reveals affect the title clues)."""
 
 from dataclasses import dataclass
 
@@ -69,17 +69,14 @@ def latest(session: Session, game_id: int) -> GameGuess | None:
     ).first()
 
 
-def has_partial_reveal(session: Session, game_id: int) -> bool:
-    """Whether any guess in the game already revealed part of the title
-    (issue #250) — which takes the title-shape clue off the shelf."""
-    return (
-        session.scalars(
-            select(GameGuess.id)
-            .where(GameGuess.game_id == game_id, GameGuess.partial_reveal.is_not(None))
-            .limit(1)
-        ).first()
-        is not None
+def partial_reveals(session: Session, game_id: int) -> set[str]:
+    """Return all distinct masks already shown to the group."""
+    stmt = (
+        select(GameGuess.partial_reveal)
+        .where(GameGuess.game_id == game_id, GameGuess.partial_reveal.is_not(None))
+        .distinct()
     )
+    return {mask for mask in session.scalars(stmt) if mask is not None}
 
 
 def guess_texts(session: Session, game_id: int) -> dict[int, list[str]]:

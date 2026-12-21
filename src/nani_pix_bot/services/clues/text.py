@@ -54,7 +54,8 @@ def _words(title: str, *, numbers_matter: bool) -> list[tuple[int, str, list[_Ki
     return [(start, word, _word_kinds(word, digits_count=digits_count)) for start, word in found]
 
 
-def _letter_positions(title: str, *, numbers_matter: bool) -> list[int]:
+def letter_positions(title: str, *, numbers_matter: bool) -> list[int]:
+    """Return the title offsets eligible for letter clues."""
     return [
         start + offset
         for start, _, kinds in _words(title, numbers_matter=numbers_matter)
@@ -64,12 +65,12 @@ def _letter_positions(title: str, *, numbers_matter: bool) -> list[int]:
 
 
 def first_char(title: str, *, numbers_matter: bool = False) -> str | None:
-    positions = _letter_positions(title, numbers_matter=numbers_matter)
+    positions = letter_positions(title, numbers_matter=numbers_matter)
     return title[positions[0]] if positions else None
 
 
 def last_char(title: str, *, numbers_matter: bool = False) -> str | None:
-    positions = _letter_positions(title, numbers_matter=numbers_matter)
+    positions = letter_positions(title, numbers_matter=numbers_matter)
     return title[positions[-1]] if positions else None
 
 
@@ -87,14 +88,18 @@ def _render(word: str, kinds: list[_Kind], shown: Collection[int] = ()) -> str:
 
 
 def title_shape(
-    title: str, *, reveal_first: bool, reveal_last: bool, numbers_matter: bool = False
+    title: str,
+    reveal_first: bool,
+    reveal_last: bool,
+    numbers_matter: bool = False,
+    letter: str | None = None,
 ) -> str:
-    """Each letter becomes MASK, except a revealed first/last one, and each
+    """Each letter becomes MASK, except revealed letters, and each
     ignored digit DIGIT; characters within a word are space-separated and
     words are separated by WORD_GAP, so the shape reads cleanly in a
     monospace block."""
-    positions = _letter_positions(title, numbers_matter=numbers_matter)
-    shown = set()
+    positions = letter_positions(title, numbers_matter=numbers_matter)
+    shown = set(occurrences(title, letter, numbers_matter=numbers_matter))
     if positions and reveal_first:
         shown.add(positions[0])
     if positions and reveal_last:
@@ -103,6 +108,33 @@ def title_shape(
         _render(word, kinds, {index - start for index in shown})
         for start, word, kinds in _words(title, numbers_matter=numbers_matter)
     )
+
+
+def occurrences(title: str, letter: str | None, *, numbers_matter: bool) -> list[int]:
+    """Return the eligible offsets of a revealed character, ignoring case."""
+    if not letter:
+        return []
+    folded = letter.casefold()
+    return [
+        offset
+        for offset in letter_positions(title, numbers_matter=numbers_matter)
+        if title[offset].casefold() == folded
+    ]
+
+
+def partial_positions(title: str, reveal: str, *, numbers_matter: bool) -> set[int] | None:
+    """Return shown offsets when a public partial reveal matches this title."""
+    words = _words(title, numbers_matter=numbers_matter)
+    shown = reveal.split(WORD_GAP)
+    if len(words) != len(shown):
+        return None
+    positions = set()
+    for (start, word, kinds), visible in zip(words, shown, strict=True):
+        if word.casefold() == visible.casefold():
+            positions.update(start + i for i in range(len(word)))
+        elif _render(word, kinds) != visible:
+            return None
+    return positions
 
 
 def word_lengths(title: str, *, numbers_matter: bool = False) -> list[int]:

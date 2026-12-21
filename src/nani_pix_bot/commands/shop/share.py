@@ -10,13 +10,13 @@ from telegram import CallbackQuery, User
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
-from nani_pix_bot.commands.shop.deliver import share_clue, text_clue_message
+from nani_pix_bot.commands.shop.deliver import paid_text_message, share_clue
 from nani_pix_bot.commands.shop.keyboards import SHOP_SHARE_PREFIX
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.models import CluePurchase
 from nani_pix_bot.models.enums import ClueKind, EventType
 from nani_pix_bot.services import events, i18n, settings
-from nani_pix_bot.services.clues import shop
+from nani_pix_bot.services.clues import reveal, shop
 from nani_pix_bot.services.clues.shop import TEXT_KINDS
 from nani_pix_bot.services.cosmetics import flair
 
@@ -27,6 +27,8 @@ class SharedContent(TypedDict, total=False):
 
     text: str
     revealed: list[str]
+    title_positions: dict[str, list[int]]
+    title_shapes: list[str]
     file_id: str | None
     tile_index: int | None
     screenshot_url: str | None
@@ -103,8 +105,12 @@ def _prepare_share(session_factory, user: User, purchase_id: int) -> _SharePost:
             }
             return _SharePost(lang, header, row.telegram_file_id, game.id, row.id, kind, content)
         owned = shop.owned_kinds(session, game.id, user.id)
-        clue = text_clue_message(game, kind, owned, lang)
+        clue = paid_text_message(session, game, row, lang, shared=True)
         content = {"text": clue}
+        if kind not in reveal.METADATA_KINDS:
+            title_positions, title_shapes = reveal.shared_title_details(game, row, owned, lang)
+            content["title_positions"] = title_positions
+            content["title_shapes"] = title_shapes
         if kind is ClueKind.TITLE_SHAPE:
             letters = (ClueKind.FIRST_LETTER, ClueKind.LAST_LETTER)
             content["revealed"] = [k.value for k in letters if k in owned]

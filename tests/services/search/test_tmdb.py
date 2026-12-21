@@ -99,6 +99,9 @@ async def test_get_by_id_parses_the_result() -> None:
     entry = {
         "id": 209867,
         "name": "Frieren: Beyond Journey's End",
+        "first_air_date": "2023-09-29",
+        "genres": [{"id": 16, "name": "Animation"}],
+        "production_companies": [{"name": "Nippon Television Network Corporation"}],
         "original_name": "葬送のフリーレン",
     }
 
@@ -114,6 +117,7 @@ async def test_get_by_id_parses_the_result() -> None:
         title_english="Frieren: Beyond Journey's End",
         title_native="葬送のフリーレン",
         synonyms=[],
+        clue_metadata={"year": 2023, "genres": ["Animation"]},
     )
 
 

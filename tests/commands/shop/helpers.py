@@ -10,9 +10,10 @@ from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.shop import callbacks
 from nani_pix_bot.models import CluePurchase
-from nani_pix_bot.models.enums import GameStatus, PixelStage
+from nani_pix_bot.models.enums import ConsumableKind, GameStatus, PixelStage
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
+from nani_pix_bot.services.cosmetics import consumables
 from nani_pix_bot.services.economy import config
 
 
@@ -23,6 +24,7 @@ def make_query(data: str, *, user_id: int = 2) -> MagicMock:
     query.from_user.username = f"user{user_id}"
     query.from_user.full_name = "Buyer Name"
     query.answer = AsyncMock()
+    query.edit_message_text = AsyncMock()
     query.edit_message_reply_markup = AsyncMock()
     return query
 
@@ -73,6 +75,17 @@ def balance(session_factory, user_id: int = 2) -> int:
         player = session.get(Player, user_id)
         assert player is not None
         return player.currency
+
+
+def give_tickets(session_factory, count: int = 1) -> None:
+    with session_factory() as session:
+        consumables.add(session, 2, ConsumableKind.CLUE_TICKET, why="test", n=count)
+        session.commit()
+
+
+def tickets(session_factory) -> int:
+    with session_factory() as session:
+        return consumables.count(session, 2, ConsumableKind.CLUE_TICKET)
 
 
 def purchases(session_factory) -> list[CluePurchase]:

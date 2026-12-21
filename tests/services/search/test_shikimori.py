@@ -200,6 +200,9 @@ async def test_get_by_id_parses_the_richer_detail_fields() -> None:
         "name": "Sousou no Frieren",
         "russian": "Провожающая в последний путь Фрирен",
         "english": "Frieren: Beyond Journey's End",
+        "airedOn": {"year": 2023},
+        "genres": [{"name": "Adventure", "kind": "genre"}, {"name": "School", "kind": "theme"}],
+        "studios": [{"name": "Madhouse"}],
         "synonyms": ["Фрирен, провожающая в последний путь", "Frieren at the Funeral"],
     }
 
@@ -215,6 +218,7 @@ async def test_get_by_id_parses_the_richer_detail_fields() -> None:
         title_english="Frieren: Beyond Journey's End",
         title_russian="Провожающая в последний путь Фрирен",
         synonyms=["Фрирен, провожающая в последний путь", "Frieren at the Funeral"],
+        clue_metadata={"year": 2023, "genres": ["Adventure"], "studio": "Madhouse"},
     )
 
 

@@ -10,7 +10,7 @@ from nani_pix_bot.commands.helpers.membership import is_group_member
 from nani_pix_bot.commands.helpers.scoping import is_private_chat
 from nani_pix_bot.commands.shop.keyboards import shop_keyboard
 from nani_pix_bot.db import session_scope
-from nani_pix_bot.models.enums import ConsumableKind, GameStatus
+from nani_pix_bot.models.enums import ClueKind, ConsumableKind, GameStatus
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.seasons.definition import Modifier
@@ -43,6 +43,11 @@ def render_shop(
     if not offers:
         text = f"{text}\n{i18n.t('shop.nothing_left', lang)}"
         return text, shop_keyboard([], game.id, lang, held) if held else None
+    if any(offer.kind is ClueKind.RANDOM_LETTER for offer in offers):
+        text += "\n" + i18n.t("shop.random_help", lang)
+    tickets = consumables.count(session, buyer.telegram_user_id, ConsumableKind.CLUE_TICKET)
+    if tickets:
+        text += "\n" + i18n.t("shop.payment_help", lang, count=tickets)
     return text, shop_keyboard(offers, game.id, lang, held)
 
 

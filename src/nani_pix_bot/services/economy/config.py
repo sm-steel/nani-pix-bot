@@ -25,9 +25,11 @@ class EconomyKey(enum.StrEnum):
     WIN_STAGE_5 = "win_stage_5"
     SETTER = "setter"
     PROMPT_TURN = "prompt_turn"
-    CLUE_LAST_LETTER = "clue_last_letter"
-    CLUE_FIRST_LETTER = "clue_first_letter"
-    CLUE_TITLE_SHAPE = "clue_title_shape"
+    CLUE_BLUEPRINT = "clue_blueprint"
+    CLUE_RANDOM_LETTER = "clue_random_letter"
+    CLUE_YEAR = "clue_year"
+    CLUE_GENRES = "clue_genres"
+    CLUE_STUDIO = "clue_studio"
     CLUE_SCREENSHOT = "clue_screenshot"
     CLUE_SCREENSHOT_STEP = "clue_screenshot_step"
     CLUE_TILE = "clue_tile"
@@ -53,9 +55,11 @@ DEFAULT_AMOUNTS: Mapping[EconomyKey, int] = MappingProxyType(
         EconomyKey.WIN_STAGE_5: 15,
         EconomyKey.SETTER: 15,
         EconomyKey.PROMPT_TURN: 10,
-        EconomyKey.CLUE_LAST_LETTER: 60,
-        EconomyKey.CLUE_FIRST_LETTER: 100,
-        EconomyKey.CLUE_TITLE_SHAPE: 120,
+        EconomyKey.CLUE_BLUEPRINT: 70,
+        EconomyKey.CLUE_RANDOM_LETTER: 50,
+        EconomyKey.CLUE_YEAR: 25,
+        EconomyKey.CLUE_GENRES: 35,
+        EconomyKey.CLUE_STUDIO: 45,
         EconomyKey.CLUE_SCREENSHOT: 150,
         EconomyKey.CLUE_SCREENSHOT_STEP: 75,
         EconomyKey.CLUE_TILE: 100,
@@ -73,9 +77,11 @@ DEFAULT_AMOUNTS: Mapping[EconomyKey, int] = MappingProxyType(
 # (CLUE_SCREENSHOT_STEP is a surcharge, not a price: 0 is fine.)
 PRICE_KEYS: frozenset[EconomyKey] = frozenset(
     {
-        EconomyKey.CLUE_LAST_LETTER,
-        EconomyKey.CLUE_FIRST_LETTER,
-        EconomyKey.CLUE_TITLE_SHAPE,
+        EconomyKey.CLUE_BLUEPRINT,
+        EconomyKey.CLUE_RANDOM_LETTER,
+        EconomyKey.CLUE_YEAR,
+        EconomyKey.CLUE_GENRES,
+        EconomyKey.CLUE_STUDIO,
         EconomyKey.CLUE_SCREENSHOT,
         EconomyKey.CLUE_TILE,
         EconomyKey.SHARPEN,

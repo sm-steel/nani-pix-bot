@@ -62,6 +62,7 @@ class TMDBResult:
     title_english: str | None
     title_native: str | None
     synonyms: list[str]
+    clue_metadata: parsing.ClueMetadata | None = None
 
 
 @cache.cached()
@@ -305,4 +306,8 @@ def _parse_result(raw: dict) -> TMDBResult | None:
         title_english=title_english,
         title_native=title_native,
         synonyms=[],
+        clue_metadata=parsing.clue_metadata(
+            year=parsing.release_year(raw.get("first_air_date")),
+            genres=parsing.entry_names(raw.get("genres")),
+        ),
     )

@@ -22,6 +22,7 @@ _ANILIST = AniListResult(
     synonyms=["Frieren at the Funeral"],
     year=2023,
     mal_id=52991,
+    clue_metadata={"year": 2023, "genres": ["Adventure"]},
 )
 _SHIKIMORI = ShikimoriResult(
     shikimori_id=52991,
@@ -36,6 +37,7 @@ _TENRAI = TenraiResult(
     title_english="Frieren: Beyond Journey's End",
     title_native="葬送のフリーレン",
     synonyms=[f"Frieren: Beyond Journey{_RIGHT_QUOTE}s End", "Sousou no Furiiren"],
+    clue_metadata={"year": 2024, "studio": "Madhouse"},
 )
 
 
@@ -98,12 +100,13 @@ async def test_a_shikimori_pick_is_linked_by_its_own_id_to_the_other_two(provide
     providers["anilist_by_mal"].assert_awaited_once_with(_CLIENTS.anilist, 52991)
     providers["tenrai_by_id"].assert_awaited_once_with(_CLIENTS.tenrai, 52991)
     providers["shikimori_by_id"].assert_not_awaited()
-    assert found == [
+    assert found.names == [
         "Frieren: Beyond Journey's End",
         "葬送のフリーレン",
         "Frieren at the Funeral",
         "Sousou no Furiiren",
     ]
+    assert found.clue_metadata == {"year": 2023, "genres": ["Adventure"], "studio": "Madhouse"}
 
 
 async def test_an_anilist_pick_links_through_its_mal_id(providers) -> None:
@@ -121,7 +124,8 @@ async def test_a_manual_pick_links_through_a_matching_tenrai_title(providers) ->
     )
 
     providers["tenrai_search"].assert_awaited_once()
-    assert "Провожающая в последний путь Фрирен" in found
+    assert "Провожающая в последний путь Фрирен" in found.names
+    assert found.clue_metadata is None
 
 
 async def test_a_title_search_never_takes_a_different_season(providers) -> None:
@@ -129,7 +133,7 @@ async def test_a_title_search_never_takes_a_different_season(providers) -> None:
         _CLIENTS, _lookup(source="manual", shikimori_id=None, title="Sousou no Frieren 2nd Season")
     )
 
-    assert found == []
+    assert found == aliases.AliasResult([])
     providers["anilist_by_mal"].assert_not_awaited()
 
 
@@ -138,11 +142,14 @@ async def test_one_provider_failing_keeps_the_others(providers, log_records) -> 
 
     found = await aliases.find_aliases(_CLIENTS, _lookup())
 
-    assert "Sousou no Furiiren" in found
+    assert "Sousou no Furiiren" in found.names
+    assert found.clue_metadata == {"year": 2024, "studio": "Madhouse"}
     assert any(line.level == "ERROR" and "AniList" in line.message for line in log_records)
 
 
 async def test_nothing_to_link_by_finds_nothing(providers) -> None:
     providers["tenrai_search"].return_value = []
 
-    assert await aliases.find_aliases(_CLIENTS, _lookup(source="manual", shikimori_id=None)) == []
+    assert await aliases.find_aliases(
+        _CLIENTS, _lookup(source="manual", shikimori_id=None)
+    ) == aliases.AliasResult([])

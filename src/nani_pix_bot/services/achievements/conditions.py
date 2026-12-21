@@ -3,7 +3,14 @@ One-shots return 1 once met, else 0; Explorer returns its k-of-5 count."""
 
 from collections import defaultdict
 
-from nani_pix_bot.models.enums import ClueKind, CurrencyReason, EventType, WinMethod
+from nani_pix_bot.models.enums import (
+    LEGACY_TITLE_CLUES,
+    SHOP_CLUES,
+    ClueKind,
+    CurrencyReason,
+    EventType,
+    WinMethod,
+)
 from nani_pix_bot.services.achievements.definitions import History
 from nani_pix_bot.services.events import LoggedEvent, bot_hosted
 from nani_pix_bot.services.matching import MATCH_THRESHOLD
@@ -14,7 +21,7 @@ COMEBACK_WRONG = 3
 CROWD_GUESSERS = 5
 # So Close (hidden): a wrong guess within this many points under the threshold.
 SO_CLOSE_MARGIN = 5.0
-_ALL_KINDS = frozenset(k.value for k in ClueKind)
+_OLD_SHOP = LEGACY_TITLE_CLUES | {ClueKind.SCREENSHOT, ClueKind.TILE}
 
 
 def _normal_wins(history: History) -> list[LoggedEvent]:
@@ -66,7 +73,7 @@ def shopaholic(history: History) -> int:
     kinds: dict[int | None, set[str]] = defaultdict(set)
     for event in history.mine(E.CLUE_PURCHASED):
         kinds[event.game_id].add(event.data["kind"])
-    return _flag(any(found >= _ALL_KINDS for found in kinds.values()))
+    return _flag(any(found >= SHOP_CLUES or found >= _OLD_SHOP for found in kinds.values()))
 
 
 def explorer(history: History) -> int:

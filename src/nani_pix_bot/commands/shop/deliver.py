@@ -5,16 +5,18 @@ import html
 from collections.abc import Callable
 
 from loguru import logger
+from sqlalchemy.orm import Session
 from telegram import InlineKeyboardMarkup, User
 from telegram.error import TelegramError
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.jobs.moments import CharmMoment, post_charm_moment
+from nani_pix_bot.models import CluePurchase
 from nani_pix_bot.models.enums import ClueKind, ConsumableKind
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.services import game as game_service
 from nani_pix_bot.services import i18n
-from nani_pix_bot.services.clues import text
+from nani_pix_bot.services.clues import reveal, text
 from nani_pix_bot.services.game import TitleField
 
 
@@ -37,7 +39,11 @@ def _letter_lines(
 
 
 def _shape_entries(
-    titles: list[tuple[TitleField, str]], owned: set[ClueKind], lang: str, *, numbers_matter: bool
+    titles: list[tuple[TitleField, str]],
+    owned: set[ClueKind],
+    lang: str,
+    numbers_matter: bool,
+    letter: str | None,
 ) -> list[str]:
     """One shape block per title, with the letters the buyer owns filled in."""
     return [
@@ -51,6 +57,7 @@ def _shape_entries(
                     reveal_first=ClueKind.FIRST_LETTER in owned,
                     reveal_last=ClueKind.LAST_LETTER in owned,
                     numbers_matter=numbers_matter,
+                    letter=letter,
                 )
             ),
             lengths=", ".join(map(str, text.word_lengths(title, numbers_matter=numbers_matter))),
@@ -59,20 +66,78 @@ def _shape_entries(
     ]
 
 
-def text_clue_message(game: Game, kind: ClueKind, owned: set[ClueKind], lang: str) -> str:
-    """The HTML message for a text clue, covering every title in
-    game_service.clue_titles(). `owned` is every text clue the buyer
-    holds: a shape message fills in the letters they also bought."""
-    titles = game_service.clue_titles(game, lang)
+def _random_entries(
+    titles: list[tuple[TitleField, str]], letter: str | None, lang: str, *, numbers_matter: bool
+) -> list[str]:
+    lines = []
+    for field, title in titles:
+        offsets = text.occurrences(title, letter, numbers_matter=numbers_matter)
+        if offsets:
+            lines.append(
+                i18n.t(
+                    "clue.random_letter_entry",
+                    lang,
+                    field=i18n.t(f"title_field.{field.value}", lang),
+                    letter=html.escape(title[offsets[0]]),
+                    positions=", ".join(str(offset + 1) for offset in offsets),
+                )
+            )
+    return lines
+
+
+def _text_clue_message(
+    game: Game,
+    kind: ClueKind,
+    owned: set[ClueKind],
+    lang: str,
+    saved: dict[str, str],
+) -> str:
+    """Render a text clue as HTML, including bought letters in a title shape."""
+    header = i18n.t(f"clue.{kind.value}", lang)
+    if kind in reveal.METADATA_KINDS:
+        value = reveal.metadata_value(game, kind)
+        return f"{header}\n<b>{html.escape(value)}</b>" if value else i18n.t("shop.stale", lang)
+    titles = game_service.clue_titles(game, saved.get("lang", lang))
     if not titles:
         logger.error("no title for a {kind} clue", kind=kind.value, game_id=game.id)
         return i18n.t("shop.stale", lang)
-    if kind is ClueKind.TITLE_SHAPE:
-        body = _shape_entries(titles, owned, lang, numbers_matter=bool(game.numbers_matter))
+    numbers_matter = bool(game.numbers_matter)
+    letter = saved.get("letter")
+    if kind in {ClueKind.BLUEPRINT, ClueKind.TITLE_SHAPE}:
+        letters = (
+            {ClueKind.FIRST_LETTER, ClueKind.LAST_LETTER} if kind is ClueKind.BLUEPRINT else owned
+        )
+        body = _shape_entries(titles, letters, lang, numbers_matter=numbers_matter, letter=letter)
+    elif kind is ClueKind.RANDOM_LETTER:
+        body = _random_entries(titles, letter, lang, numbers_matter=numbers_matter)
     else:
         pick = text.first_char if kind is ClueKind.FIRST_LETTER else text.last_char
-        body = _letter_lines(titles, pick, lang, numbers_matter=bool(game.numbers_matter))
-    return "\n".join([i18n.t(f"clue.{kind.value}", lang), *body])
+        body = _letter_lines(titles, pick, lang, numbers_matter=numbers_matter)
+    return "\n".join([header, *body]) if body else i18n.t("shop.stale", lang)
+
+
+def paid_text_message(
+    session: Session, game: Game, row: CluePurchase, lang: str, shared: bool = False
+) -> str:
+    """Render a stored text purchase for its buyer or for the group."""
+    kind = ClueKind(row.kind)
+    bought = reveal.purchases(session, game.id, row.player_id)
+    owned = {ClueKind(p.kind) for p in bought}
+    saved = row.reveal or {}
+    if not shared and kind is ClueKind.RANDOM_LETTER and "letter" in saved:
+        shape = next(
+            (p for p in bought if p.kind in {ClueKind.BLUEPRINT, ClueKind.TITLE_SHAPE}), None
+        )
+        if shape is not None:
+            message = _text_clue_message(game, kind, owned, lang, saved)
+            shape_data = {**(shape.reveal or {}), "letter": saved["letter"]}
+            updated_shape = _text_clue_message(game, ClueKind(shape.kind), owned, lang, shape_data)
+            return f"{message}\n\n{updated_shape}"
+    if not shared and kind in {ClueKind.BLUEPRINT, ClueKind.TITLE_SHAPE}:
+        random_purchase = next((p for p in bought if p.kind == ClueKind.RANDOM_LETTER), None)
+        if random_purchase is not None and random_purchase.reveal:
+            saved = {**saved, "letter": random_purchase.reveal["letter"]}
+    return _text_clue_message(game, kind, owned, lang, saved)
 
 
 async def deliver_text_clue(

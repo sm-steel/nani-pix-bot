@@ -28,6 +28,7 @@ _FRIEREN = AniListResult(
     title_native="葬送のフリーレン",
     synonyms=["Frieren"],
     year=2023,
+    clue_metadata={"year": 2023, "genres": ["Adventure"], "studio": "Madhouse"},
 )
 
 _FRIEREN_SHIKIMORI = ShikimoriResult(
@@ -36,6 +37,7 @@ _FRIEREN_SHIKIMORI = ShikimoriResult(
     title_english="Frieren: Beyond Journey's End",
     title_russian="Провожающая в последний путь Фрирен",
     synonyms=["Frieren at the Funeral"],
+    clue_metadata={"year": 2023, "genres": ["Adventure"]},
 )
 
 _FRIEREN_TENRAI = TenraiResult(
@@ -410,6 +412,7 @@ def test_stage_result_assigns_anilist_fields_without_changing_status(session: Se
     assert fetched.synonyms == ["Frieren"]
     assert fetched.source == "anilist"
     assert fetched.title_russian is None
+    assert fetched.clue_metadata == _FRIEREN.clue_metadata
 
 
 def test_stage_result_assigns_shikimori_fields_including_russian_title(session: Session) -> None:
@@ -542,6 +545,7 @@ _IDENTIFICATION_FIELDS = (
     "shikimori_id",
     "tenrai_id",
     "tmdb_id",
+    "clue_metadata",
 )
 
 # A different anime from every _FRIEREN* fixture, with no Russian title
@@ -592,6 +596,7 @@ def test_stage_result_from_another_provider_drops_the_previous_picks_fields(
     assert game.title_russian is None
     assert game.shikimori_id is None
     assert game.tmdb_id == 1234
+    assert game.clue_metadata is None
     assert game_service.display_title(game, "ru") == "K-On! The Movie"
     assert game_service.match_candidates(game) == ["K-On! The Movie", "Eiga K-On!"]
 
@@ -607,6 +612,7 @@ def test_stage_manual_entry_drops_the_previous_picks_fields(session: Session) ->
     assert game.anilist_id is None
     assert game.title_romaji is None
     assert game.title_native is None
+    assert game.clue_metadata is None
     assert game_service.match_candidates(game) == ["K-On!", "Keion"]
 
 

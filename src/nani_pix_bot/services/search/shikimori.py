@@ -112,6 +112,9 @@ query ($ids: String) {
     russian
     english
     synonyms
+    airedOn { year }
+    genres { name kind }
+    studios { name }
   }
 }
 """
@@ -134,6 +137,9 @@ query ($minScore: Int, $kind: AnimeKindString, $genre: String) {
     russian
     english
     synonyms
+    airedOn { year }
+    genres { name kind }
+    studios { name }
     statusesStats {
       status
       count
@@ -150,6 +156,7 @@ class ShikimoriResult:
     title_english: str | None
     title_russian: str | None
     synonyms: list[str]
+    clue_metadata: parsing.ClueMetadata | None = None
 
 
 @cache.cached()
@@ -525,4 +532,9 @@ def _parse_detail_result(raw: dict) -> ShikimoriResult | None:
         title_english=title_english,
         title_russian=title_russian,
         synonyms=synonyms,
+        clue_metadata=parsing.clue_metadata(
+            year=parsing.field_of(raw.get("airedOn"), "year"),
+            genres=parsing.entry_names(raw.get("genres"), kind="genre"),
+            studios=parsing.entry_names(raw.get("studios")),
+        ),
     )

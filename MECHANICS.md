@@ -552,9 +552,9 @@ only the matched words spelled out and every other word masked, e.g.
   other. The reveal appears in the wrong-guess reply, or in the caption of
   the stage post when that guess advanced the stage. It is stored with the
   guess in `game_guesses`.
-- Once any partial reveal fires in a round, the title-shape clue stops
-  being sold for that round (the shape is public); clues already bought
-  stay.
+- A partial reveal removes already visible letters from Random Letter.
+  Title Blueprint stays available if it can still reveal a shape or an
+  endpoint for any of the displayed titles.
 
 ## Pixelation stages
 
@@ -1542,7 +1542,7 @@ are written down, but players see "❔ Hidden" until they earn one.
 | Comeback | Win after at least 3 of your own wrong guesses in that game. Normal games only | B |
 | Crowd Pleaser | A game you hosted (WON or UNSOLVED) drew guesses from at least 5 distinct players | S |
 | People's Champion | Win by ballot plurality. `/setwinner` doesn't count | S |
-| Shopaholic | Buy all 5 clue kinds within one game | S |
+| Shopaholic | Buy all seven current clue kinds in one game (the original five still qualify in past games) | S |
 | Explorer | Host confirmed games from all 5 recorded sources: anilist, shikimori, tenrai, tmdb, manual. Shows k/5 progress | S |
 
 My MAL List resolves to `tenrai`, so it isn't counted as a separate source.
@@ -1793,9 +1793,11 @@ played. Clues are delivered by DM, not shown to the group.
 
 | Clue | Default price | `/pixelconfig` key |
 |---|---|---|
-| Last letter | 60 | `clue_last_letter` |
-| First letter | 100 | `clue_first_letter` |
-| Title shape | 120 | `clue_title_shape` |
+| Release year | 25 | `clue_year` |
+| Genres | 35 | `clue_genres` |
+| Animation studio | 45 | `clue_studio` |
+| Title Blueprint | 70 | `clue_blueprint` |
+| Random Letter | 50 plus a roll of 50–100 | `clue_random_letter` (base only) |
 | Extra screenshot | 150 for the first, then +75 for each one already bought in that game (150 / 225 / 300) | `clue_screenshot`, `clue_screenshot_step` |
 | Reveal a tile | 100 | `clue_tile` |
 
@@ -1808,7 +1810,10 @@ image; in a HARD MODE album, which cannot carry buttons, a link in the
 caption). The shop is also open with `/shop` in a DM, or `/start shop`
 (which is what the 🛒 link sends). It lists only what can currently be
 bought, with a 🔒 on anything the player cannot afford, and shows the
-player's balance.
+player's balance. If the player has clue tickets, the menu shows the count
+and explains that selecting a clue opens a choice between 💠 and one 🎟.
+Without tickets the displayed price applies in one tap. A stale price or
+an unavailable ticket cancels the purchase without switching methods.
 
 **Who can buy.**
 - Only members of the group.
@@ -1817,8 +1822,10 @@ player's balance.
 - Never the setter of that round: they know the answer.
 
 **The clues.**
-- *First letter*, *last letter* and *title shape* cover a list of titles,
-  not just one: first the round's display title (the group-language one,
+- *Release year*, *genres* and *animation studio* use details saved during
+  setup. Missing details and details already shared publicly stay off the menu.
+- *Title Blueprint* and *Random Letter* cover a list of titles, starting
+  with the round's display title (the group-language one,
   with the usual language fallback), then the romaji title, then the
   English title, each listed once. A title whose text matches one
   already listed (ignoring case) is skipped, and the original (native)
@@ -1835,15 +1842,13 @@ player's balance.
   **🔢 Numbers count** on.
   Spaces and punctuation are not hidden. A title with nothing that
   counts gets no line in the letter clues.
-- *Title shape* shows each title with every letter hidden as `_`, every
-  ignored digit as `X`, the word *season* and an ordinal's suffix
-  spelled out, punctuation as-is, words separated, plus the number of
-  hidden letters in each word: *GITS 2026* is `_ _ _ _   X X X X`,
-  *Re:Zero 2nd Season* is `_ _ : _ _ _ _   X n d   S e a s o n`, and
-  *22/7* is `_ _ / _` (its digits counting as letters). It also shows the first and
-  last letter if the player has already bought them. Buying a letter
-  *after* the shape re-sends the updated shape, so the player never has
-  to piece the two together.
+- *Title Blueprint* shows the first and last letters, word lengths,
+  punctuation and spacing. Hidden letters appear as `_` and ignored digits
+  as `X`. For example, *GITS 2026* becomes `G _ _ S   X X X X`.
+- *Random Letter* reveals every occurrence of one unknown letter. Each
+  player gets one purchase per game. The price roll is stable for that
+  player and game, including after a restart. Normal discounts apply to
+  the rolled price. The saved letter stays the same when shared.
 - *Extra screenshot*: another pixelated screenshot of the same anime, at
   the stage the round is on now (in HARD MODE, at the current turn's
   stage). At most 3 per player per game, with the escalating price above.
@@ -1930,7 +1935,7 @@ frozen at Confirm.
   first player to buy it picks one square of an 8x8 grid laid over the
   round's screenshot, and gets the image back with that square shown
   unpixelated. Every later buyer in that round gets the same square,
-  with no grid: the button charges and delivers straight away (the
+  without choosing a square (the
   picture is the stage the round is on now). Each player can buy it
   once per round. Not available in HARD MODE, whose two images are not
   a single screenshot to tile.
@@ -1939,12 +1944,11 @@ frozen at Confirm.
 short notice naming the buyer and the type of clue (not its contents).
 
 **Sharing.** Every delivered clue message has a *Share with the group*
-button, and so does the title shape re-sent after a later letter
-purchase (it is its own message with its own button). Sharing is free,
+button. Sharing is free,
 works once per clue, and only while that round is still active; it
 posts the clue (the text, or the picture) to the game topic under the
-player's name. The one exception: a title shape that has since revealed
-a new letter (bought after it was last shared) may be shared again. Every
+player's name. Only a historical title shape that gained a letter after
+the original share can be shared again. Every
 share is recorded in the event log (`clue_shared`) with what was shared.
 
 **Failure and refunds.**
@@ -2112,9 +2116,8 @@ are just the reward, and the Premium column header gets a 🔒 until Premium
 is bought. The objectives follow under their own heading.
 
 **Clue tokens** are a consumable (`consumables`, a count per player and
-kind). While a player holds one, their next clue purchase in the shop uses
-it instead of 💠 (any clue kind): the purchase row has `token_used` and no
-`transfer_id`, and the shop shows 🎟 in place of the price. A clue that
+kind). Players can choose to use one ticket for any clue in the shop.
+A ticket purchase has `token_used` and no `transfer_id`. A clue that
 cannot be delivered returns the token. The game history marks a token clue
 with 🎟.
 
