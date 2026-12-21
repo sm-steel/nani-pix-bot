@@ -62,7 +62,13 @@ def _equipped_id(session: Session, player_id: int, slot: CosmeticSlot) -> str | 
 def _menu_line(session: Session, player_id: int, slot: CosmeticSlot, lang: str) -> str:
     name, count = _slot_name(slot, lang), len(inventory.owned(session, player_id, slot))
     if slot in _MANAGED_ELSEWHERE:
-        return i18n.t("cosmetics.menu_line_title", lang, slot=name, count=count)
+        return i18n.t(
+            "cosmetics.menu_line_managed",
+            lang,
+            slot=name,
+            count=count,
+            hint=i18n.t(_MANAGED_ELSEWHERE[slot], lang),
+        )
     on = inventory.equipped(session, player_id, slot)
     return i18n.t(
         "cosmetics.menu_line",
@@ -112,7 +118,7 @@ def _slot_view(
 def _item_view(owned_id: int, resolved: ResolvedItem, equipped: bool, lang: str) -> View:
     slot = resolved.item.slot
     key = "cosmetics.item_equipped" if equipped else "cosmetics.item"
-    text = i18n.t(key, lang, item=resolved.item.name(lang), slot=_slot_name(slot, lang))
+    text = i18n.t(key, lang, item=resolved.item.name(lang), slot=item_preview.kind(resolved, lang))
     back = _button(i18n.t("cosmetics.back", lang), f"{PREFIX}s:{slot.value}")
     if slot in _MANAGED_ELSEWHERE:
         return f"{text}\n{i18n.t(_MANAGED_ELSEWHERE[slot], lang)}", InlineKeyboardMarkup([back])

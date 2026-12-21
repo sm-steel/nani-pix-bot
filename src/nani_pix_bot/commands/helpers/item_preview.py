@@ -20,7 +20,21 @@ from nani_pix_bot.models.enums import CosmeticSlot, PreviewKind
 from nani_pix_bot.seasons.registry import ResolvedItem
 from nani_pix_bot.services import i18n, players
 from nani_pix_bot.services.cosmetics import costume, previews, profile
+from nani_pix_bot.services.ny27_social.catalogue import PETS, accessory_pets
 from nani_pix_bot.services.reveal import pipeline
+
+
+def kind(resolved: ResolvedItem, lang: str) -> str:
+    """Identify the slot and compatible pets in shop and inventory previews."""
+    slot = resolved.item.slot
+    label = i18n.t(f"cosmetics.slot.{slot.value}", lang)
+    if slot != CosmeticSlot.PET_ACCESSORY:
+        return label
+    pets = accessory_pets(resolved.item.key.split(".")[-1])
+    if pets == PETS:
+        return i18n.t("cosmetics.universal", lang, slot=label)
+    names = ", ".join(i18n.t(f"social.pet.{pet}.name", lang) for pet in pets)
+    return i18n.t("cosmetics.fits", lang, slot=label, pets=names)
 
 
 @dataclass(frozen=True)

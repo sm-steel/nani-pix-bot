@@ -516,3 +516,44 @@ async def test_confused_companion_edits_existing_media_once(monkeypatch):
     assert edit.args[0].caption == message.caption
     assert edit.kwargs["reply_markup"] == message.reply_markup
     context.bot.send_photo.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("lang", "name", "slot"),
+    [("ru", "Котацу", "Аксессуары питомцев"), ("en", "Kotatsu", "Pet accessories")],
+)
+def test_accessory_guidance(session, social_run, lang, name, slot):
+    from nani_pix_bot.commands import cosmetics, season_shop
+    from nani_pix_bot.models.enums import ItemSource
+    from nani_pix_bot.seasons import registry
+    from nani_pix_bot.services.seasons import season_shop as shop
+
+    _play(session)
+    assert companions.equip(session, 1, "mochi")
+    cape = item_id("pet_accessory", "cape")
+    assert inventory.grant(session, 1, inventory.ItemGrant(cape, ItemSource.SHOP, social_run.id))
+    menu, _ = cosmetics._menu(session, 1, lang)
+    assert slot in menu
+    assert menu.count("/title") == 1
+    assert menu.count("/companions") >= 2
+    resolved = registry.item(cape)
+    assert resolved
+    assert name in cosmetics._item_view(1, resolved, False, lang)[0]
+    rows = shop.stock(session, social_run, RUN, 1)
+    index = next(i for i, row in enumerate(rows) if row.item_id == cape)
+    offer = season_shop._offer(session, social_run.id, 1, index, lang)
+    assert isinstance(offer, season_shop._Offer)
+    assert name in offer.text
+    assert "/cosmetics" in social_views.pet_detail(session, 1, "mochi", lang).text
+    assert not companions.set_look(session, 1, "cape", special=False)
+    assert inventory.grant(
+        session,
+        1,
+        inventory.ItemGrant(item_id("pet_accessory", "beret"), ItemSource.SHOP, social_run.id),
+    )
+    panel = social_views.pet_detail(session, 1, "mochi", lang)
+    assert "/cosmetics" not in panel.text
+    assert any(
+        "accessory:beret" in str(row[0].callback_data) for row in panel.keyboard.inline_keyboard
+    )
+    assert companions.set_look(session, 1, "beret", special=False)

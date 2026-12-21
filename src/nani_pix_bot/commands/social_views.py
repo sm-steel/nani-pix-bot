@@ -69,7 +69,7 @@ def pet_list(session: Session, owner: int, lang: str) -> Panel:
 
 
 def _pet_buttons(
-    session: Session, owner: int, pet: str, view: companions.Collection, lang: str
+    owner: int, pet: str, view: companions.Collection, lang: str, accessories: tuple[str, ...]
 ) -> list[list[InlineKeyboardButton]]:
     if pet not in view.owned:
         return []
@@ -84,7 +84,7 @@ def _pet_buttons(
         controls.extend(_look_controls(view, rank))
     rows = [[button(i18n.t(f"social.{label}", lang), owner, action)] for label, action in controls]
     if active:
-        for accessory in companions.accessories(session, owner, pet):
+        for accessory in accessories:
             name = i18n.t(f"social.accessory.{accessory}", lang)
             label = i18n.t("social.use_accessory", lang, name=name)
             rows.append([button(label, owner, f"accessory:{accessory}")])
@@ -114,7 +114,10 @@ def pet_detail(session: Session, owner: int, pet: str, lang: str) -> Panel:
     )
     if pet in view.owned:
         text += "\n\n" + i18n.t("social.pet.bond", lang, points=view.bonds.get(pet, 0))
-    rows = _pet_buttons(session, owner, pet, view, lang)
+    accessories = companions.accessories(session, owner, pet) if pet == view.active else ()
+    if pet == view.active and not accessories:
+        text += "\n\n" + i18n.t("social.pet.no_accessories", lang)
+    rows = _pet_buttons(owner, pet, view, lang, accessories)
     rows.append([button(i18n.t("social.back", lang), owner, "companions")])
     return Panel(text, InlineKeyboardMarkup(rows))
 

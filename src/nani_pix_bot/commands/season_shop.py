@@ -68,7 +68,7 @@ def _kind(row: Stock, lang: str) -> str:
     resolved = _resolved(row)
     if resolved is None:
         return i18n.t("season_shop.consumable", lang)
-    return i18n.t(f"cosmetics.slot.{resolved.item.slot.value}", lang)
+    return item_preview.kind(resolved, lang)
 
 
 def _mark(row: Stock, lang: str) -> str:

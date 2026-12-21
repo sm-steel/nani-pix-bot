@@ -21,6 +21,13 @@ SHOP_ACCESSORIES = dict(
 UNIVERSAL_ACCESSORIES = ("scarf", "bell", "earmuffs", "star")
 
 
+def accessory_pets(accessory: str) -> tuple[str, ...]:
+    """Return all companions that can wear this accessory."""
+    if accessory in UNIVERSAL_ACCESSORIES:
+        return PETS
+    return tuple(pet for pet in PETS if accessory in (BOND_ACCESSORIES[pet], SHOP_ACCESSORIES[pet]))
+
+
 def level(points: int, thresholds: tuple[int, ...]) -> int:
     """Return the one-based level earned at the supplied point total."""
     return bisect_right(thresholds, points)
