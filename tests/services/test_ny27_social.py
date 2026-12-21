@@ -12,8 +12,10 @@ from nani_pix_bot.commands import newyear_archive_views, social_actions, social_
 from nani_pix_bot.jobs.timers import companion_stage
 from nani_pix_bot.models.achievement import AchievementGrant
 from nani_pix_bot.models.announcement import AnnouncementOutbox
+from nani_pix_bot.models.clue_purchase import CluePurchase
 from nani_pix_bot.models.currency_transfer import CurrencyTransfer
 from nani_pix_bot.models.enums import (
+    ClueKind,
     CurrencyReason,
     EventType,
     GameStatus,
@@ -24,6 +26,8 @@ from nani_pix_bot.models.enums import (
 from nani_pix_bot.models.event_log import EventLog
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.game_guess import GameGuess
+from nani_pix_bot.models.game_vote import GameVote
+from nani_pix_bot.models.pass_vote import PassVote
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule, SeasonXp
 from nani_pix_bot.seasons.runs.newyear_1 import RUN
@@ -51,7 +55,7 @@ from nani_pix_bot.services.ny27_social.catalogue import (
 )
 from nani_pix_bot.services.ny27_social.progress import Participation, preferred
 from nani_pix_bot.services.ny27_social.state import Origin, item_id
-from nani_pix_bot.services.seasons import dispatch, objectives, story_store
+from nani_pix_bot.services.seasons import dispatch, objectives, reconcile, story_store
 
 
 @pytest.fixture
@@ -116,6 +120,57 @@ def _end(session, game, winner=None, *, stage=1):
         if game.season_id
         else progress.on_game_event(session, event)
     )
+
+
+def test_non_guess_actions_count_once_without_inflating_guesser_bonuses(session, social_run):
+    game = _game(session, social_run, 99, (1,), bot_hosted=True)
+    session.add_all(
+        [
+            CluePurchase(game_id=game.id, player_id=2, kind=ClueKind.SCREENSHOT, token_used=True),
+            GameVote(game_id=game.id, voter_id=3, candidate_id=1),
+            PassVote(game_id=game.id, player_id=4, stage=1),
+            PassVote(game_id=game.id, player_id=4, stage=2),
+        ]
+    )
+    session.flush()
+    _end(session, game, winner=1)
+    for pid in (2, 3, 4):
+        assert friendship.scores(session, pid) == dict.fromkeys(FRIENDS, 1)
+    assert friendship.scores(session, 99) == dict.fromkeys(FRIENDS, 0)
+
+
+def test_reconcile_awards_and_announces_only_missing_progress(session, social_run):
+    for _ in range(2):
+        game = _game(session, social_run, 1)
+        game_state.force_unsolved(game, cause="timeout")
+        session.add_all(
+            [
+                EventLog(game_id=game.id, actor_id=2, event_type=EventType.CLUE_SHARED),
+                CluePurchase(
+                    game_id=game.id, player_id=3, kind=ClueKind.SCREENSHOT, token_used=True
+                ),
+            ]
+        )
+    session.flush()
+    for row in outbox.pending(session, 100):
+        row.posted_at = datetime.now(UTC)
+    before = friendship.scores(session, 1)
+    assert list(reconcile.missing_participation(session).values()) == [(2, 3), (2, 3)]
+    assert friendship.scores(session, 1) == before
+    assert friendship.scores(session, 2)["souta"] == 6
+    assert friendship.scores(session, 3)["souta"] == 2
+    pending = outbox.pending(session, 100)
+    kinds = {row.kind for row in pending}
+    assert {
+        OutboxKind.SOCIAL_SUMMARY,
+        OutboxKind.NY27_UNLOCKS,
+        OutboxKind.SEASON_OBJECTIVE,
+    } <= kinds
+    for pid in (2, 3):
+        assert newyear.progress_for(session, social_run.id, pid)["marathon_runner"] == 2
+    assert reconcile.missing_participation(session) == {}
+    assert outbox.pending(session, 100) == pending
+    assert friendship.scores(session, 2)["souta"] == 6
 
 
 def _play(session, host=1, guest=2):

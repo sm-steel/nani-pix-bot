@@ -7,12 +7,12 @@ from sqlalchemy.orm import Session
 
 from nani_pix_bot.models.enums import EventType
 from nani_pix_bot.models.game import Game
-from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.season_progress import (
     PlayerProgress,
     SeasonGameCompletion,
     SeasonGameParticipant,
 )
+from nani_pix_bot.services import game_activity
 from nani_pix_bot.services.events import LoggedEvent, as_utc
 
 __all__ = ["companions_for_game"]
@@ -62,14 +62,15 @@ def _next_ordinal(session: Session, season_id: int) -> int:
     return (session.scalar(stmt) or 0) + 1
 
 
-def _credit_players(session: Session, game: Game, season_id: int) -> tuple[int, ...]:
+def credit_players(session: Session, game: Game, season_id: int) -> tuple[int, ...]:
+    """Insert only missing participation receipts under the season lock."""
     host = None if game.bot_hosted else game.starter_id
-    stmt = select(GameGuess.player_id).where(GameGuess.game_id == game.id).with_for_update()
-    ids = set(session.scalars(stmt))
-    if host is not None:
-        ids.add(host)
-    else:
-        ids.discard(game.starter_id)
+    existing = select(SeasonGameParticipant.player_id).where(
+        SeasonGameParticipant.season_id == season_id, SeasonGameParticipant.game_id == game.id
+    )
+    ids = game_activity.participants(session, game) - set(
+        session.scalars(existing.with_for_update())
+    )
     companions = game.season_companions or {}
     for pid in sorted(ids):
         session.add(
@@ -102,4 +103,4 @@ def settle(session: Session, game: Game, season_id: int, event: LoggedEvent) -> 
     )
     session.add(row)
     session.flush()
-    return Settlement(row, True, _credit_players(session, game, season_id), won)
+    return Settlement(row, True, credit_players(session, game, season_id), won)

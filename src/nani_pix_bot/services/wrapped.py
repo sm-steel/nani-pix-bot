@@ -14,6 +14,7 @@ from nani_pix_bot.models.enums import Currency, GameStatus
 from nani_pix_bot.models.game import Game, bot_hosted_clause
 from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.season import SeasonSchedule
+from nani_pix_bot.services import game_activity
 from nani_pix_bot.services.economy.wallet import REVERSAL_REASONS
 from nani_pix_bot.services.events import as_utc
 from nani_pix_bot.services.game.state import display_title
@@ -81,11 +82,6 @@ class Wrapped:
 
 
 def _games(session: Session, player_id: int, cutoff: datetime) -> list[Game]:
-    guessed = (
-        select(GameGuess.id)
-        .where(GameGuess.game_id == Game.id, GameGuess.player_id == player_id)
-        .exists()
-    )
     hosted = (Game.starter_id == player_id) & ~bot_hosted_clause()
     return list(
         session.scalars(
@@ -95,7 +91,7 @@ def _games(session: Session, player_id: int, cutoff: datetime) -> list[Game]:
                 _completed_at >= START,
                 _completed_at < cutoff,
                 ~((Game.starter_id == player_id) & bot_hosted_clause()),
-                or_(hosted, Game.winner_id == player_id, guessed),
+                or_(hosted, Game.winner_id == player_id, game_activity.acted_in_game(player_id)),
             )
             .order_by(_completed_at, Game.id)
         )

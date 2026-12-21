@@ -102,12 +102,17 @@ def enqueue_social(session: Session, kind: OutboxKind, game_id: int, changes: di
     """Keep one public social summary per game, merging corrections while queued."""
     row = session.scalars(
         select(AnnouncementOutbox)
-        .where(AnnouncementOutbox.kind == kind, AnnouncementOutbox.batch_id == -game_id)
+        .where(
+            AnnouncementOutbox.kind == kind,
+            AnnouncementOutbox.batch_id == -game_id,
+            AnnouncementOutbox.posted_at.is_(None),
+            AnnouncementOutbox.attempts < MAX_ATTEMPTS,
+        )
         .with_for_update()
     ).one_or_none()
     if row is None:
         _add(session, AnnouncementOutbox(kind=kind, batch_id=-game_id, payload=changes))
-    elif row.posted_at is None:
+    else:
         payload = dict(row.payload)
         for player, new in changes.items():
             old = payload.get(player, {})

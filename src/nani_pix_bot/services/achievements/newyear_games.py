@@ -13,7 +13,7 @@ from nani_pix_bot.models.enums import EventType, GameStatus
 from nani_pix_bot.models.event_log import EventLog
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.season_progress import SeasonGameParticipant
-from nani_pix_bot.services import settings
+from nani_pix_bot.services import game_activity, settings
 from nani_pix_bot.services.achievements.newyear import Action, record_action
 from nani_pix_bot.services.achievements.newyear_catalogue import RUN_ID
 from nani_pix_bot.services.achievements.newyear_progress import Evidence, distinct
@@ -211,7 +211,9 @@ def _player_facts(
     return facts
 
 
-def on_game_completed(session: Session, settled: Settlement) -> list[AchievementGrant]:
+def on_game_completed(
+    session: Session, settled: Settlement, *, backfill: bool = False
+) -> list[AchievementGrant]:
     """Consume Core's terminal result before it finalizes a closing schedule."""
     game, event = settled.game, settled.event
     if game.season_id is None or event.game_id != game.id:
@@ -226,7 +228,7 @@ def on_game_completed(session: Session, settled: Settlement) -> list[Achievement
         .isoformat()
     )
     clues = _clues(session, event)
-    guessers = len({player.player_id for player in players if not player.hosted})
+    guessers = len(game_activity.guessers(session, game))
     evidence = {
         player.player_id: _player_facts(player, settled, day, guessers) for player in players
     }
@@ -236,5 +238,11 @@ def on_game_completed(session: Session, settled: Settlement) -> list[Achievement
     if event.event_type is EventType.GAME_WON and winner is not None:
         # A manual result can name a winner without a recorded guess.
         _win_facts(evidence.setdefault(winner, {}), settled, winner, day, clues)
-    action = Action(game.season_id, "game", game.id, game.id, settled.completion.ordinal)
+    action = Action(
+        game.season_id,
+        "participation" if backfill else "game",
+        game.id,
+        game.id,
+        settled.completion.ordinal,
+    )
     return record_action(session, action, evidence)
