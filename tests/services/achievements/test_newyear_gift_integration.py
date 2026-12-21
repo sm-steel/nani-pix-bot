@@ -88,8 +88,12 @@ def test_published_clue_counts_once_for_a_sharer_who_never_guessed(session, inte
     events.emit(session, EventType.CLUE_SHARED, share, purchase_id=1)
     state.force_unsolved(game, cause="timeout")
     events.emit(session, EventType.CLUE_SHARED, share, purchase_id=2)
-    assert newyear.progress_for(session, integrated_season.id, 2)["helping_hand"] == 1
-    assert _keys(session, integrated_season, 2) == {"newyear_1.helping_hand"}
+    progress = newyear.progress_for(session, integrated_season.id, 2)
+    assert progress["helping_hand"] == progress["marathon_runner"] == 1
+    assert _keys(session, integrated_season, 2) == {
+        "newyear_1.helping_hand",
+        "newyear_1.snack_break",
+    }
 
 
 def test_earned_gift_pays_only_once_and_achievements_use_original_run(session, integrated_season):
