@@ -33,6 +33,35 @@ def test_empty_history_marks_partial_coverage_and_year_in_progress(session):
     assert recap.seasons == ()
 
 
+def test_paid_activity_counts_once_and_payouts_are_not_actions(session):
+    session.add(Game(id=1, starter_id=8, status=GameStatus.UNSOLVED, ended_at=START))
+    session.flush()
+    for reason in (CurrencyReason.BOUNTY, CurrencyReason.SHARPEN):
+        session.add(
+            CurrencyTransfer(
+                from_type=CurrencyParty.PLAYER,
+                from_player_id=7,
+                to_type=CurrencyParty.HOUSE,
+                reason=reason,
+                amount=10,
+                game_id=1,
+            )
+        )
+    session.add(
+        CurrencyTransfer(
+            from_type=CurrencyParty.HOUSE,
+            to_type=CurrencyParty.PLAYER,
+            to_player_id=9,
+            reason=CurrencyReason.COMPENSATION,
+            amount=10,
+            game_id=1,
+        )
+    )
+    session.flush()
+    assert load_wrapped(session, 7, now=FEB).played == 1
+    assert load_wrapped(session, 9, now=FEB).played == 0
+
+
 def test_distinct_participation_ties_and_moscow_completion_dates(session):
     session.add(
         SeasonSchedule(

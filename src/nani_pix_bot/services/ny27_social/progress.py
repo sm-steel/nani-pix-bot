@@ -11,9 +11,9 @@ from nani_pix_bot.models.cosmetics import OwnedItem
 from nani_pix_bot.models.enums import EventType, GameStatus, OutboxKind
 from nani_pix_bot.models.event_log import EventLog
 from nani_pix_bot.models.game import Game
-from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.models.season_progress import SeasonGameParticipant
+from nani_pix_bot.services import game_activity
 from nani_pix_bot.services.achievements import newyear, newyear_social, outbox
 from nani_pix_bot.services.events import LoggedEvent
 from nani_pix_bot.services.ny27_social import companions, friendship, state
@@ -57,9 +57,7 @@ def preferred(facts: Participation, player_id: int) -> set[str]:
 
 
 def _facts(session: Session, game: Game, event: LoggedEvent, new_year: bool) -> Participation:
-    guessers = set(session.scalars(select(GameGuess.player_id).where(GameGuess.game_id == game.id)))
-    if game.bot_hosted:
-        guessers.discard(game.starter_id)
+    guessers = game_activity.guessers(session, game)
     sharers = session.scalars(
         select(EventLog.actor_id).where(
             EventLog.game_id == game.id, EventLog.event_type == EventType.CLUE_SHARED
@@ -245,12 +243,10 @@ def on_game_event(session: Session, event: LoggedEvent) -> None:
 def _settle_evergreen(session: Session, game: Game, event: LoggedEvent) -> None:
     if not game.season_companions or game.status not in (GameStatus.WON, GameStatus.UNSOLVED):
         return
-    guessers = set(session.scalars(select(GameGuess.player_id).where(GameGuess.game_id == game.id)))
-    if game.bot_hosted:
-        guessers.discard(game.starter_id)
-    else:
-        guessers.add(game.starter_id)
-    members = {pid: game.season_companions.get(str(pid)) for pid in guessers}
+    members = {
+        pid: game.season_companions.get(str(pid))
+        for pid in game_activity.participants(session, game)
+    }
     _settle(session, game, event, members, new_year=False)
 
 

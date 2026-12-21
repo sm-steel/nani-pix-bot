@@ -21,6 +21,7 @@ from nani_pix_bot.services.seasons import progress, schedule
 
 Source = Literal[
     "game",
+    "participation",
     "album",
     "companion",
     "room",

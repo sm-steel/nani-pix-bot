@@ -6,6 +6,7 @@ from nani_pix_bot.jobs import newyear_achievement_posts
 from nani_pix_bot.models.enums import EventType, GameStatus, SeasonStatus
 from nani_pix_bot.models.event_log import EventLog
 from nani_pix_bot.models.game import Game
+from nani_pix_bot.models.game_guess import GameGuess
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.models.season import SeasonSchedule
 from nani_pix_bot.services import settings
@@ -60,6 +61,9 @@ def test_terminal_game_digest_groups_players_and_correction(monkeypatch, session
     season, game = _game(session, GameStatus.UNSOLVED)
     participants = [_Participant(1, hosted=True), _Participant(2, companion_key="glitch")]
     participants.extend(_Participant(i) for i in (3, 4, 5))
+    session.add_all(
+        GameGuess(game_id=game.id, player_id=i, stage=1, text="guess") for i in range(2, 6)
+    )
     _event(session, game, EventType.CLUE_SHARED, 3)
     event = _event(session, game, EventType.GAME_UNSOLVED, None)
     completed = Settlement(game, _Completion(25), event, participants, "dream_sequence")
