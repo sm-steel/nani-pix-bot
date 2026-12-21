@@ -259,7 +259,8 @@ async def test_room_timeout_accepts_visible_buttons_until_next_edit(session_fact
     store.save.assert_not_called()
 
 
-async def test_room_timeout_after_save_keeps_committed_revision_for_second_edit(session_factory):
+@pytest.mark.parametrize("retry_save", [False, True])
+async def test_room_timeout_after_save_keeps_committed_revision(session_factory, retry_save):
     context = _context(session_factory)
     store = context.bot_data["rooms"]
     poster = DisplayItem(Slot.POSTER_1, "Earlier card", "seasons/old/cards/01.webp")
@@ -284,6 +285,10 @@ async def test_room_timeout_after_save_keeps_committed_revision_for_second_edit(
     saved = Room(5, 1, {**DEFAULT_LAYOUT, Slot.POSTER_1: _ITEM})
     store.view.return_value = RoomView(saved, {_ITEM: poster}, None)
     await press("save", simulate_timeout=True)
+    if retry_save:
+        await press("save")
+        store.save.assert_called_once()
+        await press("edit")
     await press("sposter_1")
     await press("i0")
     await press("save")

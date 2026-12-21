@@ -136,7 +136,9 @@ def _advance(context: ContextTypes.DEFAULT_TYPE, editor: Editor, action: str) ->
     store = context.bot_data["rooms"]
     with session_scope(context.bot_data["session_factory"]) as session:
         result = ""
-        if action == "save" and editor.draft is not None:
+        if action == "save" and editor.draft == editor.view.room.layout:
+            result = "room.unchanged"
+        elif action == "save" and editor.draft is not None:
             changed = store.save(session, actor, editor.view.room, editor.draft)
             result = "room.saved" if changed else "room.unchanged"
         view = store.view(session, actor, editor.lang)
@@ -160,6 +162,9 @@ async def room_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     editor, action = tap
     if isinstance(pending, Editor):
+        # Validate the visible buttons before rebasing a committed draft.
+        if editor.draft == pending.view.room.layout:
+            editor = replace(editor, view=pending.view)
         state[_STATE] = editor
         state.pop(_PENDING)
         logger.info("resumed room preview after an unconfirmed edit", delivered=editor is pending)
@@ -177,9 +182,6 @@ async def room_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         raise
     except NetworkError as error:
         # Either keyboard may be visible until the next validated tap.
-        if action == "save":
-            # The save already committed, even if the old keyboard remains.
-            state[_STATE] = replace(editor, view=updated.view)
         state[_PENDING] = updated
         logger.warning("room {action} unconfirmed: {reason}", action=action, reason=str(error))
         return
