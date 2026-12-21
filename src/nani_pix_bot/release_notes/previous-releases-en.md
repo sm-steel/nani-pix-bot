@@ -1,3 +1,9 @@
+## v1.24.1 · 2026-12-21
+
+### 🛠 Fixed
+- `/cosmetics` now labels pet accessories and shows the right commands for pets and furniture.
+- Check which pets can wear an accessory in `/seasonshop` and `/cosmetics`. I’ll tell you in `/companions` if nothing you own fits your active pet.
+
 ## v1.24.0 · 2026-12-20
 
 ### ✨ New
@@ -19,8 +25,3 @@
 
 ### 🛠 Fixed
 - Shikimori searches and screenshots are back when I need help finding your next round.
-
-## v1.22.1 · 2026-11-19
-
-### 🛠 Fixed
-- `/help` now arrives in separate messages so you can read the full guide.

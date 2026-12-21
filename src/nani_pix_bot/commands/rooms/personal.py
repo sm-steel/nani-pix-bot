@@ -14,6 +14,7 @@ from telegram import (
     User,
 )
 from telegram.constants import ChatType
+from telegram.error import BadRequest, NetworkError
 from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands.achievements.common import outsider_refusal, resolve_owner
@@ -28,6 +29,8 @@ from nani_pix_bot.services.rooms.layout import EditError
 from nani_pix_bot.services.rooms.render import load_asset, room_image
 
 _STATE = "room_editor"
+_PENDING = "room_pending_edit"
+_MEDIA_READ_TIMEOUT = 30
 _PICKER = "r27p:"
 _LINK = re.compile(r"room(?:_([A-Za-z0-9_]{1,32}))?")
 _TAP = re.compile(rf"{PREFIX}([\w-]{{11}}):([A-Za-z0-9_]{{1,24}})")
@@ -72,6 +75,7 @@ async def _visit(
         reply_markup=keyboard,
     )
     if own and context.user_data is not None:
+        context.user_data.pop(_PENDING, None)
         context.user_data[_STATE] = replace(editor, message_id=sent.message_id)
     if not own:
         with session_scope(context.bot_data["session_factory"]) as session:
@@ -132,7 +136,9 @@ def _advance(context: ContextTypes.DEFAULT_TYPE, editor: Editor, action: str) ->
     store = context.bot_data["rooms"]
     with session_scope(context.bot_data["session_factory"]) as session:
         result = ""
-        if action == "save" and editor.draft is not None:
+        if action == "save" and editor.draft == editor.view.room.layout:
+            result = "room.unchanged"
+        elif action == "save" and editor.draft is not None:
             changed = store.save(session, actor, editor.view.room, editor.draft)
             result = "room.saved" if changed else "room.unchanged"
         view = store.view(session, actor, editor.lang)
@@ -145,7 +151,8 @@ async def room_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if query is None:
         return
     state = context.user_data or {}
-    tap = _current_button(query, state.get(_STATE))
+    pending = state.get(_PENDING)
+    tap = _current_button(query, pending) or _current_button(query, state.get(_STATE))
     if tap is None:
         logger.warning("refused an invalid or stale room callback")
         await query.answer(i18n.t("room.stale", _language(context)), show_alert=True)
@@ -154,6 +161,13 @@ async def room_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.answer(refusal, show_alert=True)
         return
     editor, action = tap
+    if isinstance(pending, Editor):
+        # Validate the visible buttons before rebasing a committed draft.
+        if editor.draft == pending.view.room.layout:
+            editor = replace(editor, view=pending.view)
+        state[_STATE] = editor
+        state.pop(_PENDING)
+        logger.info("resumed room preview after an unconfirmed edit", delivered=editor is pending)
     try:
         updated, result = _advance(context, editor, action)
     except EditError as error:
@@ -161,8 +175,16 @@ async def room_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         logger.warning("refused room edit {action}: {reason}", action=action, reason=str(error))
         await query.answer(i18n.t(key, editor.lang), show_alert=True)
         return
-    await query.answer(i18n.t(result, editor.lang) if result else None)
-    await _update_photo(query, context, updated)
+    try:
+        await query.answer(i18n.t(result, editor.lang) if result else None)
+        await _update_photo(query, context, updated)
+    except BadRequest:
+        raise
+    except NetworkError as error:
+        # Either keyboard may be visible until the next validated tap.
+        state[_PENDING] = updated
+        logger.warning("room {action} unconfirmed: {reason}", action=action, reason=str(error))
+        return
     state[_STATE] = updated
     logger.info("applied room action {action}", action=action)
 
@@ -193,4 +215,5 @@ async def _update_photo(
     await query.edit_message_media(
         InputMediaPhoto(await _photo(context, render_editor), caption=editor.caption(name)),
         reply_markup=InlineKeyboardMarkup(rows),
+        read_timeout=_MEDIA_READ_TIMEOUT,
     )

@@ -5,7 +5,7 @@ import pytest
 from PIL import Image
 from telegram import Message
 from telegram.constants import ChatMemberStatus, ChatType
-from telegram.error import TelegramError
+from telegram.error import TelegramError, TimedOut
 
 from nani_pix_bot.commands import season_navigation
 from nani_pix_bot.commands.rooms import personal, shared
@@ -231,3 +231,66 @@ async def test_clubroom_opens_in_the_game_topic_with_pagination(session_factory)
     await season_navigation._command("clubroom", update, context)
     message.reply_photo.assert_not_awaited()
     message.reply_text.assert_not_awaited()
+
+
+@pytest.mark.parametrize("delivered", [True, False])
+async def test_room_timeout_accepts_visible_buttons_until_next_edit(session_factory, delivered):
+    context = _context(session_factory)
+    store = context.bot_data["rooms"]
+    store.view.return_value = RoomView(Room.initial(5), {}, None)
+    message = _message()
+    await personal.show_room(message, context, Mock(id=5, username="owner"), 5)
+    edit = _button(message.reply_photo.await_args.kwargs["reply_markup"], "edit")
+    attempt = _tap(message, edit)
+    attempt.callback_query.edit_message_media.side_effect = TimedOut()
+    await personal.room_callback(attempt, context)
+    preview = attempt.callback_query.edit_message_media.await_args.kwargs["reply_markup"]
+    slot = _button(preview, "stable")
+    foreign = _tap(message, slot, actor=6)
+    await personal.room_callback(foreign, context)
+    foreign.callback_query.edit_message_media.assert_not_awaited()
+    retry = _tap(message, slot if delivered else edit)
+    await personal.room_callback(retry, context)
+    retry.callback_query.edit_message_media.assert_awaited_once()
+    for data in (edit, slot):
+        stale = _tap(message, data)
+        await personal.room_callback(stale, context)
+        stale.callback_query.edit_message_media.assert_not_awaited()
+    store.save.assert_not_called()
+
+
+@pytest.mark.parametrize("retry_save", [False, True])
+async def test_room_timeout_after_save_keeps_committed_revision(session_factory, retry_save):
+    context = _context(session_factory)
+    store = context.bot_data["rooms"]
+    poster = DisplayItem(Slot.POSTER_1, "Earlier card", "seasons/old/cards/01.webp")
+    store.view.return_value = RoomView(Room.initial(5), {_ITEM: poster}, None)
+    message = _message()
+    await personal.show_room(message, context, Mock(id=5, username="owner"), 5)
+    markup = message.reply_photo.await_args.kwargs["reply_markup"]
+
+    async def press(action, *, simulate_timeout=False):
+        nonlocal markup
+        update = _tap(message, _button(markup, action))
+        edit = update.callback_query.edit_message_media
+        if simulate_timeout:
+            edit.side_effect = TimedOut()
+        await personal.room_callback(update, context)
+        if not simulate_timeout:
+            markup = edit.await_args.kwargs["reply_markup"]
+
+    await press("edit")
+    await press("sposter_1")
+    await press("i1")
+    saved = Room(5, 1, {**DEFAULT_LAYOUT, Slot.POSTER_1: _ITEM})
+    store.view.return_value = RoomView(saved, {_ITEM: poster}, None)
+    await press("save", simulate_timeout=True)
+    if retry_save:
+        await press("save")
+        store.save.assert_called_once()
+        await press("edit")
+    await press("sposter_1")
+    await press("i0")
+    await press("save")
+    assert store.save.call_count == 2
+    assert store.save.call_args.args[1:] == (5, saved, DEFAULT_LAYOUT)
