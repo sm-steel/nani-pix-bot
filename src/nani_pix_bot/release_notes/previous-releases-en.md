@@ -1,3 +1,12 @@
+## v1.25.0 · 2026-12-22
+
+### ✨ New
+- Pick a clue in `/shop`, then choose whether to spend 💠 or one 🎟 clue ticket if you have one.
+- Title Blueprint gives you the title shape and its first and last letters together for 70 💠.
+- Look for the release year (25 💠), genres (35 💠) and animation studio (45 💠) when I have those details.
+- 🎲 Random Letter reveals every occurrence of one hidden letter once per game for each player, with a personal price of 100–150 💠 before discounts.
+- 👮 Set clue prices in `/pixelconfig`, including the base for Random Letter’s 50–100 💠 roll.
+
 ## v1.24.3 · 2026-12-21
 
 ### 🛠 Fixed
@@ -13,15 +22,3 @@
 ### 🛠 Fixed
 - `/cosmetics` now labels pet accessories and shows the right commands for pets and furniture.
 - Check which pets can wear an accessory in `/seasonshop` and `/cosmetics`. I’ll tell you in `/companions` if nothing you own fits your active pet.
-
-## v1.24.0 · 2026-12-20
-
-### ✨ New
-
-- Play One More Episode! with your group. Unlock nine chapters in `/marathon`, solve Sleepy Glitches and collect 36 ending cards in `/album`.
-- Meet six companions, make friends, send gifts and decorate your `/room`. Your group can grow the shared `/clubroom` over 150 games.
-- Discover 72 new achievements and display your trophies.
-- Send `/wrapped` privately to see your 2026 stats and get a card you can share.
-- After the New Year marathon, open the archive and your finale postcard from `/wrapped`.
-- Open your season cosmetics in DM from `/inventory`.
-- Sleepy Glitches get an opening reaction illustration and winter lights around the puzzle.

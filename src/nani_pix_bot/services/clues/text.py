@@ -104,6 +104,11 @@ def title_shape(
         shown.add(positions[0])
     if positions and reveal_last:
         shown.add(positions[-1])
+    return shape_at(title, shown, numbers_matter=numbers_matter)
+
+
+def shape_at(title: str, shown: Collection[int], *, numbers_matter: bool) -> str:
+    """Mask a title except for the given character offsets."""
     return WORD_GAP.join(
         _render(word, kinds, {index - start for index in shown})
         for start, word, kinds in _words(title, numbers_matter=numbers_matter)

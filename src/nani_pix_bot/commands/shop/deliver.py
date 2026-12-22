@@ -38,6 +38,16 @@ def _letter_lines(
     return lines
 
 
+def _shape_entry(field: TitleField, title: str, shape: str, lang: str, numbers_matter: bool) -> str:
+    return i18n.t(
+        "clue.title_shape_entry",
+        lang,
+        field=i18n.t(f"title_field.{field.value}", lang),
+        shape=html.escape(shape),
+        lengths=", ".join(map(str, text.word_lengths(title, numbers_matter=numbers_matter))),
+    )
+
+
 def _shape_entries(
     titles: list[tuple[TitleField, str]],
     owned: set[ClueKind],
@@ -46,24 +56,17 @@ def _shape_entries(
     letter: str | None,
 ) -> list[str]:
     """One shape block per title, with the letters the buyer owns filled in."""
-    return [
-        i18n.t(
-            "clue.title_shape_entry",
-            lang,
-            field=i18n.t(f"title_field.{field.value}", lang),
-            shape=html.escape(
-                text.title_shape(
-                    title,
-                    reveal_first=ClueKind.FIRST_LETTER in owned,
-                    reveal_last=ClueKind.LAST_LETTER in owned,
-                    numbers_matter=numbers_matter,
-                    letter=letter,
-                )
-            ),
-            lengths=", ".join(map(str, text.word_lengths(title, numbers_matter=numbers_matter))),
+    entries = []
+    for field, title in titles:
+        shape = text.title_shape(
+            title,
+            reveal_first=ClueKind.FIRST_LETTER in owned,
+            reveal_last=ClueKind.LAST_LETTER in owned,
+            numbers_matter=numbers_matter,
+            letter=letter,
         )
-        for field, title in titles
-    ]
+        entries.append(_shape_entry(field, title, shape, lang, numbers_matter))
+    return entries
 
 
 def _random_entries(
@@ -116,6 +119,27 @@ def _text_clue_message(
     return "\n".join([header, *body]) if body else i18n.t("shop.stale", lang)
 
 
+def _letter_shape(
+    session: Session, game: Game, lang: str, saved: dict[str, str], private: list[CluePurchase]
+) -> str:
+    for row in private:
+        if row.kind in {ClueKind.BLUEPRINT, ClueKind.TITLE_SHAPE}:
+            data = {**(row.reveal or {}), "letter": saved["letter"]}
+            owned = {ClueKind(p.kind) for p in private}
+            return _text_clue_message(game, ClueKind(row.kind), owned, lang, data)
+    title_lang = saved.get("lang", lang)
+    public = reveal.public_shapes(session, game, title_lang)
+    numbers_matter = bool(game.numbers_matter)
+    entries = []
+    for field, title in game_service.clue_titles(game, title_lang):
+        if field in public:
+            shown = public[field]
+            shown.update(text.occurrences(title, saved["letter"], numbers_matter=numbers_matter))
+            shape = text.shape_at(title, shown, numbers_matter=numbers_matter)
+            entries.append(_shape_entry(field, title, shape, lang, numbers_matter))
+    return "\n".join(entries)
+
+
 def paid_text_message(
     session: Session, game: Game, row: CluePurchase, lang: str, shared: bool = False
 ) -> str:
@@ -124,15 +148,10 @@ def paid_text_message(
     bought = reveal.purchases(session, game.id, row.player_id)
     owned = {ClueKind(p.kind) for p in bought}
     saved = row.reveal or {}
-    if not shared and kind is ClueKind.RANDOM_LETTER and "letter" in saved:
-        shape = next(
-            (p for p in bought if p.kind in {ClueKind.BLUEPRINT, ClueKind.TITLE_SHAPE}), None
-        )
-        if shape is not None:
-            message = _text_clue_message(game, kind, owned, lang, saved)
-            shape_data = {**(shape.reveal or {}), "letter": saved["letter"]}
-            updated_shape = _text_clue_message(game, ClueKind(shape.kind), owned, lang, shape_data)
-            return f"{message}\n\n{updated_shape}"
+    if kind is ClueKind.RANDOM_LETTER and "letter" in saved:
+        message = _text_clue_message(game, kind, owned, lang, saved)
+        shape = _letter_shape(session, game, lang, saved, [] if shared else bought)
+        return f"{message}\n\n{shape}" if shape else message
     if not shared and kind in {ClueKind.BLUEPRINT, ClueKind.TITLE_SHAPE}:
         random_purchase = next((p for p in bought if p.kind == ClueKind.RANDOM_LETTER), None)
         if random_purchase is not None and random_purchase.reveal:
