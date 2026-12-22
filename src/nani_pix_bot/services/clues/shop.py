@@ -29,7 +29,7 @@ from nani_pix_bot.models.player import Player
 from nani_pix_bot.seasons.definition import Modifier
 from nani_pix_bot.services import events
 from nani_pix_bot.services import game as game_service
-from nani_pix_bot.services.clues import author_list, discount, handouts, reveal, token_clues
+from nani_pix_bot.services.clues import author_list, discount, handouts, reveal, tiles, token_clues
 from nani_pix_bot.services.clues.refunds import (
     RefundableItem as RefundableItem,
 )
@@ -51,7 +51,6 @@ from nani_pix_bot.services.economy.config import EconomyKey
 from nani_pix_bot.services.seasons import modifiers
 
 MAX_EXTRA_SCREENSHOTS = 3
-TILE_GRID = 8
 # Providers whose screenshot lists are real in-episode frames. Tenrai is
 # deliberately absent: its /pictures endpoint returns promotional art.
 CLUE_SCREENSHOT_PROVIDERS: tuple[Provider, ...] = (Provider.SHIKIMORI, Provider.TMDB)
@@ -128,18 +127,6 @@ class PurchaseRequest:
 
 def owned_kinds(session: Session, game_id: int, player_id: int) -> set[ClueKind]:
     return {ClueKind(p.kind) for p in reveal.purchases(session, game_id, player_id)}
-
-
-def round_tile(session: Session, game_id: int) -> int | None:
-    """The round's one tile: the position the game's first tile buyer
-    picked, which every later buyer gets too. None until someone buys."""
-    stmt = (
-        select(CluePurchase.tile_index)
-        .where(CluePurchase.game_id == game_id, CluePurchase.kind == ClueKind.TILE)
-        .order_by(CluePurchase.id)
-        .limit(1)
-    )
-    return session.scalars(stmt).first()
 
 
 def owned_screenshot_urls(session: Session, game_id: int, player_id: int) -> set[str]:
@@ -305,11 +292,7 @@ def _malformed(session: Session, game: Game, request: PurchaseRequest) -> bool:
     screenshot must not have been handed out in this game already (issue
     #446)."""
     if request.kind is ClueKind.TILE:
-        index = request.tile_index
-        if not isinstance(index, int) or not 0 <= index < TILE_GRID * TILE_GRID:
-            return True
-        chosen = round_tile(session, game.id)
-        return chosen is not None and index != chosen
+        return not tiles.valid_choice(session, game.id, request.tile_index)
     if request.kind is ClueKind.SCREENSHOT:
         return not handouts.sellable(session, game.id, request.screenshot_url)
     return False
@@ -430,18 +413,18 @@ def purchase(session: Session, game: Game, buyer: Player, request: PurchaseReque
         )
         raise ShopRefusedError(refusal)
     detail = _detail(request)
-    letter = (
-        reveal.roll(session, game, buyer, request.lang)
-        if request.kind is ClueKind.RANDOM_LETTER
-        else None
-    )
+    saved = None
+    if request.kind is ClueKind.RANDOM_LETTER:
+        saved = reveal.roll(session, game, buyer, request.lang)
+    elif request.kind is ClueKind.TILE and tiles.round_grid(session, game.id) == tiles.TILE_GRID:
+        saved = {"grid": "x".join(map(str, tiles.TILE_GRID))}
     if request.use_ticket:
         bought = token_clues.pay(session, game, buyer, request, detail)
         if bought is None:
             raise ShopRefusedError(Refusal.NO_TICKET)
     else:
         bought = _pay_with_currency(session, game, buyer, request)
-    bought.reveal = letter
+    bought.reveal = saved
     handouts.record(session, bought, request.screenshot_fingerprint, request.screenshot_original)
     events.emit(
         session,

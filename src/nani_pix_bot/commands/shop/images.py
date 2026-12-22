@@ -21,7 +21,7 @@ from nani_pix_bot.models.game import Game
 from nani_pix_bot.services import game as game_service
 from nani_pix_bot.services import mascot, players, settings
 from nani_pix_bot.services import pixelate as pixelate_service
-from nani_pix_bot.services.clues import author_list, handouts, shop
+from nani_pix_bot.services.clues import author_list, handouts, shop, tiles
 from nani_pix_bot.services.clues.shop import Offer, PurchaseRequest, Refusal, ShopRefusedError
 from nani_pix_bot.services.cosmetics import costume
 from nani_pix_bot.services.cosmetics import stage as stage_cosmetics
@@ -325,9 +325,8 @@ async def fetch_extra_screenshot(
     return None
 
 
-def render_tile_clue(session: Session, game: Game, tile: int) -> bytes:
-    """The pixelated screenshot with the round's `tile` shown unpixelated, both
-    wearing the current stage's haunted twists."""
+def render_tile_clue(session: Session, game: Game, tile: int | None) -> bytes:
+    """Render a numbered preview or reveal one region on the current stage."""
     original = game.original_image
     if original is None:
         logger.error("no original image for a tile clue", game_id=game.id)
@@ -341,7 +340,9 @@ def render_tile_clue(session: Session, game: Game, tile: int) -> bytes:
         # what the buyer sees (the mirror included).
         original = haunting.apply_twists(original, haunt.twists)
         pixelated = haunting.apply_twists(pixelated, haunt.twists)
-    revealed = render.reveal_tiles(original, pixelated, [tile], shop.TILE_GRID)
+    if tile is None:
+        return render.tile_preview(pixelated, tiles.TILE_GRID)
+    revealed = render.reveal_tiles(original, pixelated, [tile], tiles.round_grid(session, game.id))
     return mascot.add_to_png(
         revealed, stage_cosmetics.stage_pose(session, game), costume.for_game(session, game)
     )

@@ -17,7 +17,9 @@ from the original screenshot's bytes on demand.
 import io
 from collections.abc import Callable, Iterable
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
+
+from nani_pix_bot.services.cards.render import font
 
 # Rank filters (median/mode) are O(size^2) per pixel, so running one at
 # full resolution with a block-sized window is unusably slow — seconds
@@ -66,25 +68,52 @@ def rank_mosaic_image(rgb: Image.Image, width: int, *, kernel: ImageFilter.Filte
     return blocks.resize(full, Image.Resampling.NEAREST)
 
 
-def tile_box(size: tuple[int, int], index: int, grid: int) -> tuple[int, int, int, int]:
-    """(left, top, right, bottom) of tile `index` (row-major from 0) on a
-    grid-by-grid split of `size`. Edges are i*W//grid, so neighbouring tiles
-    share edges and together cover every pixel even when W or H isn't a
-    multiple of `grid`."""
-    if not 0 <= index < grid * grid:
-        msg = f"tile index {index} out of range for a {grid}x{grid} grid"
-        raise ValueError(msg)
+def tile_box(size: tuple[int, int], index: int, grid: tuple[int, int]) -> tuple[int, int, int, int]:
+    """Get bounds in row-major order with shared edges even on odd image sizes."""
+    columns, rows = grid
+    if not 0 <= index < columns * rows:
+        raise ValueError(f"tile index {index} out of range for a {columns}x{rows} grid")
     width, height = size
-    row, column = divmod(index, grid)
+    row, column = divmod(index, columns)
     return (
-        column * width // grid,
-        row * height // grid,
-        (column + 1) * width // grid,
-        (row + 1) * height // grid,
+        column * width // columns,
+        row * height // rows,
+        (column + 1) * width // columns,
+        (row + 1) * height // rows,
     )
 
 
-def reveal_tiles(original: bytes, pixelated: bytes, tiles: Iterable[int], grid: int) -> bytes:
+def tile_preview(pixelated: bytes, grid: tuple[int, int]) -> bytes:
+    """Draw numbered regions directly on the pixelated stage."""
+
+    def overlay(image: Image.Image) -> Image.Image:
+        columns, rows = grid
+        draw = ImageDraw.Draw(image)
+        scale = min(image.width // columns, image.height // rows)
+        stroke = max(1, scale // 160)
+        radius = max(4, scale // 11)
+        face = font(radius, bold=True)
+        for index in range(columns * rows):
+            x, y, right, bottom = tile_box(image.size, index, grid)
+            box = (x, y, right - 1, bottom - 1)
+            draw.rectangle(box, outline="#192038", width=stroke * 2)
+            draw.rectangle(box, outline="white", width=stroke)
+            cx, cy = (x + right) // 2, (y + bottom) // 2
+            draw.ellipse(
+                (cx - radius, cy - radius, cx + radius, cy + radius),
+                fill="#192038",
+                outline="white",
+                width=stroke,
+            )
+            draw.text((cx, cy), str(index + 1), font=face, fill="white", anchor="mm")
+        return image
+
+    return apply(pixelated, overlay)
+
+
+def reveal_tiles(
+    original: bytes, pixelated: bytes, tiles: Iterable[int], grid: tuple[int, int]
+) -> bytes:
     """`pixelated` with every tile in `tiles` replaced by the same region
     of `original` — the "reveal a tile" clue. PNG out, like pixelate()."""
     with Image.open(io.BytesIO(original)) as source:

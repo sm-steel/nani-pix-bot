@@ -8,9 +8,11 @@ import TelegramChat from '../../../components/TelegramChat.astro';
 import TgMessage from '../../../components/TgMessage.astro';
 import stages from '../../../assets/generated/stages.json';
 import stage3 from '../../../assets/generated/stage-3.webp';
+import tilePreview from '../../../assets/generated/tile-preview.webp';
+import tileReveal from '../../../assets/generated/tile-reveal.webp';
 
 export const third = stages[2];
-export const tileGrid = Array.from({ length: 8 }, () => Array(8).fill('⬜'));
+export const tileGrid = [['1', '2', '3'], ['4', '5', '6']];
 
 **Pixels 💠** are the game's currency. You start with 50, earn more by playing, and
 spend them on private clues and a few public perks. Check your balance any time
@@ -91,12 +93,12 @@ your balance and only what you can buy right now:
 | Clue | Default price | What you get |
 |---|---|---|
 | 🔤 Title Blueprint | 70 | the first and last letters, plus the shape of the title with hidden letters shown as `_` |
-| 🎲 Random letter | 100–150 | one hidden letter and every position where it appears, once per player per round |
+| 🎲 Random letter | 100–150 | one hidden letter per distinct title and all its positions for one payment, once per player per round |
 | 📅 Release year | 25 | the year the anime first aired or premiered |
 | 🎭 Genres | 35 | the genres listed for the anime |
 | 🎬 Animation studio | 45 | the studio credited for the animation |
 | 🖼 Extra screenshot | 150, then 225, then 300 | another screenshot from the same anime, pixelated to the current stage (up to 3 per player per round) |
-| 🧩 Reveal a tile | 100 | one square of the picture shown sharp |
+| 🧩 Reveal a tile | 100 | one of six regions shown sharp |
 
 A few details:
 
@@ -128,22 +130,18 @@ A few details:
 
 ### Revealing a tile
 
-The first player to buy **🧩 Reveal a tile** in a round chooses which square to
-reveal, on an 8×8 grid laid over the picture. Opening the grid is free: you're
-charged only when you tap a square. Everyone who buys the clue later in that round
-gets the same square straight away, and is charged when they tap the shop button.
-Each player can buy it once per round.
+Tap **🧩 Reveal a tile** for a free preview. The pixelated picture has six numbered regions, 1–3 across the top and 4–6 across the bottom. Tap the matching number to buy that tile. If you have a ticket, choose how to pay. The first purchase sets the tile for the round. Later buyers get the same region without picking again. Each player can buy it once per round.
 
 <TelegramChat label="Example: picking the round's tile">
-  <TgMessage from="Nani Pix" buttons={tileGrid}>
-    🧩 Pick the round's tile to reveal (everyone gets the same one):
+  <TgMessage from="Nani Pix" image={tilePreview} buttons={tileGrid}>
+    🧩 Pick the round’s tile by number. Everyone gets the same tile.
   </TgMessage>
-  <TgMessage from="Nani Pix" image={stage3} buttons={[['📣 Share with the group']]}>
+  <TgMessage from="Nani Pix" image={tileReveal} buttons={[['📣 Share with the group']]}>
     🧩 Your unpixelated tile.
   </TgMessage>
 </TelegramChat>
 
-The picture shows the round's current stage, with your square shown sharp.
+The picture shows the round's current stage, with tile 2 shown sharp in this example.
 
 ### What the group sees
 

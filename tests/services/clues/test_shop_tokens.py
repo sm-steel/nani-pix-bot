@@ -104,12 +104,12 @@ def test_random_letter_quote_and_purchase_survive_reload(session, game, buyer):
     assert buyer.currency == 1000 - price
     assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 1
     assert row.reveal is not None
-    letter = row.reveal["letter"]
+    letter = row.reveal["romaji"]
     assert letter in game.title_romaji.casefold()
     session.commit()
     session.expire_all()
     assert row.reveal is not None
-    assert row.reveal["letter"] == letter
+    assert row.reveal["romaji"] == letter
     assert kind not in {o.kind for o in shop.offers(session, game, buyer, "en")}
     with pytest.raises(shop.ShopRefusedError) as refused:
         shop.purchase(session, game, buyer, PurchaseRequest(kind, use_ticket=True))
@@ -142,3 +142,17 @@ def test_retired_clue_buttons_cannot_spend_a_ticket(session, game, buyer, kind):
         shop.purchase(session, game, buyer, PurchaseRequest(kind, use_ticket=True))
     assert refused.value.refusal == shop.Refusal.UNAVAILABLE
     assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 1
+
+
+def test_one_ticket_rolls_once_per_title_and_only_charges_once(session, game, buyer):
+    game.title_english = "AAAA"
+    game.title_romaji = "bbbb"
+    game.title_russian = "яяяя"
+    _give(session, buyer)
+    request = PurchaseRequest(ClueKind.RANDOM_LETTER, use_ticket=True, lang="ru")
+    row = shop.purchase(session, game, buyer, request)
+    session.commit()
+    session.expire_all()
+    assert row.reveal == {"lang": "ru", "english": "a", "romaji": "b", "russian": "я"}
+    assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 0
+    assert buyer.currency == 1000

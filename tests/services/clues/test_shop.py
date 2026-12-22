@@ -16,7 +16,7 @@ from nani_pix_bot.models.enums import (
 from nani_pix_bot.models.event_log import EventLog
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.services import game as game_service
-from nani_pix_bot.services.clues import author_list, shop
+from nani_pix_bot.services.clues import author_list, shop, tiles
 from nani_pix_bot.services.economy import config, earning
 from nani_pix_bot.services.economy.config import EconomyKey
 from nani_pix_bot.services.game import guesses
@@ -167,15 +167,15 @@ def test_screenshot_price_escalates_and_caps_at_three(session: Session) -> None:
 def test_round_tile_is_none_until_someone_buys_one(session: Session) -> None:
     game, _ = _setup(session)
 
-    assert shop.round_tile(session, game.id) is None
+    assert tiles.round_tile(session, game.id) is None
 
 
 def test_first_buyer_picks_the_round_tile_and_a_player_buys_it_once(session: Session) -> None:
     game, buyer = _setup(session)
-    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TILE, tile_index=7))
+    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TILE, tile_index=4))
 
-    assert shop.round_tile(session, game.id) == 7
-    for index in (7, 8):
+    assert tiles.round_tile(session, game.id) == 4
+    for index in (4, 5):
         with pytest.raises(shop.ShopRefusedError) as refused:
             shop.purchase(
                 session, game, buyer, shop.PurchaseRequest(ClueKind.TILE, tile_index=index)
@@ -191,15 +191,15 @@ def test_later_buyer_gets_the_round_tile_and_a_different_index_is_refused(
     second = Player(telegram_user_id=3, currency=START)
     session.add(second)
     session.flush()
-    shop.purchase(session, game, first, shop.PurchaseRequest(ClueKind.TILE, tile_index=7))
+    shop.purchase(session, game, first, shop.PurchaseRequest(ClueKind.TILE, tile_index=4))
 
     with pytest.raises(shop.ShopRefusedError) as refused:
-        shop.purchase(session, game, second, shop.PurchaseRequest(ClueKind.TILE, tile_index=8))
+        shop.purchase(session, game, second, shop.PurchaseRequest(ClueKind.TILE, tile_index=5))
     assert refused.value.refusal is shop.Refusal.UNAVAILABLE
     assert second.currency == START
 
-    row = shop.purchase(session, game, second, shop.PurchaseRequest(ClueKind.TILE, tile_index=7))
-    assert row.tile_index == 7
+    row = shop.purchase(session, game, second, shop.PurchaseRequest(ClueKind.TILE, tile_index=4))
+    assert row.tile_index == 4
     assert second.currency == START - shop.price(session, game, second, ClueKind.TILE)
 
 
@@ -208,7 +208,7 @@ def test_tile_offer_stays_for_others_and_goes_for_the_owner(session: Session) ->
     other = Player(telegram_user_id=3, currency=START)
     session.add(other)
     session.flush()
-    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TILE, tile_index=7))
+    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TILE, tile_index=4))
 
     assert ClueKind.TILE not in {o.kind for o in shop.offers(session, game, buyer, "en")}
     assert ClueKind.TILE in {o.kind for o in shop.offers(session, game, other, "en")}
@@ -216,13 +216,13 @@ def test_tile_offer_stays_for_others_and_goes_for_the_owner(session: Session) ->
 
 def test_refunded_only_tile_purchase_unchooses_the_round_tile(session: Session) -> None:
     game, buyer = _setup(session)
-    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TILE, tile_index=7))
-    assert shop.round_tile(session, game.id) == 7
+    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TILE, tile_index=4))
+    assert tiles.round_tile(session, game.id) == 4
 
     shop.refund(session, bought)
     session.flush()
 
-    assert shop.round_tile(session, game.id) is None
+    assert tiles.round_tile(session, game.id) is None
     assert ClueKind.TILE in {o.kind for o in shop.offers(session, game, buyer, "en")}
 
 
@@ -231,14 +231,14 @@ def test_refunding_the_first_tile_buyer_keeps_the_later_buyers_tile(session: Ses
     second = Player(telegram_user_id=3, currency=START)
     session.add(second)
     session.flush()
-    a_row = shop.purchase(session, game, first, shop.PurchaseRequest(ClueKind.TILE, tile_index=7))
-    b_row = shop.purchase(session, game, second, shop.PurchaseRequest(ClueKind.TILE, tile_index=7))
+    a_row = shop.purchase(session, game, first, shop.PurchaseRequest(ClueKind.TILE, tile_index=4))
+    b_row = shop.purchase(session, game, second, shop.PurchaseRequest(ClueKind.TILE, tile_index=4))
 
     shop.refund(session, a_row)
     session.flush()
 
-    assert shop.round_tile(session, game.id) == 7
-    assert b_row.tile_index == 7
+    assert tiles.round_tile(session, game.id) == 4
+    assert b_row.tile_index == 4
     assert session.query(CluePurchase).one() is b_row
     assert second.currency == START - shop.price(session, game, second, ClueKind.TILE)
 
@@ -333,7 +333,7 @@ def test_purchase_of_kind(session: Session) -> None:
     assert shop.purchase_of_kind(session, game.id, BUYER + 1, ClueKind.BLUEPRINT) is None
 
 
-@pytest.mark.parametrize("index", [None, -1, 64])
+@pytest.mark.parametrize("index", [None, -1, 6, 64])
 def test_purchase_rejects_a_tile_outside_the_grid(session: Session, index) -> None:
     game, buyer = _setup(session, original_image=b"x")
 
@@ -730,3 +730,16 @@ def test_refundable_player_ids_lists_who_holds_a_purchase_until_it_is_refunded(
     assert shop.refundable_player_ids(session) == [BUYER]
     shop.refund(session, second)
     assert shop.refundable_player_ids(session) == []
+
+
+def test_existing_round_preserves_legacy_tile_grid(session):
+    game, buyer = _setup(session)
+    session.add(Player(telegram_user_id=3))
+    session.add(
+        CluePurchase(
+            game_id=game.id, player_id=3, kind=ClueKind.TILE, tile_index=42, token_used=True
+        )
+    )
+    row = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TILE, tile_index=42))
+    assert row.tile_index == 42
+    assert tiles.round_grid(session, game.id) == (8, 8)

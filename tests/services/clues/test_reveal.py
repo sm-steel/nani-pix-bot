@@ -29,7 +29,7 @@ def test_blueprint_remains_sellable_if_a_public_partial_reveal_misses_an_endpoin
         GameGuess(game_id=game.id, player_id=2, text="E", stage=1, partial_reveal="_ _   _ _   E")
     )
     assert not reveal.available(session, game, buyer, ClueKind.BLUEPRINT, "en")
-    assert reveal.roll(session, game, buyer, "en")["letter"] in {"c", "d"}
+    assert reveal.roll(session, game, buyer, "en")["english"] in {"c", "d"}
 
 
 def test_random_letter_after_blueprint_excludes_already_known_letters(session: Session) -> None:
@@ -37,7 +37,7 @@ def test_random_letter_after_blueprint_excludes_already_known_letters(session: S
     blueprint = CluePurchase(game_id=game.id, player_id=2, kind=ClueKind.BLUEPRINT, token_used=True)
     session.add(blueprint)
     saved = reveal.roll(session, game, buyer, "en")
-    assert saved == {"letter": "b", "lang": "en"}
+    assert saved == {"english": "b", "lang": "en"}
     random_letter = CluePurchase(
         game_id=game.id, player_id=2, kind=ClueKind.RANDOM_LETTER, token_used=True, reveal=saved
     )
@@ -110,3 +110,61 @@ def test_private_then_shared_blueprint_for_another_buyer(session: Session) -> No
         message = paid_text_message(session, game, letter, "ru", shared=shared)
         assert "<code>A b B _ a</code>" in message
         assert message.count("<code>") == 1
+
+
+def test_independent_letters_across_titles_and_public_shapes(session):
+    game, buyer = _round(session, "AbBa", title_romaji="BaAb", title_russian="Щёль")
+    session.add(
+        EventLog(
+            event_type=EventType.CLUE_SHARED,
+            game_id=game.id,
+            actor_id=1,
+            data={
+                "kind": "blueprint",
+                "title_shapes": ["english", "romaji", "russian"],
+                "title_positions": {"english": [0, 3], "romaji": [0, 3], "russian": [0, 2, 3]},
+            },
+        )
+    )
+    assert reveal.available(session, game, buyer, ClueKind.RANDOM_LETTER, "ru")
+    saved = reveal.roll(session, game, buyer, "ru")
+    assert saved == {"lang": "ru", "english": "b", "romaji": "a", "russian": "ё"}
+    row = CluePurchase(
+        game_id=game.id, player_id=2, kind=ClueKind.RANDOM_LETTER, token_used=True, reveal=saved
+    )
+    session.add(row)
+    session.commit()
+    session.expire_all()
+    for shared in (False, True):
+        message = paid_text_message(session, game, row, "en", shared=shared)
+        for title in ("A b B a", "B a A b", "Щ ё л ь"):
+            assert f"<code>{title}</code>" in message
+    positions, _ = reveal.shared_title_details(game, row, set(), "en")
+    assert positions == {"english": [1, 2], "romaji": [1, 2], "russian": [1]}
+    assert not reveal.available(session, game, buyer, ClueKind.RANDOM_LETTER, "ru")
+
+
+def test_letter_skips_complete_and_duplicate_titles(session):
+    game, buyer = _round(session, "aba", title_romaji="ABA", title_russian="Я")
+    session.add(
+        CluePurchase(game_id=game.id, player_id=2, kind=ClueKind.BLUEPRINT, token_used=True)
+    )
+    assert reveal.roll(session, game, buyer, "ru") == {"lang": "ru", "romaji": "b"}
+
+
+def test_private_blueprint_uses_only_the_letter_rolled_for_each_title(session):
+    game, _ = _round(session, "Abca", title_romaji="Adca")
+    shape = CluePurchase(game_id=game.id, player_id=2, kind=ClueKind.BLUEPRINT, token_used=True)
+    letter = CluePurchase(
+        game_id=game.id,
+        player_id=2,
+        kind=ClueKind.RANDOM_LETTER,
+        token_used=True,
+        reveal={"lang": "en", "english": "b", "romaji": "c"},
+    )
+    session.add_all([letter, shape])
+    for row in (shape, letter):
+        dm = paid_text_message(session, game, row, "en")
+        assert "A b _ a" in dm
+        assert "A _ c a" in dm
+    assert "<code>" not in paid_text_message(session, game, letter, "en", shared=True)
