@@ -62,6 +62,13 @@ def test_shopaholic_needs_all_five_kinds_in_one_game() -> None:
     assert c.shopaholic(h(*split)) == 0
 
 
+def test_shopaholic_can_be_earned_without_the_retired_title_clues() -> None:
+    kinds = ["year", "genres", "studio", "blueprint", "random_letter", "screenshot", "tile"]
+    purchases = [ev(E.CLUE_PURCHASED, ME, game=1, kind=k) for k in kinds]
+    assert c.shopaholic(h(*purchases)) == 1
+    assert c.shopaholic(h(*purchases[:-1])) == 0
+
+
 def test_explorer_counts_distinct_sources_of_normal_games() -> None:
     hosted = [
         ev(E.GAME_ACTIVATED, ME, game=i, source=s, hard_mode=False)

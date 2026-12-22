@@ -7,10 +7,11 @@ from telegram.ext import ContextTypes
 
 from nani_pix_bot.commands import onboarding
 from nani_pix_bot.commands.shop import menu as shop_menu
-from nani_pix_bot.models.enums import ClueKind, GameStatus, PixelStage
+from nani_pix_bot.models.enums import ClueKind, ConsumableKind, GameStatus, PixelStage
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.services.clues import shop
+from nani_pix_bot.services.cosmetics import consumables
 from nani_pix_bot.services.economy import config
 from nani_pix_bot.services.economy.config import EconomyKey
 
@@ -106,7 +107,7 @@ async def test_shop_rejects_a_non_member(session_factory) -> None:
     assert "member of the group" in call.args[0]
 
 
-async def test_shop_lists_five_offers_for_a_rich_buyer(session_factory) -> None:
+async def test_shop_lists_available_clues_and_quotes_prices(session_factory) -> None:
     game_id = _seed_game(session_factory)
     _set_currency(session_factory, 2, 100)
     update = _make_update()
@@ -114,13 +115,14 @@ async def test_shop_lists_five_offers_for_a_rich_buyer(session_factory) -> None:
 
     assert "100 💠" in call.args[0]
     rows = call.kwargs["reply_markup"].inline_keyboard
-    assert [row[0].callback_data for row in rows] == [
-        f"shop:buy:{game_id}:last_letter",
-        f"shop:buy:{game_id}:first_letter",
-        f"shop:buy:{game_id}:title_shape",
-        f"shop:buy:{game_id}:screenshot:0",
-        f"shop:buy:{game_id}:tile",
+    callbacks = [row[0].callback_data for row in rows]
+    assert [data.split(":")[3] for data in callbacks] == [
+        "blueprint",
+        "random_letter",
+        "screenshot",
+        "tile",
     ]
+    assert f"shop:buy:{game_id}:screenshot:p150:0" in callbacks
 
 
 async def test_menu_still_lists_the_tile_after_someone_else_bought_it(session_factory) -> None:
@@ -136,21 +138,37 @@ async def test_menu_still_lists_the_tile_after_someone_else_bought_it(session_fa
     call = await _run(_make_update(), _make_context(session_factory))
 
     rows = call.kwargs["reply_markup"].inline_keyboard
-    assert f"shop:buy:{game_id}:tile" in [row[0].callback_data for row in rows]
+    assert f"shop:buy:{game_id}:tile:p100" in [row[0].callback_data for row in rows]
 
 
 async def test_shop_marks_unaffordable_offers_as_locked(session_factory) -> None:
     _seed_game(session_factory)
-    # exactly the cheapest clue's price: it is affordable, the next one up is not
-    _set_currency(session_factory, 2, PRICES[EconomyKey.CLUE_LAST_LETTER])
+    _set_currency(session_factory, 2, PRICES[EconomyKey.CLUE_BLUEPRINT])
     update = _make_update()
     call = await _run(update, _make_context(session_factory))
 
     rows = call.kwargs["reply_markup"].inline_keyboard
-    last_letter = next(r[0] for r in rows if r[0].callback_data.endswith(":last_letter"))
-    assert not last_letter.text.startswith("🔒")
-    first_letter = next(r[0] for r in rows if r[0].callback_data.endswith(":first_letter"))
-    assert first_letter.text.startswith("🔒")
+    blueprint = next(r[0] for r in rows if ":blueprint:" in r[0].callback_data)
+    assert not blueprint.text.startswith("🔒")
+    tile = next(r[0] for r in rows if ":tile:" in r[0].callback_data)
+    assert tile.text.startswith("🔒")
+
+
+async def test_ticket_holder_sees_prices_and_payment_help(session_factory) -> None:
+    game_id = _seed_game(session_factory)
+    _set_currency(session_factory, 2, 0)
+    with session_factory() as session:
+        consumables.add(session, 2, ConsumableKind.CLUE_TICKET, why="test", n=2)
+        session.commit()
+
+    call = await _run(_make_update(), _make_context(session_factory))
+
+    assert "Tickets available: 2" in call.args[0]
+    rows = call.kwargs["reply_markup"].inline_keyboard
+    blueprint = next(r[0] for r in rows if ":blueprint:" in r[0].callback_data)
+    assert blueprint.callback_data == f"shop:buy:{game_id}:blueprint:q70"
+    assert "70 💠" in blueprint.text
+    assert not blueprint.text.startswith("🔒")
 
 
 async def test_start_with_shop_arg_opens_the_shop(session_factory) -> None:

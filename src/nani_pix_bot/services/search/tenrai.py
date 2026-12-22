@@ -93,6 +93,7 @@ class TenraiResult:
     # fetching tags again (#426). None when the fields were absent, which
     # is "unknown", not "no tags".
     tags: tuple[AnimeTag, ...] | None = None
+    clue_metadata: parsing.ClueMetadata | None = None
 
 
 @cache.cached()
@@ -151,9 +152,12 @@ def _tags_of(entry: dict) -> list[AnimeTag]:
     """An anime entry's genres and themes; malformed items are skipped."""
     tags = []
     for kind, field in (("genre", "genres"), ("theme", "themes")):
+        entries = entry.get(field)
+        if not isinstance(entries, list):
+            continue
         tags.extend(
             AnimeTag(kind, item["name"], item["mal_id"])
-            for item in entry.get(field) or []
+            for item in entries
             if isinstance(item, dict)
             and isinstance(item.get("name"), str)
             and isinstance(item.get("mal_id"), int)
@@ -316,6 +320,7 @@ def _parse_result(raw: dict) -> TenraiResult | None:
         )
         return None
     members = None if raw.get("members") is None else parsing.require_int(raw, "members")
+    tags = tuple(_tags_of(raw)) if "genres" in raw or "themes" in raw else None
     return TenraiResult(
         tenrai_id=tenrai_id,
         title_romaji=title_romaji,
@@ -325,5 +330,17 @@ def _parse_result(raw: dict) -> TenraiResult | None:
         rating=parsing.optional_str(raw, "rating"),
         members=members,
         kind=parsing.optional_str(raw, "type"),
-        tags=tuple(_tags_of(raw)) if "genres" in raw or "themes" in raw else None,
+        tags=tags,
+        clue_metadata=parsing.clue_metadata(
+            year=_year(raw),
+            genres=[tag.name for tag in tags or () if tag.kind == "genre"],
+            studios=parsing.entry_names(raw.get("studios")),
+        ),
     )
+
+
+def _year(raw: dict) -> int | None:
+    year = raw.get("year")
+    if type(year) is int and 1000 <= year <= 9999:
+        return year
+    return parsing.release_year(parsing.field_of(raw.get("aired"), "from"))

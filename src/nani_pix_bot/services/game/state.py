@@ -365,6 +365,7 @@ def stage_result(
     game.title_romaji = result.title_romaji
     game.title_english = result.title_english
     game.synonyms = result.synonyms
+    game.clue_metadata = result.clue_metadata
     game.source = source
     if isinstance(result, AniListResult):
         game.anilist_id = result.anilist_id
@@ -439,6 +440,7 @@ def clear_identification(game: Game) -> None:
     game.numbers_matter = None
     game.alias_suggestions = None
     game.anime_tags = None
+    game.clue_metadata = None
 
 
 def stage_manual_entry(game: Game, *, title: str, synonyms: list[str]) -> None:

@@ -37,6 +37,7 @@ def _setup(session: Session, *, currency: int = START, **game_fields) -> tuple[G
         "current_stage": PixelStage.STAGE_1,
         "title_romaji": "Sousou no Frieren",
         "shikimori_id": 52991,
+        "clue_metadata": {"year": 2023, "genres": ["Fantasy"], "studio": "Madhouse"},
     }
     fields.update(game_fields)
     game = Game(**fields)
@@ -50,10 +51,12 @@ def test_offers_list_all_kinds_with_default_prices(session: Session) -> None:
 
     offers = {o.kind: o for o in shop.offers(session, game, buyer, "en")}
 
+    assert 100 <= offers.pop(ClueKind.RANDOM_LETTER).price <= 150
     assert {k: o.price for k, o in offers.items()} == {
-        ClueKind.LAST_LETTER: 60,
-        ClueKind.FIRST_LETTER: 100,
-        ClueKind.TITLE_SHAPE: 120,
+        ClueKind.YEAR: 25,
+        ClueKind.GENRES: 35,
+        ClueKind.STUDIO: 45,
+        ClueKind.BLUEPRINT: 70,
         ClueKind.SCREENSHOT: 150,
         ClueKind.TILE: 100,
     }
@@ -62,7 +65,12 @@ def test_offers_list_all_kinds_with_default_prices(session: Session) -> None:
 
 def test_offers_hide_text_clues_without_a_title_and_tile_in_hard_mode(session: Session) -> None:
     game, buyer = _setup(
-        session, title_romaji=None, hard_mode=True, hard_mode_turn=1, current_stage=None
+        session,
+        title_romaji=None,
+        clue_metadata=None,
+        hard_mode=True,
+        hard_mode_turn=1,
+        current_stage=None,
     )
 
     kinds = {o.kind for o in shop.offers(session, game, buyer, "en")}
@@ -77,36 +85,36 @@ def test_offers_hide_screenshot_without_a_screenshot_provider(session: Session) 
 
 
 def test_offers_mark_unaffordable(session: Session) -> None:
-    game, buyer = _setup(session, currency=PRICES[EconomyKey.CLUE_LAST_LETTER])
+    game, buyer = _setup(session, currency=PRICES[EconomyKey.CLUE_YEAR])
 
     affordable = {o.kind: o.affordable for o in shop.offers(session, game, buyer, "en")}
 
-    assert affordable[ClueKind.LAST_LETTER] is True
-    assert affordable[ClueKind.FIRST_LETTER] is False
+    assert affordable[ClueKind.YEAR] is True
+    assert affordable[ClueKind.STUDIO] is False
 
 
 def test_purchase_charges_and_records(session: Session) -> None:
     game, buyer = _setup(session)
 
-    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.FIRST_LETTER))
+    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.STUDIO))
 
-    assert buyer.currency == START - PRICES[EconomyKey.CLUE_FIRST_LETTER]
+    assert buyer.currency == START - PRICES[EconomyKey.CLUE_STUDIO]
     charge = session.get(CurrencyTransfer, bought.transfer_id)
     assert charge is not None
-    assert charge.amount == PRICES[EconomyKey.CLUE_FIRST_LETTER]
+    assert charge.amount == PRICES[EconomyKey.CLUE_STUDIO]
     assert charge.to_type == "house"
-    assert shop.owned_kinds(session, game.id, BUYER) == {ClueKind.FIRST_LETTER}
+    assert shop.owned_kinds(session, game.id, BUYER) == {ClueKind.STUDIO}
 
 
 def test_purchase_rejects_already_owned_kind(session: Session) -> None:
     game, buyer = _setup(session)
-    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.LAST_LETTER))
+    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.YEAR))
 
     with pytest.raises(shop.ShopRefusedError) as refused:
-        shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.LAST_LETTER))
+        shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.YEAR))
 
     assert refused.value.refusal is shop.Refusal.ALREADY_OWNED
-    assert buyer.currency == START - PRICES[EconomyKey.CLUE_LAST_LETTER]
+    assert buyer.currency == START - PRICES[EconomyKey.CLUE_YEAR]
 
 
 def test_purchase_rejects_the_setter(session: Session) -> None:
@@ -116,19 +124,19 @@ def test_purchase_rejects_the_setter(session: Session) -> None:
     setter.currency = 100
 
     with pytest.raises(shop.ShopRefusedError) as refused:
-        shop.purchase(session, game, setter, shop.PurchaseRequest(ClueKind.LAST_LETTER))
+        shop.purchase(session, game, setter, shop.PurchaseRequest(ClueKind.YEAR))
 
     assert refused.value.refusal is shop.Refusal.SETTER
 
 
 def test_purchase_rejects_insufficient_funds_without_charging(session: Session) -> None:
-    game, buyer = _setup(session, currency=PRICES[EconomyKey.CLUE_LAST_LETTER] - 1)
+    game, buyer = _setup(session, currency=PRICES[EconomyKey.CLUE_YEAR] - 1)
 
     with pytest.raises(shop.ShopRefusedError) as refused:
-        shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.LAST_LETTER))
+        shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.YEAR))
 
     assert refused.value.refusal is shop.Refusal.INSUFFICIENT
-    assert buyer.currency == PRICES[EconomyKey.CLUE_LAST_LETTER] - 1
+    assert buyer.currency == PRICES[EconomyKey.CLUE_YEAR] - 1
     assert session.query(CluePurchase).count() == 0
 
 
@@ -239,7 +247,7 @@ def test_refund_restores_balance_links_the_charge_and_drops_the_purchase(
     session: Session,
 ) -> None:
     game, buyer = _setup(session)
-    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TITLE_SHAPE))
+    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.BLUEPRINT))
     charge_id = bought.transfer_id
 
     shop.refund(session, bought)
@@ -247,7 +255,7 @@ def test_refund_restores_balance_links_the_charge_and_drops_the_purchase(
 
     assert buyer.currency == START
     refund_row = session.query(CurrencyTransfer).filter_by(reverses_id=charge_id).one()
-    assert refund_row.amount == PRICES[EconomyKey.CLUE_TITLE_SHAPE]
+    assert refund_row.amount == PRICES[EconomyKey.CLUE_BLUEPRINT]
     assert session.query(CluePurchase).count() == 0
     # opening 100 was seeded directly, not via the ledger
     assert buyer.currency == ledger_balance(session, BUYER) + START
@@ -263,19 +271,28 @@ def test_active_game_for_rejects_a_different_or_finished_game(session: Session) 
 
 def test_mark_shared_only_once(session: Session) -> None:
     game, buyer = _setup(session)
-    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.LAST_LETTER))
+    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.YEAR))
 
     assert shop.mark_shared(session, bought) is True
     assert shop.mark_shared(session, bought) is False
 
 
+def _historical(session, game, buyer, kind):
+    row = CluePurchase(
+        game_id=game.id, player_id=buyer.telegram_user_id, kind=kind, token_used=True
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
 def test_shape_may_be_shared_again_after_a_newer_letter(session: Session) -> None:
     game, buyer = _setup(session)
-    shape = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TITLE_SHAPE))
+    shape = _historical(session, game, buyer, ClueKind.TITLE_SHAPE)
     assert shop.mark_shared(session, shape) is True
     assert shop.mark_shared(session, shape) is False
 
-    letter = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.FIRST_LETTER))
+    letter = _historical(session, game, buyer, ClueKind.FIRST_LETTER)
     assert shape.shared_at is not None
     letter.created_at = shape.shared_at + timedelta(seconds=1)
 
@@ -286,8 +303,8 @@ def test_shape_may_be_shared_again_after_a_newer_letter(session: Session) -> Non
 
 def test_shape_shared_after_its_letters_is_not_shareable_again(session: Session) -> None:
     game, buyer = _setup(session)
-    letter = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.FIRST_LETTER))
-    shape = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TITLE_SHAPE))
+    letter = _historical(session, game, buyer, ClueKind.FIRST_LETTER)
+    shape = _historical(session, game, buyer, ClueKind.TITLE_SHAPE)
     assert shop.mark_shared(session, shape) is True
     assert shape.shared_at is not None
     letter.created_at = shape.shared_at - timedelta(seconds=1)
@@ -297,9 +314,9 @@ def test_shape_shared_after_its_letters_is_not_shareable_again(session: Session)
 
 def test_a_letter_clue_is_never_shared_twice(session: Session) -> None:
     game, buyer = _setup(session)
-    letter = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.FIRST_LETTER))
+    letter = _historical(session, game, buyer, ClueKind.FIRST_LETTER)
     assert shop.mark_shared(session, letter) is True
-    other = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.LAST_LETTER))
+    other = _historical(session, game, buyer, ClueKind.LAST_LETTER)
     assert letter.shared_at is not None
     other.created_at = letter.shared_at + timedelta(seconds=1)
 
@@ -308,12 +325,12 @@ def test_a_letter_clue_is_never_shared_twice(session: Session) -> None:
 
 def test_purchase_of_kind(session: Session) -> None:
     game, buyer = _setup(session)
-    assert shop.purchase_of_kind(session, game.id, BUYER, ClueKind.TITLE_SHAPE) is None
-    shape = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TITLE_SHAPE))
+    assert shop.purchase_of_kind(session, game.id, BUYER, ClueKind.BLUEPRINT) is None
+    shape = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.BLUEPRINT))
 
-    assert shop.purchase_of_kind(session, game.id, BUYER, ClueKind.TITLE_SHAPE) is shape
-    assert shop.purchase_of_kind(session, game.id, BUYER, ClueKind.FIRST_LETTER) is None
-    assert shop.purchase_of_kind(session, game.id, BUYER + 1, ClueKind.TITLE_SHAPE) is None
+    assert shop.purchase_of_kind(session, game.id, BUYER, ClueKind.BLUEPRINT) is shape
+    assert shop.purchase_of_kind(session, game.id, BUYER, ClueKind.STUDIO) is None
+    assert shop.purchase_of_kind(session, game.id, BUYER + 1, ClueKind.BLUEPRINT) is None
 
 
 @pytest.mark.parametrize("index", [None, -1, 64])
@@ -352,7 +369,7 @@ def test_screenshot_offer_carries_the_owned_count(session: Session) -> None:
     offers = {o.kind: o for o in shop.offers(session, game, buyer, "en")}
 
     assert offers[ClueKind.SCREENSHOT].owned_screenshots == 1
-    assert offers[ClueKind.LAST_LETTER].owned_screenshots == 0
+    assert offers[ClueKind.YEAR].owned_screenshots == 0
 
 
 def test_refund_game_refunds_every_purchase_of_every_player(session: Session) -> None:
@@ -360,9 +377,9 @@ def test_refund_game_refunds_every_purchase_of_every_player(session: Session) ->
     other = Player(telegram_user_id=3, currency=START)
     session.add(other)
     session.flush()
-    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.FIRST_LETTER))
-    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.LAST_LETTER))
-    shop.purchase(session, game, other, shop.PurchaseRequest(ClueKind.TITLE_SHAPE))
+    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.STUDIO))
+    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.YEAR))
+    shop.purchase(session, game, other, shop.PurchaseRequest(ClueKind.BLUEPRINT))
 
     refunded = shop.refund_game(session, game.id)
     session.flush()
@@ -404,10 +421,8 @@ def test_letter_clues_are_not_offered_or_sold_when_no_title_has_a_letter(
 
     kinds = {o.kind for o in shop.offers(session, game, buyer, "en")}
 
-    assert ClueKind.FIRST_LETTER not in kinds
-    assert ClueKind.LAST_LETTER not in kinds
-    assert ClueKind.TITLE_SHAPE in kinds
-    for kind in (ClueKind.FIRST_LETTER, ClueKind.LAST_LETTER):
+    for kind in (ClueKind.BLUEPRINT, ClueKind.RANDOM_LETTER):
+        assert kind not in kinds
         with pytest.raises(shop.ShopRefusedError) as refused:
             shop.purchase(session, game, buyer, shop.PurchaseRequest(kind))
         assert refused.value.refusal is shop.Refusal.UNAVAILABLE
@@ -434,21 +449,21 @@ def _buy(session: Session, game: Game, buyer: Player, kind: ClueKind) -> CluePur
 
 def test_refundable_purchases_lists_newest_first_with_amounts(session: Session) -> None:
     game, buyer = _setup(session)
-    first = _buy(session, game, buyer, ClueKind.LAST_LETTER)
-    second = _buy(session, game, buyer, ClueKind.FIRST_LETTER)
+    first = _buy(session, game, buyer, ClueKind.YEAR)
+    second = _buy(session, game, buyer, ClueKind.STUDIO)
 
     items = shop.refundable_purchases(session, BUYER)
 
     assert [i.purchase_id for i in items] == [second.id, first.id]
-    assert [i.amount for i in items] == [100, 60]
+    assert [i.amount for i in items] == [45, 25]
     assert all(i.game_id == game.id for i in items)
 
 
 def test_refund_returns_the_amount_and_drops_the_purchase(session: Session) -> None:
     game, buyer = _setup(session)
-    bought = _buy(session, game, buyer, ClueKind.LAST_LETTER)
+    bought = _buy(session, game, buyer, ClueKind.YEAR)
 
-    assert shop.refund(session, bought) == 60
+    assert shop.refund(session, bought) == 25
     session.flush()
 
     assert shop.refundable_purchases(session, BUYER) == []
@@ -457,9 +472,8 @@ def test_refund_returns_the_amount_and_drops_the_purchase(session: Session) -> N
     assert ledger_balance(session, BUYER) == 0
 
 
-def test_title_shape_is_withdrawn_after_a_partial_reveal(session: Session) -> None:
+def test_partial_guess_does_not_remove_unrevealed_endpoints(session: Session) -> None:
     game, buyer = _setup(session)
-    assert ClueKind.TITLE_SHAPE in {o.kind for o in shop.offers(session, game, buyer, "en")}
     guesses.log_guess(
         session,
         game,
@@ -467,12 +481,7 @@ def test_title_shape_is_withdrawn_after_a_partial_reveal(session: Session) -> No
             player_id=BUYER, text="x", stage=1, correct=False, partial_reveal="_ _"
         ),
     )
-
-    assert ClueKind.TITLE_SHAPE not in {o.kind for o in shop.offers(session, game, buyer, "en")}
-    with pytest.raises(shop.ShopRefusedError) as refused:
-        shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TITLE_SHAPE))
-    assert refused.value.refusal is shop.Refusal.REVEALED
-    assert buyer.currency == START
+    assert ClueKind.BLUEPRINT in {o.kind for o in shop.offers(session, game, buyer, "en")}
 
 
 def test_hard_mode_discount_applies_to_prices(session: Session) -> None:
@@ -480,20 +489,20 @@ def test_hard_mode_discount_applies_to_prices(session: Session) -> None:
         session, hard_mode=True, hard_mode_turn=1, current_stage=None, hard_mode_clue_discount=40
     )
     assert shop.price(session, game, buyer, ClueKind.SCREENSHOT) == 90  # 150 * 0.6
-    assert shop.price(session, game, buyer, ClueKind.LAST_LETTER) == 36
+    assert shop.price(session, game, buyer, ClueKind.YEAR) == 15
 
 
 def test_discount_never_goes_below_one(session: Session) -> None:
-    config.set_amount(session, EconomyKey.CLUE_LAST_LETTER, 1)
+    config.set_amount(session, EconomyKey.CLUE_YEAR, 1)
     game, buyer = _setup(
         session, hard_mode=True, hard_mode_turn=1, current_stage=None, hard_mode_clue_discount=80
     )
-    assert shop.price(session, game, buyer, ClueKind.LAST_LETTER) == 1
+    assert shop.price(session, game, buyer, ClueKind.YEAR) == 1
 
 
 def test_normal_games_ignore_the_column(session: Session) -> None:
     game, buyer = _setup(session, hard_mode_clue_discount=80)
-    assert shop.price(session, game, buyer, ClueKind.LAST_LETTER) == 60
+    assert shop.price(session, game, buyer, ClueKind.YEAR) == 25
 
 
 def _hard_game_with_cashback(
@@ -502,6 +511,8 @@ def _hard_game_with_cashback(
     """A HARD MODE game where BUYER bought `kinds`, then the round ended
     unsolved and paid them cashback."""
     game, buyer = _setup(session, hard_mode=True, hard_mode_turn=1, current_stage=None)
+    config.set_amount(session, EconomyKey.CLUE_YEAR, 60)
+    config.set_amount(session, EconomyKey.CLUE_STUDIO, 100)
     bought = [_buy(session, game, buyer, kind) for kind in kinds]
     config.set_amount(session, EconomyKey.CLUE_CASHBACK_PERCENT, percent)
     earning.award_cashback(session, game)
@@ -510,7 +521,7 @@ def _hard_game_with_cashback(
 
 
 def test_refund_after_cashback_deducts_the_cashback_already_paid(session: Session) -> None:
-    _, buyer, (bought,) = _hard_game_with_cashback(session, [ClueKind.LAST_LETTER])  # 60, back 30
+    _, buyer, (bought,) = _hard_game_with_cashback(session, [ClueKind.YEAR])  # 60, back 30
 
     (item,) = shop.refundable_purchases(session, BUYER)
     assert (item.amount, item.cashback_deducted) == (30, 30)
@@ -527,7 +538,7 @@ def test_refunding_every_purchase_after_cashback_deducts_it_exactly_once(
     # 60 + 100 spent, 33% back = 52. Pro-rata shares: 52 * 100 // 160 = 32,
     # then the remaining 20 on the last charge.
     _, buyer, (small, big) = _hard_game_with_cashback(
-        session, [ClueKind.LAST_LETTER, ClueKind.FIRST_LETTER], percent=33
+        session, [ClueKind.YEAR, ClueKind.STUDIO], percent=33
     )
 
     assert shop.refund(session, big) == 68
@@ -542,7 +553,7 @@ def test_refunding_every_purchase_after_cashback_deducts_it_exactly_once(
 def test_refund_after_full_cashback_moves_nothing_but_drops_the_purchase(
     session: Session,
 ) -> None:
-    _, buyer, (bought,) = _hard_game_with_cashback(session, [ClueKind.LAST_LETTER], percent=100)
+    _, buyer, (bought,) = _hard_game_with_cashback(session, [ClueKind.YEAR], percent=100)
 
     assert shop.refund(session, bought) == 0
     session.flush()
@@ -554,10 +565,10 @@ def test_refund_after_full_cashback_moves_nothing_but_drops_the_purchase(
 
 def test_refund_without_cashback_deducts_nothing(session: Session) -> None:
     game, buyer = _setup(session)
-    _buy(session, game, buyer, ClueKind.LAST_LETTER)
+    _buy(session, game, buyer, ClueKind.YEAR)
 
     (item,) = shop.refundable_purchases(session, BUYER)
-    assert (item.amount, item.cashback_deducted) == (60, 0)
+    assert (item.amount, item.cashback_deducted) == (25, 0)
 
 
 def _logged(session: Session, event_type: EventType) -> list[EventLog]:
@@ -568,22 +579,22 @@ def _logged(session: Session, event_type: EventType) -> list[EventLog]:
 def test_purchase_logs_a_clue_purchased_event(session: Session) -> None:
     game, buyer = _setup(session)
 
-    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TITLE_SHAPE))
+    shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.BLUEPRINT))
 
     (row,) = _logged(session, EventType.CLUE_PURCHASED)
     assert (row.actor_id, row.game_id) == (BUYER, game.id)
-    assert row.data == {"kind": "title_shape"}
+    assert row.data == {"kind": "blueprint"}
 
 
 def test_refund_logs_a_clue_refunded_event(session: Session) -> None:
     game, buyer = _setup(session)
-    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.TITLE_SHAPE))
+    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.BLUEPRINT))
 
     shop.refund(session, bought)
 
     (row,) = _logged(session, EventType.CLUE_REFUNDED)
     assert (row.actor_id, row.game_id) == (BUYER, game.id)
-    assert row.data == {"kind": "title_shape"}
+    assert row.data == {"kind": "blueprint"}
 
 
 # --- The author's clue screenshots (issue #450) ---
@@ -711,8 +722,8 @@ def test_refundable_player_ids_lists_who_holds_a_purchase_until_it_is_refunded(
     game, buyer = _setup(session)
     assert shop.refundable_player_ids(session) == []
 
-    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.FIRST_LETTER))
-    second = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.LAST_LETTER))
+    bought = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.STUDIO))
+    second = shop.purchase(session, game, buyer, shop.PurchaseRequest(ClueKind.YEAR))
     assert shop.refundable_player_ids(session) == [BUYER]
 
     shop.refund(session, bought)

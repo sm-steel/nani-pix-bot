@@ -90,7 +90,9 @@ def _spawn(context: ContextTypes.DEFAULT_TYPE, coroutine: Coroutine) -> None:
     context.application.create_task(coroutine)
 
 
-async def _find(context: ContextTypes.DEFAULT_TYPE, lookup: aliases.AliasLookup) -> list[str]:
+async def _find(
+    context: ContextTypes.DEFAULT_TYPE, lookup: aliases.AliasLookup
+) -> aliases.AliasResult:
     try:
         clients = aliases.AliasClients(
             anilist=client_for_source(context, Provider.ANILIST),
@@ -107,7 +109,7 @@ async def _find(context: ContextTypes.DEFAULT_TYPE, lookup: aliases.AliasLookup)
         # Anything at all: this step is optional and must never cost the
         # creator their preview (see the module docstring).
         logger.exception("alias search failed — skipping it")
-    return []
+    return aliases.AliasResult([])
 
 
 async def _search_and_store(
@@ -120,18 +122,18 @@ async def _search_and_store(
             return
         lookup, identity = lookup_for(game), identity_of(game)
     logger.info("looking for more names on other providers", game_id=game_id)
-    names = await _find(context, lookup)
+    result = await _find(context, lookup)
     album = None
     with session_scope(session_factory) as session:
         game = session.get(Game, game_id)
-        if (
-            game is None
-            or game.status != GameStatus.SETUP
-            or identity_of(game) != identity
-            or game.setup_step not in _BEFORE_PREVIEW
-        ):
+        if game is None or game.status != GameStatus.SETUP or identity_of(game) != identity:
             logger.info("alias search finished too late — dropping it", game_id=game_id)
             return
+        if result.clue_metadata:
+            game.clue_metadata = result.clue_metadata | (game.clue_metadata or {})
+        if game.setup_step not in _BEFORE_PREVIEW:
+            return
+        names = result.names
         game.alias_suggestions = [{"text": name, "selected": False} for name in names]
         logger.info(
             "found {count} more name(s): {names}", count=len(names), names=names, game_id=game_id

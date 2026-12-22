@@ -42,4 +42,5 @@ class CluePurchase(Base):
         ForeignKey("currency_transfers.id"), unique=True, default=None
     )
     token_used: Mapped[bool] = mapped_column(default=False, server_default=sa.false())
+    reveal: Mapped[dict[str, str] | None] = mapped_column(sa.JSON, default=None)
     created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(UTC))

@@ -143,7 +143,7 @@ async def test_buying_an_upload_records_its_author_key(session_factory, provider
     set_currency(session_factory, 2, RICH)
     context = _context(session_factory)
 
-    await tap(context, make_query(f"shop:buy:{game_id}:screenshot:0"))
+    await tap(context, make_query(f"shop:buy:{game_id}:screenshot:p150:0"))
 
     assert [p.screenshot_url for p in purchases(session_factory)] == [f"author:{entry_id}"]
     provider.assert_not_awaited()
@@ -154,7 +154,7 @@ async def test_author_entry_original_kept_for_reveal(session_factory, provider) 
     set_currency(session_factory, 2, RICH)
     context = _context(session_factory)
 
-    await tap(context, make_query(f"shop:buy:{game_id}:screenshot:0"))
+    await tap(context, make_query(f"shop:buy:{game_id}:screenshot:p150:0"))
 
     with session_factory() as session:
         [handout] = session.scalars(select(ClueScreenshotHandout)).all()
@@ -167,8 +167,8 @@ async def test_author_mode_used_up_refuses_without_charge(session_factory, provi
     set_currency(session_factory, 2, RICH)
     set_currency(session_factory, 3, RICH)
     context = _context(session_factory)
-    await tap(context, make_query(f"shop:buy:{game_id}:screenshot:0", user_id=2))
-    late = make_query(f"shop:buy:{game_id}:screenshot:0", user_id=3)
+    await tap(context, make_query(f"shop:buy:{game_id}:screenshot:p150:0", user_id=2))
+    late = make_query(f"shop:buy:{game_id}:screenshot:p150:0", user_id=3)
 
     await tap(context, late)
 
@@ -237,7 +237,7 @@ async def test_random_mode_buy_sells_a_random_frame_not_the_list(session_factory
     game_id, _ = _seed_author_game(session_factory, ClueScreenshotMode.RANDOM, shikimori_id=1)
     set_currency(session_factory, 2, RICH)
 
-    await tap(_context(session_factory), make_query(f"shop:buy:{game_id}:screenshot:0"))
+    await tap(_context(session_factory), make_query(f"shop:buy:{game_id}:screenshot:p150:0"))
 
     assert [p.screenshot_url for p in purchases(session_factory)] == [_RANDOM_URL]
     provider.assert_awaited_once()

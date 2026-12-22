@@ -22,7 +22,7 @@ from nani_pix_bot.services import game as game_service
 from nani_pix_bot.services import mascot, players, settings
 from nani_pix_bot.services import pixelate as pixelate_service
 from nani_pix_bot.services.clues import author_list, handouts, shop
-from nani_pix_bot.services.clues.shop import Offer, Refusal, ShopRefusedError
+from nani_pix_bot.services.clues.shop import Offer, PurchaseRequest, Refusal, ShopRefusedError
 from nani_pix_bot.services.cosmetics import costume
 from nani_pix_bot.services.cosmetics import stage as stage_cosmetics
 from nani_pix_bot.services.mascot import Pose
@@ -124,9 +124,23 @@ def _refused(game_id: int, kind: ClueKind, refusal: Refusal) -> ShopRefusedError
     return ShopRefusedError(refusal)
 
 
-def screenshot_plan(session: Session, user: User, game_id: int) -> ScreenshotPlan:
+def screenshot_plan(
+    session: Session,
+    user: User,
+    game_id: int,
+    *,
+    payment: PurchaseRequest | None = None,
+) -> ScreenshotPlan:
+    """Validate the payment before planning the screenshot fetch."""
     game, lang, offer = offered_game(session, user, game_id, ClueKind.SCREENSHOT)
-    if not offer.affordable:
+    use_ticket = payment is not None and payment.use_ticket
+    expected_price = payment.expected_price if payment is not None else None
+    if use_ticket and not offer.token:
+        raise _refused(game_id, ClueKind.SCREENSHOT, Refusal.NO_TICKET)
+    if expected_price is not None and expected_price != offer.price:
+        raise _refused(game_id, ClueKind.SCREENSHOT, Refusal.PRICE_CHANGED)
+    buyer = players.get_or_create_player(session, user.id, username=user.username)
+    if not use_ticket and buyer.currency < offer.price:
         raise _refused(game_id, ClueKind.SCREENSHOT, Refusal.INSUFFICIENT)
     given = handouts.for_game(session, game.id)
     excluded = set(game.shown_screenshot_urls or []) | {row.screenshot_url for row in given}

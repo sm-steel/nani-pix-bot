@@ -59,13 +59,13 @@ async def test_a_token_paid_clue_posts_the_card_with_the_notice_as_caption(
     _give_token(session_factory)
     context = _context(session_factory)
 
-    await tap(context, make_query(f"shop:buy:{game_id}:first_letter"))
+    await tap(context, make_query(f"shop:pay:{game_id}:blueprint:t"))
 
     sent = context.bot.send_photo.await_args.kwargs
     assert sent["chat_id"] == 555
     assert sent["message_thread_id"] == 7
     assert "Buyer Name" in sent["caption"]
-    assert "first letter" in sent["caption"]
+    assert "Title Blueprint" in sent["caption"]
     assert _topic_texts(context) == []
     [caption] = captions
     assert "@user2" in caption.detail  # the @username, not the full name
@@ -76,10 +76,10 @@ async def test_a_paid_clue_keeps_the_plain_notice(session_factory) -> None:
     set_currency(session_factory, 2, RICH)
     context = _context(session_factory)
 
-    await tap(context, make_query(f"shop:buy:{game_id}:first_letter"))
+    await tap(context, make_query(f"shop:buy:{game_id}:blueprint:p70"))
 
     context.bot.send_photo.assert_not_awaited()
-    assert "first letter" in _topic_texts(context)[0]
+    assert "Title Blueprint" in _topic_texts(context)[0]
 
 
 async def test_a_failed_card_falls_back_to_the_plain_notice(
@@ -94,9 +94,9 @@ async def test_a_failed_card_falls_back_to_the_plain_notice(
     _give_token(session_factory)
     context = _context(session_factory)
 
-    await tap(context, make_query(f"shop:buy:{game_id}:first_letter"))
+    await tap(context, make_query(f"shop:pay:{game_id}:blueprint:t"))
 
-    assert "first letter" in _topic_texts(context)[0]
+    assert "Title Blueprint" in _topic_texts(context)[0]
 
 
 async def test_a_zero_cost_clue_that_was_not_token_paid_keeps_the_plain_notice(
@@ -105,15 +105,13 @@ async def test_a_zero_cost_clue_that_was_not_token_paid_keeps_the_plain_notice(
     """The card follows `token_used`, not a zero amount."""
     context = _context(session_factory)
     user = MagicMock(id=2, full_name="Buyer Name")
-    tap_ = MagicMock(user=user, game_id=1, kind=ClueKind.FIRST_LETTER)
+    tap_ = MagicMock(user=user, game_id=1, kind=ClueKind.BLUEPRINT)
     tap_.query.answer = AsyncMock()
     bought = callbacks._Bought(
         lang="en",
         purchase_id=1,
         amount=0,
         message="clue",
-        followup=None,
-        followup_purchase_id=None,
         buyer="Buyer Name",
         token_used=False,
     )
@@ -121,4 +119,4 @@ async def test_a_zero_cost_clue_that_was_not_token_paid_keeps_the_plain_notice(
     await callbacks._announce(context, tap_, bought)
 
     context.bot.send_photo.assert_not_awaited()
-    assert "first letter" in _topic_texts(context)[0]
+    assert "Title Blueprint" in _topic_texts(context)[0]

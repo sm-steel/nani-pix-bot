@@ -903,10 +903,13 @@ def test_a_search_result_carries_its_genres_and_themes() -> None:
         "title": "Toradora!",
         "genres": [{"mal_id": 22, "name": "Romance"}, {"mal_id": "x", "name": "Bad"}],
         "themes": [{"mal_id": 23, "name": "School"}],
+        "aired": {"from": "2008-10-02T00:00:00+00:00"},
+        "studios": [{"mal_id": 7, "name": "J.C.Staff"}],
     }
     result = tenrai._parse_result(raw)
     assert result is not None
     assert result.tags == (AnimeTag("genre", "Romance", 22), AnimeTag("theme", "School", 23))
+    assert result.clue_metadata == {"year": 2008, "genres": ["Romance"], "studio": "J.C.Staff"}
 
 
 def test_a_result_without_genre_fields_carries_no_tags() -> None:

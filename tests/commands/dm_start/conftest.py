@@ -14,7 +14,9 @@ def background_tasks(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[Coroutine
     otherwise, so no test reaches a real provider."""
     pending: list[Coroutine] = []
     monkeypatch.setattr(aliases, "_spawn", lambda _context, coroutine: pending.append(coroutine))
-    monkeypatch.setattr(aliases.aliases, "find_aliases", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        aliases.aliases, "find_aliases", AsyncMock(return_value=aliases.aliases.AliasResult([]))
+    )
     yield pending
     for coroutine in pending:
         coroutine.close()

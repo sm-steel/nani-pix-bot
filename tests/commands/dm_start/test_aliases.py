@@ -44,7 +44,7 @@ def _game(session_factory) -> Game:
 
 def _finding(monkeypatch: pytest.MonkeyPatch, result) -> AsyncMock:
     find = (
-        AsyncMock(return_value=result)
+        AsyncMock(return_value=aliases.aliases.AliasResult(result))
         if isinstance(result, list)
         else AsyncMock(side_effect=result)
     )
@@ -136,6 +136,21 @@ async def test_names_found_after_the_preview_are_dropped(
     assert _game(session_factory).alias_suggestions is None
 
 
+async def test_clue_metadata_can_finish_after_the_preview(
+    session_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fallback = aliases.aliases.AliasResult(
+        ["Frieren at the Funeral"], {"year": 2024, "studio": "Madhouse"}
+    )
+    monkeypatch.setattr(aliases.aliases, "find_aliases", AsyncMock(return_value=fallback))
+    game_id = _staged_setup_game(session_factory, clue_metadata={"year": 2023})
+
+    await aliases._search_and_store(_make_callback_context(session_factory), game_id, None)
+
+    assert _game(session_factory).clue_metadata == {"year": 2023, "studio": "Madhouse"}
+    assert _game(session_factory).alias_suggestions is None
+
+
 async def test_names_for_a_previous_identification_are_dropped(
     session_factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -145,13 +160,14 @@ async def test_names_for_a_previous_identification_are_dropped(
         with session_factory() as session:
             session.query(Game).one().title_english = "Something Else"
             session.commit()
-        return ["Frieren at the Funeral"]
+        return aliases.aliases.AliasResult(["Frieren at the Funeral"], {"year": 2023})
 
     monkeypatch.setattr(aliases.aliases, "find_aliases", reidentified)
 
     await aliases._search_and_store(_make_callback_context(session_factory), game_id, None)
 
     assert _game(session_factory).alias_suggestions is None
+    assert _game(session_factory).clue_metadata is None
 
 
 # --- the checkboxes

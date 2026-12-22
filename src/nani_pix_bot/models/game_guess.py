@@ -17,7 +17,7 @@ class GameGuess(Base):
     """One /guess on one game (issue #251): who guessed what, at which stage
     (or hard-mode turn), whether it was right, and the partial-match reveal
     it earned, if any. The hard-mode vote's ballot is built from these rows,
-    and a non-NULL `partial_reveal` locks the title-shape clue for the game.
+    and the shop uses `partial_reveal` to avoid selling public information.
     Counts still come from `Game.total_guess_count`."""
 
     __tablename__ = "game_guesses"

@@ -233,6 +233,55 @@ def optional_str_list(raw: dict, key: str) -> list[str]:
     return value
 
 
+ClueMetadata = dict[str, int | list[str] | str]
+
+
+def field_of(raw: object, key: str) -> object:
+    """Read an optional field from an object in a catalogue response."""
+    return raw.get(key) if isinstance(raw, dict) else None
+
+
+def entry_names(raw: object, *, kind: str | None = None) -> list[str]:
+    """Read names from a catalogue list, optionally filtered by kind."""
+    if not isinstance(raw, list):
+        return []
+    names = []
+    for item in raw:
+        if not isinstance(item, dict) or (kind is not None and item.get("kind") != kind):
+            continue
+        name = item.get("name")
+        if isinstance(name, str) and name.strip():
+            names.append(name.strip())
+    return names
+
+
+def release_year(raw: object) -> int | None:
+    """Read a year from an ISO catalogue date."""
+    if isinstance(raw, str):
+        year, _, _ = raw.partition("-")
+        if len(year) == 4 and year.isascii() and year.isdigit():
+            return int(year)
+    return None
+
+
+def clue_metadata(
+    *, year: object, genres: object, studios: list[str] | None = None
+) -> ClueMetadata | None:
+    """Collect usable clue fields without making them required for identification."""
+    result: ClueMetadata = {}
+    if type(year) is int and 1000 <= year <= 9999:
+        result["year"] = year
+    if isinstance(genres, list):
+        names = list(
+            dict.fromkeys(name.strip() for name in genres if isinstance(name, str) and name.strip())
+        )
+        if names:
+            result["genres"] = names
+    if studios:
+        result["studio"] = studios[0].strip()
+    return result or None
+
+
 def has_answer_key(titles: Iterable[str | None], synonyms: list[str]) -> bool:
     """Whether an entry has anything a `/guess` could ever match: at
     least one non-empty title variant, or at least one synonym. See the

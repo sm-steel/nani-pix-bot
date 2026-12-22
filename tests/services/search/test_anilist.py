@@ -28,6 +28,8 @@ async def test_search_parses_a_result() -> None:
         },
         "synonyms": ["Frieren", "Frieren at the Funeral"],
         "startDate": {"year": 2023},
+        "genres": ["Adventure", 3, "Drama"],
+        "studios": {"nodes": [None, {"name": "Madhouse"}]},
     }
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -44,6 +46,7 @@ async def test_search_parses_a_result() -> None:
             title_native="葬送のフリーレン",
             synonyms=["Frieren", "Frieren at the Funeral"],
             year=2023,
+            clue_metadata={"year": 2023, "genres": ["Adventure", "Drama"], "studio": "Madhouse"},
         )
     ]
 
@@ -124,6 +127,7 @@ async def test_get_by_id_parses_a_result() -> None:
         title_native="葬送のフリーレン",
         synonyms=["Frieren"],
         year=2023,
+        clue_metadata={"year": 2023},
     )
 
 

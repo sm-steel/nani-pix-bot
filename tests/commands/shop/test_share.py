@@ -18,12 +18,19 @@ from tests.commands.shop.helpers import (
 )
 
 
-async def _bought(session_factory, kind: str = "first_letter") -> tuple[int, int]:
-    """Buy a clue as user 2; returns (game_id, purchase_id)."""
+def _bought(session_factory) -> tuple[int, int]:
+    """Seed a historical first-letter purchase."""
     game_id = seed_game(session_factory)
-    set_currency(session_factory, 2, 100)
-    await tap(make_context(session_factory), make_query(f"shop:buy:{game_id}:{kind}"))
-    return game_id, purchases(session_factory)[0].id
+    set_currency(session_factory, 2, 0)
+    return game_id, _seed_purchase(session_factory, game_id, ClueKind.FIRST_LETTER)
+
+
+def _seed_purchase(session_factory, game_id: int, kind: ClueKind, **details) -> int:
+    with session_factory() as session:
+        row = CluePurchase(game_id=game_id, player_id=2, kind=kind, token_used=True, **details)
+        session.add(row)
+        session.commit()
+        return row.id
 
 
 def _alert(query) -> str:
@@ -32,7 +39,7 @@ def _alert(query) -> str:
 
 
 async def test_sharing_a_text_clue_posts_it_to_the_topic_once(session_factory) -> None:
-    _, purchase_id = await _bought(session_factory)
+    _, purchase_id = _bought(session_factory)
     context = make_context(session_factory)
     first = make_query(f"shop:share:{purchase_id}")
 
@@ -58,7 +65,7 @@ async def test_sharing_a_text_clue_posts_it_to_the_topic_once(session_factory) -
 
 
 async def test_sharing_an_image_clue_reuses_the_file_id(session_factory) -> None:
-    _, purchase_id = await _bought(session_factory)
+    _, purchase_id = _bought(session_factory)
     with session_factory() as session:
         row = session.get(CluePurchase, purchase_id)
         assert row is not None
@@ -79,7 +86,7 @@ async def test_sharing_an_image_clue_reuses_the_file_id(session_factory) -> None
 
 
 async def test_image_clue_without_file_id_alerts_failure(session_factory) -> None:
-    _, purchase_id = await _bought(session_factory)
+    _, purchase_id = _bought(session_factory)
     with session_factory() as session:
         row = session.get(CluePurchase, purchase_id)
         assert row is not None
@@ -97,7 +104,7 @@ async def test_image_clue_without_file_id_alerts_failure(session_factory) -> Non
 
 
 async def test_share_after_round_ended_is_refused(session_factory) -> None:
-    game_id, purchase_id = await _bought(session_factory)
+    game_id, purchase_id = _bought(session_factory)
     with session_factory() as session:
         game = session.get(Game, game_id)
         assert game is not None
@@ -114,7 +121,7 @@ async def test_share_after_round_ended_is_refused(session_factory) -> None:
 
 
 async def test_someone_elses_clue_cannot_be_shared(session_factory) -> None:
-    _, purchase_id = await _bought(session_factory)
+    _, purchase_id = _bought(session_factory)
     context = make_context(session_factory)
     query = make_query(f"shop:share:{purchase_id}", user_id=3)
 
@@ -145,7 +152,7 @@ async def test_malformed_purchase_id_is_answered_silently(session_factory) -> No
 
 
 async def test_failed_share_post_can_be_retried(session_factory) -> None:
-    _, purchase_id = await _bought(session_factory)
+    _, purchase_id = _bought(session_factory)
     context = make_context(session_factory)
     context.bot.send_message = AsyncMock(side_effect=TimedOut())
     query = make_query(f"shop:share:{purchase_id}")
@@ -164,7 +171,7 @@ async def test_failed_share_post_can_be_retried(session_factory) -> None:
 
 
 async def test_shared_image_caption_is_sent_as_html(session_factory) -> None:
-    _, purchase_id = await _bought(session_factory)
+    _, purchase_id = _bought(session_factory)
     with session_factory() as session:
         row = session.get(CluePurchase, purchase_id)
         assert row is not None
@@ -191,7 +198,7 @@ def _shared_events(session_factory) -> list[EventLog]:
 
 
 async def test_sharing_a_text_clue_records_what_was_shared(session_factory) -> None:
-    game_id, purchase_id = await _bought(session_factory)
+    game_id, purchase_id = _bought(session_factory)
     context = make_context(session_factory)
 
     await tap(context, make_query(f"shop:share:{purchase_id}"))
@@ -205,7 +212,7 @@ async def test_sharing_a_text_clue_records_what_was_shared(session_factory) -> N
 
 
 async def test_a_failed_post_records_no_share_event(session_factory) -> None:
-    _, purchase_id = await _bought(session_factory)
+    _, purchase_id = _bought(session_factory)
     context = make_context(session_factory)
     context.bot.send_message = AsyncMock(side_effect=TimedOut())
 
@@ -215,7 +222,7 @@ async def test_a_failed_post_records_no_share_event(session_factory) -> None:
 
 
 async def test_sharing_an_image_clue_records_file_and_tile(session_factory) -> None:
-    _, purchase_id = await _bought(session_factory)
+    _, purchase_id = _bought(session_factory)
     with session_factory() as session:
         row = session.get(CluePurchase, purchase_id)
         assert row is not None
@@ -238,24 +245,21 @@ async def test_sharing_an_image_clue_records_file_and_tile(session_factory) -> N
 
 async def test_shape_reshare_needs_a_newer_letter_and_records_revealed(session_factory) -> None:
     game_id = seed_game(session_factory)
-    set_currency(session_factory, 2, 1000)
+    set_currency(session_factory, 2, 0)
     context = make_context(session_factory)
-    await tap(context, make_query(f"shop:buy:{game_id}:title_shape"))
-    shape_id = purchases(session_factory)[0].id
+    shape_id = _seed_purchase(session_factory, game_id, ClueKind.TITLE_SHAPE)
     await tap(context, make_query(f"shop:share:{shape_id}"))
 
     refused = make_query(f"shop:share:{shape_id}")
     await tap(context, refused)
     assert "already shared" in _alert(refused)
 
-    await tap(context, make_query(f"shop:buy:{game_id}:first_letter"))
     with session_factory() as session:
-        letter = next(p for p in session.scalars(select(CluePurchase)) if p.kind == "first_letter")
         shape = session.get(CluePurchase, shape_id)
         assert shape is not None
         assert shape.shared_at is not None
-        letter.created_at = shape.shared_at + timedelta(seconds=1)
-        session.commit()
+        created_at = shape.shared_at + timedelta(seconds=1)
+    _seed_purchase(session_factory, game_id, ClueKind.FIRST_LETTER, created_at=created_at)
     context.bot.send_message.reset_mock()
     again = make_query(f"shop:share:{shape_id}")
     await tap(context, again)
@@ -265,3 +269,24 @@ async def test_shape_reshare_needs_a_newer_letter_and_records_revealed(session_f
     first, second = _shared_events(session_factory)
     assert first.data["revealed"] == []
     assert second.data["revealed"] == ["first_letter"]
+
+
+async def test_public_blueprint_does_not_share_the_buyers_random_letter(session_factory) -> None:
+    game_id = seed_game(session_factory)
+    set_currency(session_factory, 2, 0)
+    random_id = _seed_purchase(
+        session_factory, game_id, ClueKind.RANDOM_LETTER, reveal={"letter": "o", "lang": "en"}
+    )
+    blueprint_id = _seed_purchase(session_factory, game_id, ClueKind.BLUEPRINT)
+    context = make_context(session_factory)
+
+    await tap(context, make_query(f"shop:share:{blueprint_id}"))
+    await tap(context, make_query(f"shop:share:{random_id}"))
+
+    blueprint, random_letter = _shared_events(session_factory)
+    assert "S _ _ _ _ _   _ _   _ _ _ _ _ _ n" in blueprint.data["text"]
+    assert blueprint.data["title_positions"] == {"romaji": [0, 16]}
+    assert blueprint.data["title_shapes"] == ["romaji"]
+    assert "2, 5, 9" in random_letter.data["text"]
+    assert "<code>" not in random_letter.data["text"]
+    assert random_letter.data["title_positions"] == {"romaji": [1, 4, 8]}
