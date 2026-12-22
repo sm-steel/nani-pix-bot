@@ -7,6 +7,7 @@ import httpx
 import pytest
 from PIL import Image
 from sqlalchemy import select
+from telegram import Message
 from telegram.error import BadRequest, TimedOut
 
 from nani_pix_bot.commands.shop import callbacks, images
@@ -15,7 +16,7 @@ from nani_pix_bot.models.enums import ClueKind
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.models.player import Player
 from nani_pix_bot.services import pixelate as pixelate_service
-from nani_pix_bot.services.clues import handouts, shop
+from nani_pix_bot.services.clues import handouts, shop, tiles
 from nani_pix_bot.services.economy.config import EconomyKey
 from nani_pix_bot.services.pixelate import fingerprint
 from nani_pix_bot.services.search import shikimori
@@ -455,17 +456,20 @@ async def test_the_handout_keeps_the_downloaded_original(session_factory, stub_s
 
 
 async def test_tile_button_opens_grid_without_charge(session_factory) -> None:
-    game_id = seed_game(session_factory)
+    game_id = seed_game(session_factory, original_image=_png())
     set_currency(session_factory, 2, RICH)
     context = _image_context(session_factory)
     query = make_query(f"shop:buy:{game_id}:tile:p100")
 
     await tap(context, query)
 
-    grid = context.bot.send_message.await_args
+    grid = context.bot.send_photo.await_args
     assert grid.kwargs["chat_id"] == 2
-    assert "Pick the round" in grid.kwargs["text"]
-    assert len(grid.kwargs["reply_markup"].inline_keyboard) == shop.TILE_GRID
+    assert "Pick the round" in grid.kwargs["caption"]
+    assert [[b.text for b in row] for row in grid.kwargs["reply_markup"].inline_keyboard] == [
+        ["1", "2", "3"],
+        ["4", "5", "6"],
+    ]
     assert balance(session_factory) == RICH
     assert purchases(session_factory) == []
 
@@ -477,10 +481,14 @@ async def test_tile_payment_keeps_the_selected_cell(session_factory, monkeypatch
     monkeypatch.setattr(callbacks, "post_bought_notice", AsyncMock())
     context = _image_context(session_factory)
     await tap(context, make_query(f"shop:buy:{game_id}:tile:q100"))
-    grid = context.bot.send_message.await_args.kwargs["reply_markup"]
-    query = make_query(grid.inline_keyboard[0][5].callback_data)
+    grid = context.bot.send_photo.await_args.kwargs["reply_markup"]
+    query = make_query(grid.inline_keyboard[1][2].callback_data)
+    query.message = MagicMock(spec=Message)
+    query.message.photo = (MagicMock(),)
+    query.edit_message_caption = AsyncMock()
     await tap(context, query)
-    ticket = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard[1][0]
+    assert query.edit_message_caption.await_args is not None
+    ticket = query.edit_message_caption.await_args.kwargs["reply_markup"].inline_keyboard[1][0]
     assert purchases(session_factory) == []
 
     await tap(context, make_query(ticket.callback_data))
@@ -496,7 +504,7 @@ async def test_buying_a_tile_sends_the_reveal_and_clears_the_grid(session_factor
     game_id = seed_game(session_factory, original_image=_png())
     set_currency(session_factory, 2, RICH)
     context = _image_context(session_factory)
-    query = make_query(f"shop:tile:{game_id}:5:p100")
+    query = make_query(f"shop:tile:{game_id}:r5:p100")
 
     await tap(context, query)
 
@@ -505,7 +513,7 @@ async def test_buying_a_tile_sends_the_reveal_and_clears_the_grid(session_factor
     assert Image.open(io.BytesIO(send.kwargs["photo"])).size == (80, 40)
     assert "tile" in send.kwargs["caption"]
     with session_factory() as session:
-        assert shop.round_tile(session, game_id) == 5
+        assert tiles.round_tile(session, game_id) == 5
     assert balance(session_factory) == RICH - _tile_price(session_factory, game_id)
     assert purchases(session_factory)[0].telegram_file_id == "FILE-1"
     assert query.edit_message_reply_markup.await_args.kwargs["reply_markup"] is None
@@ -525,7 +533,7 @@ async def test_tile_grid_edit_ignores_message_not_modified(session_factory) -> N
     game_id = seed_game(session_factory, original_image=_png())
     set_currency(session_factory, 2, RICH)
     context = _image_context(session_factory)
-    query = make_query(f"shop:tile:{game_id}:5:p100")
+    query = make_query(f"shop:tile:{game_id}:r5:p100")
     query.edit_message_reply_markup = AsyncMock(side_effect=BadRequest("Message is not modified"))
 
     await tap(context, query)
@@ -538,7 +546,7 @@ async def test_later_buyer_gets_the_same_tile_without_a_grid(session_factory) ->
     game_id = seed_game(session_factory, original_image=_png())
     set_currency(session_factory, 2, RICH)
     set_currency(session_factory, 3, RICH)
-    await tap(_image_context(session_factory), make_query(f"shop:tile:{game_id}:5:p100"))
+    await tap(_image_context(session_factory), make_query(f"shop:tile:{game_id}:r5:p100"))
     context = _image_context(session_factory)
     query = make_query(f"shop:buy:{game_id}:tile:p100", user_id=3)
 
@@ -560,18 +568,21 @@ async def test_refunded_first_tile_lets_the_next_buyer_pick_again(session_factor
     set_currency(session_factory, 3, RICH)
     failing = _image_context(session_factory)
     failing.bot.send_photo = AsyncMock(side_effect=TimedOut())
-    await tap(failing, make_query(f"shop:tile:{game_id}:5:p100"))
+    await tap(failing, make_query(f"shop:tile:{game_id}:r5:p100"))
     assert balance(session_factory) == RICH
     assert purchases(session_factory) == []
     with session_factory() as session:
-        assert shop.round_tile(session, game_id) is None
+        assert tiles.round_tile(session, game_id) is None
     context = _image_context(session_factory)
 
     await tap(context, make_query(f"shop:buy:{game_id}:tile:p100", user_id=3))
 
-    grid = context.bot.send_message.await_args
+    grid = context.bot.send_photo.await_args
     assert grid.kwargs["chat_id"] == 3
-    assert len(grid.kwargs["reply_markup"].inline_keyboard) == shop.TILE_GRID
+    assert [[b.text for b in row] for row in grid.kwargs["reply_markup"].inline_keyboard] == [
+        ["1", "2", "3"],
+        ["4", "5", "6"],
+    ]
     assert balance(session_factory, 3) == RICH
     assert purchases(session_factory) == []
 
@@ -580,9 +591,9 @@ async def test_forged_different_tile_after_the_choice_is_refused(session_factory
     game_id = seed_game(session_factory, original_image=_png())
     set_currency(session_factory, 2, RICH)
     set_currency(session_factory, 3, RICH)
-    await tap(_image_context(session_factory), make_query(f"shop:tile:{game_id}:5:p100"))
+    await tap(_image_context(session_factory), make_query(f"shop:tile:{game_id}:r5:p100"))
     context = _image_context(session_factory)
-    query = make_query(f"shop:tile:{game_id}:6:p100", user_id=3)
+    query = make_query(f"shop:tile:{game_id}:r3:p100", user_id=3)
 
     await tap(context, query)
 
@@ -596,10 +607,10 @@ async def test_stale_grid_tap_on_the_chosen_tile_is_accepted(session_factory) ->
     game_id = seed_game(session_factory, original_image=_png())
     set_currency(session_factory, 2, RICH)
     set_currency(session_factory, 3, RICH)
-    await tap(_image_context(session_factory), make_query(f"shop:tile:{game_id}:5:p100"))
+    await tap(_image_context(session_factory), make_query(f"shop:tile:{game_id}:r5:p100"))
     context = _image_context(session_factory)
 
-    await tap(context, make_query(f"shop:tile:{game_id}:5:p100", user_id=3))
+    await tap(context, make_query(f"shop:tile:{game_id}:r5:p100", user_id=3))
 
     context.bot.send_photo.assert_awaited_once()
     assert balance(session_factory, 3) == RICH - _tile_price(session_factory, game_id)
@@ -610,7 +621,7 @@ async def test_tile_send_failure_refunds(session_factory) -> None:
     set_currency(session_factory, 2, RICH)
     context = _image_context(session_factory)
     context.bot.send_photo = AsyncMock(side_effect=TimedOut())
-    query = make_query(f"shop:tile:{game_id}:5:p100")
+    query = make_query(f"shop:tile:{game_id}:r5:p100")
 
     await tap(context, query)
 
@@ -619,12 +630,12 @@ async def test_tile_send_failure_refunds(session_factory) -> None:
     query.edit_message_reply_markup.assert_not_awaited()
 
 
-@pytest.mark.parametrize("index", ["64", "-1", "abc", "5.5"])
+@pytest.mark.parametrize("index", ["6", "64", "-1", "abc", "5.5"])
 async def test_bad_tile_index_is_ignored_without_charge(session_factory, index) -> None:
     game_id = seed_game(session_factory, original_image=_png())
     set_currency(session_factory, 2, RICH)
     context = _image_context(session_factory)
-    query = make_query(f"shop:tile:{game_id}:{index}:p100")
+    query = make_query(f"shop:tile:{game_id}:r{index}:p100")
 
     await tap(context, query)
 
@@ -638,8 +649,8 @@ async def test_owned_tile_is_not_charged_twice(session_factory) -> None:
     set_currency(session_factory, 2, RICH)
     context = _image_context(session_factory)
 
-    await tap(context, make_query(f"shop:tile:{game_id}:5:p100"))
-    second = make_query(f"shop:tile:{game_id}:5:p100")
+    await tap(context, make_query(f"shop:tile:{game_id}:r5:p100"))
+    second = make_query(f"shop:tile:{game_id}:r5:p100")
     await tap(context, second)
 
     assert balance(session_factory) == RICH - _tile_price(session_factory, game_id)
@@ -653,7 +664,7 @@ async def test_owned_tile_is_not_charged_twice(session_factory) -> None:
 async def test_tile_in_hard_mode_is_unavailable(session_factory) -> None:
     game_id = seed_game(session_factory, original_image=_png(), hard_mode=True)
     set_currency(session_factory, 2, RICH)
-    for data in (f"shop:buy:{game_id}:tile:p100", f"shop:tile:{game_id}:5:p100"):
+    for data in (f"shop:buy:{game_id}:tile:p100", f"shop:tile:{game_id}:r5:p100"):
         context = _image_context(session_factory)
         query = make_query(data)
 
@@ -669,7 +680,7 @@ async def test_tile_purchase_logs_its_delivery_at_info(session_factory, log_reco
     set_currency(session_factory, 2, RICH)
     context = _image_context(session_factory)
 
-    await tap(context, make_query(f"shop:tile:{game_id}:5:p100"))
+    await tap(context, make_query(f"shop:tile:{game_id}:r5:p100"))
 
     info = [r for r in log_records if r.level == "INFO"]
     (bought,) = [r for r in info if r.message.startswith("bought the tile clue (tile 5) for ")]
@@ -680,3 +691,28 @@ async def test_tile_purchase_logs_its_delivery_at_info(session_factory, log_reco
         game_id,
     )
     assert (dm.extra["game_id"], dm.extra["purchase_id"]) == (game_id, bought.extra["purchase_id"])
+
+
+async def test_old_grid_buttons_cannot_buy_a_different_region(session_factory):
+    game_id = seed_game(session_factory, original_image=_png())
+    set_currency(session_factory, 2, RICH)
+    give_tickets(session_factory)
+    context = _image_context(session_factory)
+    for data in (f"shop:tile:{game_id}:1:p100", f"shop:pay:{game_id}:tile:t:1"):
+        await tap(context, make_query(data))
+    assert balance(session_factory) == RICH
+    assert tickets(session_factory) == 1
+    assert not purchases(session_factory)
+    context.bot.send_photo.assert_not_awaited()
+
+
+async def test_grid_delivery_failure_costs_nothing(session_factory):
+    game_id = seed_game(session_factory, original_image=_png())
+    set_currency(session_factory, 2, RICH)
+    context = _image_context(session_factory)
+    context.bot.send_photo.side_effect = TimedOut()
+    query = make_query(f"shop:buy:{game_id}:tile:p100")
+    await tap(context, query)
+    assert "/shop" in query.answer.await_args.args[0]
+    assert balance(session_factory) == RICH
+    assert purchases(session_factory) == []

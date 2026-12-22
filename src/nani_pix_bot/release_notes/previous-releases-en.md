@@ -1,3 +1,8 @@
+## v1.25.1 · 2026-12-22
+
+### 🛠 Fixed
+- Once someone shares Title Blueprint, I remove it from `/shop` for the round and show Random Letter in the shared blueprint.
+
 ## v1.25.0 · 2026-12-22
 
 ### ✨ New
@@ -16,9 +21,3 @@
 
 ### 🛠 Fixed
 - Keep editing in `/room` even if Telegram takes too long to confirm a preview update.
-
-## v1.24.1 · 2026-12-21
-
-### 🛠 Fixed
-- `/cosmetics` now labels pet accessories and shows the right commands for pets and furniture.
-- Check which pets can wear an accessory in `/seasonshop` and `/cosmetics`. I’ll tell you in `/companions` if nothing you own fits your active pet.

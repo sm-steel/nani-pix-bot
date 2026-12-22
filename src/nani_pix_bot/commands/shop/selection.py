@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 from loguru import logger
 from sqlalchemy.orm import Session
-from telegram import CallbackQuery, InlineKeyboardMarkup, User
+from telegram import CallbackQuery, InlineKeyboardMarkup, Message, User
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import ContextTypes
 
@@ -19,7 +19,7 @@ from nani_pix_bot.commands.shop.menu import render_shop
 from nani_pix_bot.db import session_scope
 from nani_pix_bot.models.enums import ClueKind, ConsumableKind
 from nani_pix_bot.services import i18n, players, settings
-from nani_pix_bot.services.clues import shop
+from nani_pix_bot.services.clues import shop, tiles
 from nani_pix_bot.services.clues.shop import (
     PurchaseRequest,
     Refusal,
@@ -76,7 +76,10 @@ async def route_back(context: ContextTypes.DEFAULT_TYPE, query: CallbackQuery, u
 
 async def _edit_shop(query: CallbackQuery, text: str, markup: InlineKeyboardMarkup | None) -> None:
     try:
-        await query.edit_message_text(text, reply_markup=markup)
+        if isinstance(query.message, Message) and query.message.photo:
+            await query.edit_message_caption(caption=text, reply_markup=markup)
+        else:
+            await query.edit_message_text(text, reply_markup=markup)
     except BadRequest as error:
         if "not modified" not in str(error).lower():
             logger.warning("could not update the shop view: {error}", error=error)
@@ -136,7 +139,7 @@ def _selection_details(session: Session, tap: BuyTap) -> tuple[BuyTap, int, bool
     tickets = consumables.count(session, tap.user.id, ConsumableKind.CLUE_TICKET)
     if tap.kind is not ClueKind.TILE:
         return tap, tickets, False
-    chosen = shop.round_tile(session, tap.game_id)
+    chosen = tiles.round_tile(session, tap.game_id)
     if tap.tile_index is not None:
         if chosen is not None and chosen != tap.tile_index:
             raise ShopRefusedError(Refusal.UNAVAILABLE)
@@ -154,20 +157,21 @@ async def prepare(
             choose_payment = choose_payment or tickets > 0
             if not choose_payment and not needs_grid:
                 return tap
-            _, lang, offer = images.offered_game(session, tap.user, tap.game_id, tap.kind)
+            game, lang, offer = images.offered_game(session, tap.user, tap.game_id, tap.kind)
+            preview = images.render_tile_clue(session, game, None) if needs_grid else None
     except ShopRefusedError as refused:
         await alert_refusal(context, tap, refused)
         return None
-    if needs_grid:
+    if preview is not None:
         if not choose_payment and tap.expected_price != offer.price:
             await alert_refusal(context, tap, ShopRefusedError(Refusal.PRICE_CHANGED))
         else:
             await tile_grid.open_grid(
                 context,
-                tap.query,
-                tap.game_id,
+                tap,
                 lang,
                 tile_keyboard(tap.game_id, offer.price, choose_payment=choose_payment),
+                preview,
             )
     else:
         name = i18n.t(f"shop.item_name.{tap.kind.value}", lang)

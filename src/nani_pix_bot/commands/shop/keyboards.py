@@ -4,7 +4,8 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from nani_pix_bot.models.enums import ClueKind
 from nani_pix_bot.services import i18n
-from nani_pix_bot.services.clues.shop import TILE_GRID, Offer
+from nani_pix_bot.services.clues.shop import Offer
+from nani_pix_bot.services.clues.tiles import TILE_GRID
 
 SHOP_PREFIX = "shop:"
 SHOP_BUY_PREFIX = f"{SHOP_PREFIX}buy:"
@@ -49,11 +50,12 @@ def tile_keyboard(game_id: int, price: int, *, choose_payment: bool) -> InlineKe
 
     def _cell(index: int) -> InlineKeyboardButton:
         return InlineKeyboardButton(
-            "⬜", callback_data=f"{SHOP_TILE_PREFIX}{game_id}:{index}:{action}{price}"
+            str(index + 1), callback_data=f"{SHOP_TILE_PREFIX}{game_id}:r{index}:{action}{price}"
         )
 
+    columns, rows = TILE_GRID
     return InlineKeyboardMarkup(
-        [[_cell(row * TILE_GRID + col) for col in range(TILE_GRID)] for row in range(TILE_GRID)]
+        [[_cell(row * columns + col) for col in range(columns)] for row in range(rows)]
     )
 
 
@@ -65,7 +67,7 @@ def payment_keyboard(
     if offer.kind is ClueKind.SCREENSHOT:
         suffix = f":{offer.owned_screenshots}"
     else:
-        suffix = "" if tile_index is None else f":{tile_index}"
+        suffix = "" if tile_index is None else f":r{tile_index}"
     rows = [
         [
             InlineKeyboardButton(

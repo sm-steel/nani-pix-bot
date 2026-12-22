@@ -72,4 +72,6 @@ def test_creates_missing_output_dir_and_overwrites_on_rerun(tmp_path: Path) -> N
         "stage-4.webp",
         "stage-5.webp",
         "stages.json",
+        "tile-preview.webp",
+        "tile-reveal.webp",
     ]

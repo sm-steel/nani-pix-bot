@@ -103,28 +103,37 @@ def public_shapes(session: Session, game: Game, lang: str) -> dict[TitleField, s
     return shapes
 
 
-def _private_knowledge(title: str, rows: list[CluePurchase], *, numbers_matter: bool) -> _Knowledge:
+def letter_for(saved: dict[str, str], field: TitleField) -> str | None:
+    """Read the field's roll, falling back to the single letter on older purchases."""
+    return saved.get(field.value, saved.get("letter"))
+
+
+def _private_knowledge(
+    field: TitleField, title: str, rows: list[CluePurchase], *, numbers_matter: bool
+) -> _Knowledge:
     kinds = {ClueKind(row.kind) for row in rows}
     positions = text.letter_positions(title, numbers_matter=numbers_matter)
     known = _Knowledge(_endpoints(positions, kinds), bool(kinds & _SHAPE_KINDS))
     for row in rows:
         if row.kind == ClueKind.RANDOM_LETTER and row.reveal:
             known.positions.update(
-                text.occurrences(title, row.reveal.get("letter"), numbers_matter=numbers_matter)
+                text.occurrences(
+                    title, letter_for(row.reveal, field), numbers_matter=numbers_matter
+                )
             )
     return known
 
 
 def _title_knowledge(
     session: Session, game: Game, buyer: Player, lang: str
-) -> list[tuple[str, _Knowledge]]:
+) -> list[tuple[TitleField, str, _Knowledge]]:
     rows = purchases(session, game.id, buyer.telegram_user_id)
     shares = _shares(session, game)
     partials = guesses.partial_reveals(session, game.id)
     numbers_matter = bool(game.numbers_matter)
     result = []
     for title_field, title in game_service.clue_titles(game, lang):
-        known = _private_knowledge(title, rows, numbers_matter=numbers_matter)
+        known = _private_knowledge(title_field, title, rows, numbers_matter=numbers_matter)
         positions = text.letter_positions(title, numbers_matter=numbers_matter)
         for share in shares:
             shared = _shared(share, title_field, positions)
@@ -135,18 +144,21 @@ def _title_knowledge(
             if shown is not None:
                 known.shape = True
                 known.positions.update(shown)
-        result.append((title, known))
+        result.append((title_field, title, known))
     return result
 
 
-def _candidate_letters(titles: list[tuple[str, _Knowledge]], *, numbers_matter: bool) -> set[str]:
-    candidates = set()
-    known_letters = set()
-    for title, known in titles:
-        for position in text.letter_positions(title, numbers_matter=numbers_matter):
-            char = title[position].casefold()
-            (known_letters if position in known.positions else candidates).add(char)
-    return candidates - known_letters
+def _candidate_letters(
+    titles: list[tuple[TitleField, str, _Knowledge]], *, numbers_matter: bool
+) -> dict[str, list[str]]:
+    options = {}
+    for field_name, title, known in titles:
+        positions = text.letter_positions(title, numbers_matter=numbers_matter)
+        letters = {title[i].casefold() for i in positions}
+        letters.difference_update(title[i].casefold() for i in positions if i in known.positions)
+        if letters:
+            options[field_name.value] = sorted(letters)
+    return options
 
 
 def available(session: Session, game: Game, buyer: Player, kind: ClueKind, lang: str) -> bool:
@@ -161,7 +173,7 @@ def available(session: Session, game: Game, buyer: Player, kind: ClueKind, lang:
     numbers_matter = bool(game.numbers_matter)
     if kind is ClueKind.RANDOM_LETTER:
         return bool(_candidate_letters(titles, numbers_matter=numbers_matter))
-    for title, known in titles:
+    for _, title, known in titles:
         positions = text.letter_positions(title, numbers_matter=numbers_matter)
         if positions and (not known.shape or {positions[0], positions[-1]} - known.positions):
             return True
@@ -169,10 +181,10 @@ def available(session: Session, game: Game, buyer: Player, kind: ClueKind, lang:
 
 
 def roll(session: Session, game: Game, buyer: Player, lang: str) -> dict[str, str]:
-    """Choose one eligible character to save with a random-letter purchase."""
+    """Save one independent character for each distinct title with hidden letters."""
     titles = _title_knowledge(session, game, buyer, lang)
     candidates = _candidate_letters(titles, numbers_matter=bool(game.numbers_matter))
-    return {"letter": secrets.choice(sorted(candidates)), "lang": lang}
+    return {"lang": lang, **{key: secrets.choice(options) for key, options in candidates.items()}}
 
 
 def shared_title_details(
@@ -192,7 +204,9 @@ def shared_title_details(
         shown = _endpoints(positions, kinds)
         if kind is ClueKind.RANDOM_LETTER:
             shown.update(
-                text.occurrences(title, saved.get("letter"), numbers_matter=numbers_matter)
+                text.occurrences(
+                    title, letter_for(saved, title_field), numbers_matter=numbers_matter
+                )
             )
         revealed[title_field.value] = sorted(shown)
         if kind in _SHAPE_KINDS:

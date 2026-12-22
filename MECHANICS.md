@@ -1845,10 +1845,10 @@ an unavailable ticket cancels the purchase without switching methods.
 - *Title Blueprint* shows the first and last letters, word lengths,
   punctuation and spacing. Hidden letters appear as `_` and ignored digits
   as `X`. For example, *GITS 2026* becomes `G _ _ S   X X X X`.
-- *Random Letter* reveals every occurrence of one unknown letter. Each
+- *Random Letter* picks one hidden letter independently for each distinct clue title and reveals every occurrence in that title. Known letters are excluded per title. Titles with no hidden letters are skipped. Each
   player gets one purchase per game. The price roll is stable for that
   player and game, including after a restart. Normal discounts apply to
-  the rolled price. The saved letter stays the same when shared.
+  the rolled price. Sharing reuses the saved letters.
 - Buying Title Blueprint privately leaves it available to others. A successful group share removes it from the shop for everyone for the rest of the round, including pending payments. Random Letter fills in the buyer’s own blueprint in private or the publicly shared shape when available. Group posts use only public shapes and letters plus the letter being shared.
 - *Extra screenshot*: another pixelated screenshot of the same anime, at
   the stage the round is on now (in HARD MODE, at the current turn's
@@ -1932,12 +1932,7 @@ frozen at Confirm.
 - **Cleanup.** The list's stored originals are cleared with the reveal's
   cleanup (and kept while a HARD MODE vote is open); `/stop` or an abandoned
   setup deletes the rows with the game.
-- *Reveal a tile*: one tile per round, the same for every buyer. The
-  first player to buy it picks one square of an 8x8 grid laid over the
-  round's screenshot, and gets the image back with that square shown
-  unpixelated. Every later buyer in that round gets the same square,
-  without choosing a square (the
-  picture is the stage the round is on now). Each player can buy it
+- *Reveal a tile*: the first buyer sees a free preview of the current pixelated screenshot with six numbered regions, 1–3 across the top and 4–6 across the bottom. The first completed purchase fixes the region for the round. Later buyers receive the same region unpixelated on the current stage without a picker. Each player can buy it
   once per round. Not available in HARD MODE, whose two images are not
   a single screenshot to tile.
 

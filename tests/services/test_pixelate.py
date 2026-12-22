@@ -167,31 +167,31 @@ def _png(color: tuple[int, int, int], size: tuple[int, int]) -> bytes:
 
 
 def test_tile_box_covers_a_divisible_image() -> None:
-    assert render.tile_box((80, 40), 0, 8) == (0, 0, 10, 5)
-    assert render.tile_box((80, 40), 63, 8) == (70, 35, 80, 40)
+    assert render.tile_box((80, 40), 0, (8, 8)) == (0, 0, 10, 5)
+    assert render.tile_box((80, 40), 63, (8, 8)) == (70, 35, 80, 40)
 
 
 def test_tile_boxes_exactly_tile_a_non_divisible_image() -> None:
     size = (83, 47)
     covered = sum(
         (right - left) * (bottom - top)
-        for left, top, right, bottom in (render.tile_box(size, i, 8) for i in range(64))
+        for left, top, right, bottom in (render.tile_box(size, i, (8, 8)) for i in range(64))
     )
     assert covered == 83 * 47
-    assert render.tile_box(size, 63, 8)[2:] == (83, 47)
+    assert render.tile_box(size, 63, (8, 8))[2:] == (83, 47)
 
 
 @pytest.mark.parametrize("index", [-1, 64])
 def test_tile_box_rejects_out_of_range_index(index: int) -> None:
     with pytest.raises(ValueError, match="tile"):
-        render.tile_box((80, 40), index, 8)
+        render.tile_box((80, 40), index, (8, 8))
 
 
 def test_reveal_tiles_pastes_only_the_chosen_tiles() -> None:
     original = _png((255, 0, 0), (80, 40))
     pixelated = _png((0, 0, 255), (80, 40))
 
-    result = Image.open(io.BytesIO(render.reveal_tiles(original, pixelated, [0, 63], 8)))
+    result = Image.open(io.BytesIO(render.reveal_tiles(original, pixelated, [0, 63], (8, 8))))
 
     assert result.getpixel((1, 1)) == (255, 0, 0)
     assert result.getpixel((79, 39)) == (255, 0, 0)
@@ -202,7 +202,7 @@ def test_reveal_tiles_resizes_a_differently_sized_pixelated_image() -> None:
     original = _png((255, 0, 0), (80, 40))
     pixelated = _png((0, 0, 255), (8, 4))
 
-    result = Image.open(io.BytesIO(render.reveal_tiles(original, pixelated, [], 8)))
+    result = Image.open(io.BytesIO(render.reveal_tiles(original, pixelated, [], (8, 8))))
 
     assert result.size == (80, 40)
 
@@ -250,3 +250,21 @@ def test_pixelate_image_still_produces_the_pre_branch_pixels(algorithm: PixelAlg
     actual = pixelate_image(image, 20, algorithm)
     digest = hashlib.sha256(actual.tobytes()).hexdigest()
     assert digest == _PRE_BRANCH_SHA256_AT_WIDTH_20[algorithm]
+
+
+def test_six_tile_preview_and_reveal_have_same_boundaries():
+    size = (601, 303)
+    grid = (3, 2)
+    assert render.tile_box(size, 5, grid) == (400, 151, 601, 303)
+    dark = _png((30, 30, 30), size)
+    preview = Image.open(io.BytesIO(render.tile_preview(dark, grid)))
+    assert preview.size == size
+    assert preview.getpixel((200, 30)) != (30, 30, 30)
+    assert preview.getpixel((30, 151)) != (30, 30, 30)
+    assert preview.getpixel((30, 30)) == (30, 30, 30)
+    clear = _png((255, 0, 0), size)
+    result = Image.open(io.BytesIO(render.reveal_tiles(clear, dark, [5], grid)))
+    for point in [(400, 151), (600, 302)]:
+        assert result.getpixel(point) == (255, 0, 0)
+    for point in [(399, 151), (400, 150)]:
+        assert result.getpixel(point) == (30, 30, 30)

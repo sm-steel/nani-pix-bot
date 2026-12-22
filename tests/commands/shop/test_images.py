@@ -16,7 +16,7 @@ from nani_pix_bot.models.enums import ClueScreenshotMode, PixelAlgorithm, PixelS
 from nani_pix_bot.models.game import Game
 from nani_pix_bot.services import mascot
 from nani_pix_bot.services import pixelate as pixelate_service
-from nani_pix_bot.services.clues import shop
+from nani_pix_bot.services.clues import tiles
 from nani_pix_bot.services.mascot import Pose
 from nani_pix_bot.services.pixelate import fingerprint, render
 from nani_pix_bot.services.search import shikimori
@@ -304,7 +304,7 @@ def test_a_tile_clue_on_a_mirrored_round_lines_up_with_the_mirrored_stage(
     clue = _tile_clue(session, game, monkeypatch)
 
     mirrored = ImageOps.mirror(Image.open(BytesIO(game.original_image)).convert("RGB"))
-    box = render.tile_box(mirrored.size, 0, shop.TILE_GRID)
+    box = render.tile_box(mirrored.size, 0, tiles.TILE_GRID)
     assert clue.crop(box).tobytes() == mirrored.crop(box).tobytes()
 
 
@@ -314,7 +314,7 @@ def test_an_unhaunted_tile_clue_is_unchanged(session, fake_runs, tagged_game, mo
     pixelated = pixelate_service.pixelate(
         tagged_game.original_image, images.stage_width(session, tagged_game), PixelAlgorithm.BOX
     )
-    expected = render.reveal_tiles(tagged_game.original_image, pixelated, [0], shop.TILE_GRID)
+    expected = render.reveal_tiles(tagged_game.original_image, pixelated, [0], tiles.TILE_GRID)
     monkeypatch.setattr(mascot, "add_to_png", lambda png, _pose, _costume=None: png)
 
     assert images.render_tile_clue(session, tagged_game, 0) == expected
@@ -329,7 +329,7 @@ def test_a_fading_twist_on_the_last_stage_gives_a_clean_tile_clue(
     pixelated = pixelate_service.pixelate(
         game.original_image, images.stage_width(session, game), PixelAlgorithm.BOX
     )
-    expected = render.reveal_tiles(game.original_image, pixelated, [0], shop.TILE_GRID)
+    expected = render.reveal_tiles(game.original_image, pixelated, [0], tiles.TILE_GRID)
     monkeypatch.setattr(mascot, "add_to_png", lambda png, _pose, _costume=None: png)
 
     assert images.render_tile_clue(session, game, 0) == expected
@@ -351,7 +351,7 @@ def test_tile_clue_on_a_boss_stage_applies_every_twist(
         haunting.apply_twists(game.original_image, haunting.BOSS_ORDER),
         haunting.apply_twists(pixelated, haunting.BOSS_ORDER),
         [0],
-        shop.TILE_GRID,
+        tiles.TILE_GRID,
     )
     monkeypatch.setattr(mascot, "add_to_png", lambda png, _pose, _costume=None: png)
 

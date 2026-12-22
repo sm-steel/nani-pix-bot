@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 from nani_pix_bot.commands.shop.keyboards import SHOP_PAY_PREFIX, SHOP_TILE_PREFIX
 from nani_pix_bot.models.enums import ClueKind
-from nani_pix_bot.services.clues.shop import MAX_EXTRA_SCREENSHOTS, TILE_GRID
+from nani_pix_bot.services.clues.shop import MAX_EXTRA_SCREENSHOTS
+from nani_pix_bot.services.clues.tiles import LEGACY_GRID, TILE_COUNT
 
 
 @dataclass(frozen=True)
@@ -29,8 +30,13 @@ def _price(method: str, *, confirm: bool = False) -> int:
 
 
 def _index(kind: ClueKind, value: str) -> int:
+    limit = MAX_EXTRA_SCREENSHOTS
+    if kind is ClueKind.TILE:
+        if not value.startswith("r"):
+            raise ValueError("tile button uses an obsolete grid")
+        value = value[1:]
+        limit = LEGACY_GRID[0] * LEGACY_GRID[1]
     index = int(value)
-    limit = TILE_GRID * TILE_GRID if kind is ClueKind.TILE else MAX_EXTRA_SCREENSHOTS
     if not 0 <= index < limit:
         raise ValueError("clue index is out of range")
     return index
@@ -52,11 +58,14 @@ def _parse_tile(parts: list[str]) -> Selection | None:
         return None
     game, cell, *quote = parts
     price = _price(quote[0]) if quote else None
+    index = _index(ClueKind.TILE, cell)
+    if index >= TILE_COUNT:
+        return None
     return Selection(
         int(game),
         ClueKind.TILE,
         price,
-        _index(ClueKind.TILE, cell),
+        index,
         choose_payment=bool(quote and quote[0].startswith("q")),
     )
 
