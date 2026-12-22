@@ -91,6 +91,18 @@ def _shared(share: EventLog, title_field: TitleField, positions: list[int]) -> _
     return _legacy_shared(share, title_field, positions)
 
 
+def public_shapes(session: Session, game: Game, lang: str) -> dict[TitleField, set[int]]:
+    """Return only title forms and letter positions already posted to the group."""
+    shares = _shares(session, game)
+    shapes = {}
+    for field_name, title in game_service.clue_titles(game, lang):
+        positions = text.letter_positions(title, numbers_matter=bool(game.numbers_matter))
+        clues = [_shared(share, field_name, positions) for share in shares]
+        if any(clue.shape for clue in clues):
+            shapes[field_name] = {offset for clue in clues for offset in clue.positions}
+    return shapes
+
+
 def _private_knowledge(title: str, rows: list[CluePurchase], *, numbers_matter: bool) -> _Knowledge:
     kinds = {ClueKind(row.kind) for row in rows}
     positions = text.letter_positions(title, numbers_matter=numbers_matter)
@@ -139,10 +151,12 @@ def _candidate_letters(titles: list[tuple[str, _Knowledge]], *, numbers_matter: 
 
 def available(session: Session, game: Game, buyer: Player, kind: ClueKind, lang: str) -> bool:
     """Whether this title or metadata clue can give the buyer new information."""
+    if kind != ClueKind.RANDOM_LETTER and any(
+        share.data.get("kind") == kind for share in _shares(session, game)
+    ):
+        return False
     if kind in METADATA_KINDS:
-        return bool(metadata_value(game, kind)) and not any(
-            share.data.get("kind") == kind for share in _shares(session, game)
-        )
+        return bool(metadata_value(game, kind))
     titles = _title_knowledge(session, game, buyer, lang)
     numbers_matter = bool(game.numbers_matter)
     if kind is ClueKind.RANDOM_LETTER:

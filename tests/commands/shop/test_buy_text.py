@@ -288,3 +288,24 @@ async def test_notice_failure_is_logged_with_its_game(session_factory, log_recor
     message = "could not post the blueprint clue-bought notice"
     (line,) = [r for r in log_records if r.message == message]
     assert (line.level, line.extra["game_id"]) == ("WARNING", game_id)
+
+
+async def test_another_players_public_blueprint_invalidates_old_payment(session_factory):
+    game_id = seed_game(session_factory)
+    for player in (2, 3):
+        set_currency(session_factory, player, RICH)
+    give_tickets(session_factory)
+    context = make_context(session_factory)
+    await tap(context, make_query(f"shop:buy:{game_id}:blueprint:p70", user_id=3))
+    (private,) = purchases(session_factory)
+    query = make_query(f"shop:buy:{game_id}:blueprint:q70")
+    await tap(context, query)
+    buttons = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+    await tap(context, make_query(f"shop:share:{private.id}", user_id=3))
+    for row in buttons[:2]:
+        payment = make_query(row[0].callback_data)
+        await tap(context, payment)
+        assert payment.answer.await_args.args[0] == i18n.t("shop.refusal.unavailable", "en")
+    assert balance(session_factory) == RICH
+    assert tickets(session_factory) == 1
+    assert len(purchases(session_factory)) == 1

@@ -288,5 +288,5 @@ async def test_public_blueprint_does_not_share_the_buyers_random_letter(session_
     assert blueprint.data["title_positions"] == {"romaji": [0, 16]}
     assert blueprint.data["title_shapes"] == ["romaji"]
     assert "2, 5, 9" in random_letter.data["text"]
-    assert "<code>" not in random_letter.data["text"]
+    assert "<code>S o _ _ o _   _ o   _ _ _ _ _ _ n</code>" in random_letter.data["text"]
     assert random_letter.data["title_positions"] == {"romaji": [1, 4, 8]}
