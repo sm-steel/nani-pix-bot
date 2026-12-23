@@ -289,4 +289,35 @@ async def test_public_blueprint_does_not_share_the_buyers_random_letter(session_
     assert blueprint.data["title_shapes"] == ["romaji"]
     assert "2, 5, 9" in random_letter.data["text"]
     assert "<code>S o _ _ o _   _ o   _ _ _ _ _ _ n</code>" in random_letter.data["text"]
-    assert random_letter.data["title_positions"] == {"romaji": [1, 4, 8]}
+    assert random_letter.data["title_positions"] == {"romaji": [0, 1, 4, 8, 16]}
+
+
+async def test_combined_share_marks_both_only_after_delivery(session_factory):
+    game_id = seed_game(session_factory)
+    set_currency(session_factory, 2, 0)
+    set_currency(session_factory, 3, 500)
+    blueprint = _seed_purchase(session_factory, game_id, ClueKind.BLUEPRINT)
+    letter = _seed_purchase(
+        session_factory, game_id, ClueKind.RANDOM_LETTER, reveal={"lang": "en", "romaji": "o"}
+    )
+    failed = make_context(session_factory)
+    failed.bot.send_message = AsyncMock(side_effect=TimedOut())
+    await tap(failed, make_query(f"shop:share:{letter}"))
+    assert all(row.shared_at is None for row in purchases(session_factory))
+    assert _shared_events(session_factory) == []
+
+    context = make_context(session_factory)
+    await tap(context, make_query(f"shop:share:{letter}"))
+    (event,) = _shared_events(session_factory)
+    assert "🔤 Title Blueprint" in event.data["text"]
+    assert "<code>S o _ _ o _   _ o   _ _ _ _ _ _ n</code>" in event.data["text"]
+    assert event.data["title_positions"] == {"romaji": [0, 1, 4, 8, 16]}
+    assert event.data["title_shapes"] == ["romaji"]
+    assert all(row.shared_at is not None for row in purchases(session_factory))
+    duplicate = make_query(f"shop:share:{blueprint}")
+    await tap(context, duplicate)
+    assert "already shared" in _alert(duplicate)
+    stale = make_query(f"shop:buy:{game_id}:blueprint:p70", user_id=3)
+    await tap(context, stale)
+    assert "available" in _alert(stale)
+    assert len(purchases(session_factory)) == 2

@@ -46,7 +46,7 @@ def test_random_letter_after_blueprint_excludes_already_known_letters(session: S
     message = paid_text_message(session, game, random_letter, "en")
     assert "2, 3" in message
     assert "<code>A b B a</code>" in message
-    assert "<code>" not in paid_text_message(session, game, random_letter, "en", shared=True)
+    assert paid_text_message(session, game, random_letter, "en", shared=True) == message
     assert "<code>A b B a</code>" in paid_text_message(session, game, blueprint, "en")
 
 
@@ -167,4 +167,6 @@ def test_private_blueprint_uses_only_the_letter_rolled_for_each_title(session):
         dm = paid_text_message(session, game, row, "en")
         assert "A b _ a" in dm
         assert "A _ c a" in dm
-    assert "<code>" not in paid_text_message(session, game, letter, "en", shared=True)
+    assert paid_text_message(session, game, letter, "en", shared=True) == paid_text_message(
+        session, game, letter, "en"
+    )

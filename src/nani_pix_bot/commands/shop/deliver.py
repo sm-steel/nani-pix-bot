@@ -155,7 +155,8 @@ def paid_text_message(
     saved = row.reveal or {}
     if kind is ClueKind.RANDOM_LETTER and saved:
         message = _text_clue_message(game, kind, owned, lang, saved)
-        shape = _letter_shape(session, game, lang, saved, [] if shared else bought)
+        include_owned = not shared or ClueKind.BLUEPRINT in owned
+        shape = _letter_shape(session, game, lang, saved, bought if include_owned else [])
         return f"{message}\n\n{shape}" if shape else message
     if not shared and kind in {ClueKind.BLUEPRINT, ClueKind.TITLE_SHAPE}:
         random_purchase = next((p for p in bought if p.kind == ClueKind.RANDOM_LETTER), None)
