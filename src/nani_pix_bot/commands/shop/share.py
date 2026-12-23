@@ -26,6 +26,7 @@ class SharedContent(TypedDict, total=False):
     text clue has `text` (+ `revealed` for the shape), an image clue the rest."""
 
     text: str
+    blueprint_id: int
     revealed: list[str]
     title_positions: dict[str, list[int]]
     title_shapes: list[str]
@@ -104,9 +105,12 @@ def _prepare_share(session_factory, user: User, purchase_id: int) -> _SharePost:
                 "screenshot_url": row.screenshot_url,
             }
             return _SharePost(lang, header, row.telegram_file_id, game.id, row.id, kind, content)
-        owned = shop.owned_kinds(session, game.id, user.id)
+        purchases = reveal.purchases(session, game.id, user.id)
+        owned = {ClueKind(p.kind) for p in purchases}
         clue = paid_text_message(session, game, row, lang, shared=True)
         content = {"text": clue}
+        if kind is ClueKind.RANDOM_LETTER and ClueKind.BLUEPRINT in owned:
+            content["blueprint_id"] = next(p.id for p in purchases if p.kind == ClueKind.BLUEPRINT)
         if kind not in reveal.METADATA_KINDS:
             title_positions, title_shapes = reveal.shared_title_details(game, row, owned, lang)
             content["title_positions"] = title_positions
@@ -120,6 +124,10 @@ def _prepare_share(session_factory, user: User, purchase_id: int) -> _SharePost:
 def _record_shared(session_factory, post: _SharePost, user: User) -> None:
     """Log a landed share, with everything the group was shown."""
     with session_scope(session_factory) as session:
+        if blueprint_id := post.content.get("blueprint_id"):
+            blueprint = session.get(CluePurchase, blueprint_id)
+            if blueprint is not None:
+                shop.mark_shared(session, blueprint)
         events.emit(
             session,
             EventType.CLUE_SHARED,
@@ -162,6 +170,7 @@ async def _share(
     logger.info(
         "shared {kind} clue purchase {purchase_id} with the group",
         kind=post.kind.value,
+        blueprint_id=post.content.get("blueprint_id"),
         purchase_id=purchase_id,
         game_id=post.game_id,
     )

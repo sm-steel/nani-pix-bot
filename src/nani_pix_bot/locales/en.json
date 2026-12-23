@@ -554,7 +554,7 @@
   "shop.item.genres": "🎭 Genres — {price} 💠",
   "shop.item.studio": "🎬 Animation studio — {price} 💠",
   "shop.item.blueprint": "🔤 Title Blueprint (shape + first & last) — {price} 💠",
-  "shop.random_help": "🎲 Random Letter picks one hidden letter per title and shows every occurrence. Your price is rolled once per game before discounts.",
+  "shop.random_help": "🎲 Random Letter picks one hidden letter per title and shows every occurrence. Your price is rolled once per game before discounts. Sharing Random Letter also shares your Title Blueprint if you own it.",
   "shop.item.random_letter": "🎲 Random letter — {price} 💠",
   "shop.payment_prompt": "How would you like to pay for this clue?\n{name}",
   "shop.pay_pixels": "Pay {price} 💠",

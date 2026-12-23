@@ -1,3 +1,2 @@
-### ✨ New
-- 🎲 One Random Letter purchase in `/shop` reveals a separate letter in each title that still has hidden letters.
-- 🧩 Choose a tile on a free preview of the pixelated picture. Tap one of six numbers to reveal that region.
+### 🛠 Fixed
+- 🎲 If you own both clues, sharing Random Letter now shows the group your Title Blueprint with the letters filled in.

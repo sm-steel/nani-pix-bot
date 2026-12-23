@@ -1849,7 +1849,7 @@ an unavailable ticket cancels the purchase without switching methods.
   player gets one purchase per game. The price roll is stable for that
   player and game, including after a restart. Normal discounts apply to
   the rolled price. Sharing reuses the saved letters.
-- Buying Title Blueprint privately leaves it available to others. A successful group share removes it from the shop for everyone for the rest of the round, including pending payments. Random Letter fills in the buyer’s own blueprint in private or the publicly shared shape when available. Group posts use only public shapes and letters plus the letter being shared.
+- Buying Title Blueprint privately leaves it available to others. A successful group share removes it from the shop for everyone for the rest of the round, including pending payments. Random Letter fills in the buyer’s own blueprint in private or the publicly shared shape when available. Sharing Random Letter includes the buyer’s Title Blueprint when owned and marks both purchases shared after delivery. Otherwise the post uses public shapes when available. Sharing Title Blueprint alone keeps private letters hidden. A combined post counts as one share.
 - *Extra screenshot*: another pixelated screenshot of the same anime, at
   the stage the round is on now (in HARD MODE, at the current turn's
   stage). At most 3 per player per game, with the escalating price above.

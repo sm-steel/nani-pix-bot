@@ -1,3 +1,9 @@
+## v1.26.0 · 2026-12-22
+
+### ✨ New
+- 🎲 One Random Letter purchase in `/shop` reveals a separate letter in each title that still has hidden letters.
+- 🧩 Choose a tile on a free preview of the pixelated picture. Tap one of six numbers to reveal that region.
+
 ## v1.25.1 · 2026-12-22
 
 ### 🛠 Fixed
@@ -16,8 +22,3 @@
 
 ### 🛠 Fixed
 - Private clues, shares, votes, sharpening and bounty contributions now count toward participation when a game ends, and I’ve credited missed marathon rewards and achievements.
-
-## v1.24.2 · 2026-12-21
-
-### 🛠 Fixed
-- Keep editing in `/room` even if Telegram takes too long to confirm a preview update.

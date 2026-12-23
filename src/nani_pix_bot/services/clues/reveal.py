@@ -164,7 +164,9 @@ def _candidate_letters(
 def available(session: Session, game: Game, buyer: Player, kind: ClueKind, lang: str) -> bool:
     """Whether this title or metadata clue can give the buyer new information."""
     if kind != ClueKind.RANDOM_LETTER and any(
-        share.data.get("kind") == kind for share in _shares(session, game)
+        share.data.get("kind") == kind
+        or (kind is ClueKind.BLUEPRINT and "blueprint_id" in share.data)
+        for share in _shares(session, game)
     ):
         return False
     if kind in METADATA_KINDS:
@@ -194,6 +196,8 @@ def shared_title_details(
     kind = ClueKind(row.kind)
     saved = row.reveal or {}
     kinds = {kind}
+    if kind is ClueKind.RANDOM_LETTER and ClueKind.BLUEPRINT in owned:
+        kinds.add(ClueKind.BLUEPRINT)
     if kind is ClueKind.TITLE_SHAPE:
         kinds.update(owned & _LEGACY_LETTERS)
     revealed = {}
@@ -209,6 +213,6 @@ def shared_title_details(
                 )
             )
         revealed[title_field.value] = sorted(shown)
-        if kind in _SHAPE_KINDS:
+        if kinds & _SHAPE_KINDS:
             shapes.append(title_field.value)
     return revealed, shapes
