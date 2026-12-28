@@ -154,7 +154,8 @@ def _candidate_letters(
     options = {}
     for field_name, title, known in titles:
         positions = text.letter_positions(title, numbers_matter=numbers_matter)
-        letters = {title[i].casefold() for i in positions}
+        # A roll must reveal something beyond the two ends shown by Title Blueprint.
+        letters = {title[i].casefold() for i in positions[1:-1]}
         letters.difference_update(title[i].casefold() for i in positions if i in known.positions)
         if letters:
             options[field_name.value] = sorted(letters)

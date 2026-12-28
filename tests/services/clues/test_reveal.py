@@ -170,3 +170,8 @@ def test_private_blueprint_uses_only_the_letter_rolled_for_each_title(session):
     assert paid_text_message(session, game, letter, "en", shared=True) == paid_text_message(
         session, game, letter, "en"
     )
+
+
+def test_random_letter_requires_an_interior_occurrence_before_blueprint(session: Session) -> None:
+    game, buyer = _round(session, "!AbC!", title_romaji="Aaq", title_russian="Я")
+    assert reveal.roll(session, game, buyer, "ru") == {"lang": "ru", "english": "b", "romaji": "a"}

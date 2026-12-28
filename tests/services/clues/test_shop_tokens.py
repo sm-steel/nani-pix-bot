@@ -156,3 +156,16 @@ def test_one_ticket_rolls_once_per_title_and_only_charges_once(session, game, bu
     assert row.reveal == {"lang": "ru", "english": "a", "romaji": "b", "russian": "я"}
     assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 0
     assert buyer.currency == 1000
+
+
+@pytest.mark.parametrize("use_ticket", [False, True])
+def test_no_random_letter_payment_for_endpoints_alone(session, game, buyer, use_ticket):
+    game.title_romaji = "A-B"
+    _give(session, buyer)
+    kind = ClueKind.RANDOM_LETTER
+    assert kind not in {offer.kind for offer in shop.offers(session, game, buyer, "en")}
+    with pytest.raises(shop.ShopRefusedError) as refused:
+        shop.purchase(session, game, buyer, PurchaseRequest(kind, use_ticket=use_ticket))
+    assert refused.value.refusal == shop.Refusal.UNAVAILABLE
+    assert buyer.currency == 1000
+    assert consumables.count(session, buyer.telegram_user_id, TOKEN) == 1
