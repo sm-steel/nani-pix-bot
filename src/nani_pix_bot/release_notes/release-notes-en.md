@@ -1,2 +1,2 @@
 ### 🛠 Fixed
-- 🎲 If you own both clues, sharing Random Letter now shows the group your Title Blueprint with the letters filled in.
+- 🎲 Random Letter now always reveals a letter inside the title, even before you buy Title Blueprint.

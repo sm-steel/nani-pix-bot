@@ -1845,7 +1845,7 @@ an unavailable ticket cancels the purchase without switching methods.
 - *Title Blueprint* shows the first and last letters, word lengths,
   punctuation and spacing. Hidden letters appear as `_` and ignored digits
   as `X`. For example, *GITS 2026* becomes `G _ _ S   X X X X`.
-- *Random Letter* picks one hidden letter independently for each distinct clue title and reveals every occurrence in that title. Known letters are excluded per title. Titles with no hidden letters are skipped. Each
+- *Random Letter* picks one hidden letter independently for each distinct clue title and reveals every occurrence in that title. Known letters are excluded per title. A candidate must occur between the first and last eligible positions, even before anyone buys Title Blueprint. Titles without a candidate are skipped. Each
   player gets one purchase per game. The price roll is stable for that
   player and game, including after a restart. Normal discounts apply to
   the rolled price. Sharing reuses the saved letters.

@@ -1,3 +1,8 @@
+## v1.26.1 · 2026-12-23
+
+### 🛠 Fixed
+- 🎲 If you own both clues, sharing Random Letter now shows the group your Title Blueprint with the letters filled in.
+
 ## v1.26.0 · 2026-12-22
 
 ### ✨ New
@@ -17,8 +22,3 @@
 - Look for the release year (25 💠), genres (35 💠) and animation studio (45 💠) when I have those details.
 - 🎲 Random Letter reveals every occurrence of one hidden letter once per game for each player, with a personal price of 100–150 💠 before discounts.
 - 👮 Set clue prices in `/pixelconfig`, including the base for Random Letter’s 50–100 💠 roll.
-
-## v1.24.3 · 2026-12-21
-
-### 🛠 Fixed
-- Private clues, shares, votes, sharpening and bounty contributions now count toward participation when a game ends, and I’ve credited missed marathon rewards and achievements.
